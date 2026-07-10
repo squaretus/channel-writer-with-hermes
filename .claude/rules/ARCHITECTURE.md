@@ -8,7 +8,7 @@
 - **Оркестрация (Срез 2) — Hermes Agent** в Docker: генерация через локальную Ollama (хост,
   `host.docker.internal:11434/v1`, модель `hermes-q25` = qwen2.5:7b-instruct @ 64k), наши ручки —
   MCP-сервер (`mcp_main.py`, FastMCP HTTP), родной cron Hermes. **n8n не используется.**
-- Деплой — **Docker Compose** (db + backend + listener + mcp + hermes + frontend + searxng + cloak;
+- Деплой — **Docker Compose** (db + backend + listener + mcp + hermes + frontend + caddy + searxng + cloak;
   `compose.yaml`, ВСЕ переменные — в `.env` через `env_file` (inline `environment:` не используем, кроме
   self-конфига стороннего образа searxng); порты на 127.0.0.1). Single-instance: контейнер на сервис +
   Postgres advisory-lock в listener.
@@ -35,7 +35,7 @@ docker compose up -d db
 ```
 telegram-channel/
 ├── README.md                 # + агентная инструкция запуска на сервере (Docker)
-├── compose.yaml              # весь стек: db + backend + listener + mcp + hermes + frontend
+├── compose.yaml              # весь стек: db + backend + listener + mcp + hermes + frontend + caddy
 ├── .env / .env.example       # переменные и порты (порты на 127.0.0.1)
 ├── parse_tg/                 # бандлы аккаунтов (creds/session/tdata) — В GITIGNORE
 ├── backend/
@@ -48,8 +48,8 @@ telegram-channel/
 │   └── Dockerfile            # общий образ backend/listener/mcp
 ├── hermes/                   # Dockerfile (install.sh) + entrypoint.sh + SOUL.md (Срез 2)
 ├── frontend/                 # src/{app/{feed,accounts},lib} + Dockerfile
-├── deploy/nginx/             # опц. TLS reverse-proxy
-└── docs/superpowers/specs/   # дизайн платформы
+├── caddy/                    # Caddy reverse-proxy (Dockerfile + Caddyfile): / → фронт, /api → бэк (SSE)
+└── docs/superpowers/         # планы/спеки дизайна (в .gitignore)
 ```
 
 ## Модули

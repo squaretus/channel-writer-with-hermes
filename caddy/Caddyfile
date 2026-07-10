@@ -1,0 +1,18 @@
+# Единый публичный вход telegram-channel: админка (Next.js) на /, API + SSE-лента на FastAPI-бэке.
+# Адрес берётся из CADDY_SITE_ADDRESS:
+#   - по умолчанию ":80" — чистый HTTP (за внешним TLS-терминатором или для локали);
+#   - для прямого прода с авто-HTTPS задать домен, напр. CADDY_SITE_ADDRESS=tgchan.example.com.
+{$CADDY_SITE_ADDRESS::80} {
+	encode zstd gzip
+
+	# API (вкл. SSE-ленту /api/v1/.../stream) — на FastAPI. Префикс /api НЕ срезаем (бэк ждёт как есть).
+	# SSE не буферизуется: бэк отдаёт Cache-Control: no-transform → Caddy не жмёт event-stream и флашит его.
+	handle /api/* {
+		reverse_proxy backend:8000
+	}
+
+	# Всё остальное — админка (Next.js).
+	handle {
+		reverse_proxy frontend:3000
+	}
+}

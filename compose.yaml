@@ -133,9 +133,28 @@ services:
     depends_on:
       - backend
 
+  # Единый вход (reverse-proxy): / → админка (Next.js), /api/* → FastAPI (вкл. SSE). Замена ручного nginx.
+  # CADDY_SITE_ADDRESS (из .env): пусто → ":80"; домен → авто-HTTPS (тогда пробрось 80/443 наружу).
+  caddy:
+    build: ./caddy
+    restart: unless-stopped
+    environment:
+      # пусто/не задано → ":80" (за внешним TLS/локаль); домен → авто-HTTPS (проброс 80/443).
+      CADDY_SITE_ADDRESS: "${CADDY_SITE_ADDRESS:-:80}"
+    ports:
+      - "127.0.0.1:${PORT_EXTERNAL:-8080}:80"
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - backend
+      - frontend
+
 volumes:
   tgchan_pg:
   tgchan_media:
   tgchan_bundles:
   tgchan_owner_images:   # картинки, присланные владельцем в чат: hermes пишет, mcp читает (latest_owner_image)
   tgchan_hermes_state:   # state.db Hermes (переписка/сессии): hermes пишет через симлинк, backend читает (админ-чат)
+  caddy_data:            # сертификаты/состояние Caddy (авто-HTTPS)
+  caddy_config:          # автосгенерированный конфиг Caddy

@@ -13,7 +13,7 @@
   Telethon (`>=1.36,<2`), python-socks. Отдельный процесс `listener_main.py`.
 - **frontend**: Next.js 15 + React 19 + Tailwind v4 (shadcn-стиль). Лайв — **SSE** (не WebSockets).
 - Деплой: **Docker Compose** (`docker compose up -d --build` → db + backend + listener + frontend;
-  `docker compose logs -f` — все части). MCP + Hermes — задел в compose (Срез 2). nginx — опц. TLS-фронт.
+  `docker compose logs -f` — все части). MCP + Hermes — задел в compose (Срез 2). caddy — reverse-proxy (/ → фронт, /api → бэк, SSE).
 
 ## Команды
 
