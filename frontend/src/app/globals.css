@@ -1,0 +1,169 @@
+@import "tailwindcss";
+
+/* ── Дизайн-токены (тёмная «сигнальная» тема; акцент — азур, ближе к миру Telegram) ── */
+@theme {
+  --color-bg: #0a0d13;            /* глубокий ink-фон (не чистый OLED-чёрный) */
+  --color-bg-secondary: #10141d;  /* панели/поверхности */
+  --color-bg-tertiary: #191f2c;   /* поднятые контролы */
+  --color-border-subtle: #232b3b;
+
+  --color-text-primary: #e9eef7;
+  --color-text-secondary: #97a3b8;
+  --color-text-tertiary: #5d6a80;
+
+  --color-accent: #3aa8f5;        /* азур — интерактив/live */
+  --color-on-accent: #06121f;     /* тёмный текст на акценте */
+
+  /* смысловая система статусов */
+  --color-st-pending: #f2b750;    /* ожидает */
+  --color-st-rejected: #6b7688;   /* отклонено */
+  --color-st-posted: #37d39a;     /* использовано в публикации */
+  --color-st-archived: #8b93f8;   /* архив (старьё для ретро) */
+  --color-danger: #f2726f;
+
+  /* ── shadcn-совместимый слой токенов (мап на тёмную палитру) — чтобы компоненты
+     с 21st.dev/shadcn (button, dropdown-menu…) заводились почти как есть.
+     Бренд-азур остаётся `accent` (существующие usages); shadcn-«accent» (нейтральный
+     hover) в компонентах заменён на `muted`, чтобы не конфликтовать. ── */
+  --color-primary: #3aa8f5;            /* = accent (бренд) */
+  --color-primary-foreground: #06121f; /* = on-accent */
+  --color-secondary: #191f2c;          /* = bg-tertiary */
+  --color-secondary-foreground: #e9eef7;
+  --color-destructive: #f2726f;        /* = danger */
+  --color-destructive-foreground: #0a0d13;
+  --color-muted: #191f2c;              /* нейтральная поверхность (hover/highlight) */
+  --color-muted-foreground: #97a3b8;   /* = text-secondary */
+  --color-popover: #10141d;            /* = bg-secondary */
+  --color-popover-foreground: #e9eef7;
+  --color-background: #0a0d13;          /* = bg */
+  --color-foreground: #e9eef7;         /* = text-primary */
+  --color-border: #232b3b;             /* = border-subtle */
+  --color-input: #232b3b;
+  --color-ring: #3aa8f5;               /* = accent */
+
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-display: var(--font-space-grotesk), var(--font-inter), sans-serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, "SF Mono", monospace;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  background: var(--color-bg);
+  color: var(--color-text-primary);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* тонкий скроллбар */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border-subtle) transparent;
+}
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+*::-webkit-scrollbar-thumb {
+  background: var(--color-border-subtle);
+  border-radius: 8px;
+}
+
+/* «on-air» пульс live-индикатора — сигнатурный элемент */
+@keyframes tc-pulse {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-accent) 55%, transparent);
+  }
+  70% {
+    box-shadow: 0 0 0 6px color-mix(in srgb, var(--color-accent) 0%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-accent) 0%, transparent);
+  }
+}
+.tc-live-dot {
+  animation: tc-pulse 1.8s ease-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tc-live-dot {
+    animation: none;
+  }
+  * {
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* нативные date/time инпуты — тёмная схема */
+input[type="date"],
+input[type="time"] {
+  color-scheme: dark;
+}
+
+/* форматированный контент сообщения (HTML из Telegram-разметки) */
+.tg-content {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.tg-content a {
+  color: var(--color-accent);
+  text-decoration: none;
+}
+.tg-content a:hover {
+  text-decoration: underline;
+}
+.tg-content code {
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  background: var(--color-bg-tertiary);
+  padding: 0.1em 0.35em;
+  border-radius: 4px;
+}
+.tg-content pre {
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  background: var(--color-bg);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 8px;
+  padding: 0.75em;
+  overflow-x: auto;
+  white-space: pre;
+}
+.tg-content blockquote {
+  border-left: 2px solid var(--color-accent);
+  padding-left: 0.75em;
+  color: var(--color-text-secondary);
+  margin: 0.25em 0;
+}
+.tg-content b,
+.tg-content strong {
+  font-weight: 600;
+}
+.tg-content tg-spoiler {
+  background: var(--color-bg-tertiary);
+  border-radius: 4px;
+  padding: 0 0.2em;
+}
+
+/* Появление тоста (правый нижний угол): подъём + фейд, 200мс ease-out */
+@keyframes tc-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.tc-toast-in {
+  animation: tc-toast-in 0.2s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tc-toast-in {
+    animation: none;
+  }
+}

@@ -1,0 +1,217 @@
+"""Операции с постами (результаты постинга Hermes) + черновики на одобрение + источники (post_sources)."""
+from __future__ import annotations
+
+import uuid
+from collections.abc import Sequence
+
+from sqlalchemy import Text, cast, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from uuid6 import uuid7
+
+from ..models.message import Message
+from ..models.post import Post
+from ..models.post_source import PostSource
+
+
+def _norm_topics(topics: "Sequence[str] | None") -> list[str]:
+    """Теги в lower-case + strip + дедуп с сохранением порядка (иначе матчинг recent/find промахивается)."""
+    out: list[str] = []
+    seen: set[str] = set()
+    for t in topics or []:
+        s = str(t).strip().lower()
+        if s and s not in seen:
+            seen.add(s)
+            out.append(s)
+    return out
+
+
+def _summary_from_text(text: str, cap: int = 200) -> str:
+    """Фолбэк-саммари из текста поста (без LLM): первые ~cap символов по границе слова."""
+    body = " ".join((text or "").split())
+    if len(body) <= cap:
+        return body
+    return body[:cap].rsplit(" ", 1)[0].rstrip() + "…"
+
+
+async def latest_draft(session: AsyncSession) -> Post | None:
+    """Свежий черновик на одобрении (status='draft'), самый новый первым (UUIDv7 монотонен)."""
+    return (
+        await session.execute(
+            select(Post).where(Post.status == "draft").order_by(Post.id.desc()).limit(1)
+        )
+    ).scalar_one_or_none()
+
+
+async def post_by_external_id(session: AsyncSession, external_id: str) -> Post | None:
+    """Пост по external_id (id сообщения в канале) — для удаления/статуса. Самый новый первым."""
+    return (
+        await session.execute(
+            select(Post).where(Post.external_id == str(external_id)).order_by(Post.id.desc()).limit(1)
+        )
+    ).scalar_one_or_none()
+
+
+async def post_by_any_message_id(session: AsyncSession, message_id: str) -> Post | None:
+    """Пост по ЛЮБОМУ его сообщению в канале — текстовому (external_id) или картиночному (photo_external_id).
+    Нужно, чтобы edit_post нашёл пост, какую бы из его двух ссылок ни дал владелец. Самый новый первым."""
+    mid = str(message_id)
+    return (
+        await session.execute(
+            select(Post)
+            .where((Post.external_id == mid) | (Post.photo_external_id == mid))
+            .order_by(Post.id.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+
+
+async def list_posts(
+    session: AsyncSession, *, status: str | None = None, limit: int = 200
+) -> list[Post]:
+    """Посты для витрины «Публикации»: черновики / опубликованные, самые новые первыми.
+    status=None → все; иначе фильтр по статусу (draft | posted | …)."""
+    q = select(Post)
+    if status:
+        q = q.where(Post.status == status)
+    q = q.order_by(Post.id.desc()).limit(limit)
+    return list((await session.execute(q)).scalars())
+
+
+def draft_media_path(post: Post) -> str | None:
+    """Путь картинки, сохранённый в черновике (media=[{'path': ...}])."""
+    for item in post.media or []:
+        if isinstance(item, dict) and item.get("path"):
+            return item["path"]
+    return None
+
+
+async def create_post(
+    session: AsyncSession,
+    *,
+    text: str,
+    target: str,
+    lang: str = "ru",
+    media: list | None = None,
+    external_id: str | None = None,
+    photo_external_id: str | None = None,
+    status: str = "posted",
+    message_ids: Sequence[uuid.UUID] | None = None,
+    summary: str | None = None,
+    topics: Sequence[str] | None = None,
+) -> Post:
+    """Создаёт пост + привязки к новостям-источникам (post_sources). Порядок message_ids сохраняется
+    (id PostSource — uuid7, монотонен), дубли отбрасываются.
+
+    summary/topics — память агента (дедуп + нарратив): summary авто-заполняется из текста, если пуст;
+    topics нормализуются в lower-case."""
+    sm = (summary or "").strip() or _summary_from_text(text)
+    post = Post(
+        id=uuid7(), text=text, target=target, lang=lang, media=media or [],
+        external_id=external_id, photo_external_id=photo_external_id, status=status,
+        summary=sm or None, topics=_norm_topics(topics),
+    )
+    session.add(post)
+    seen: set[uuid.UUID] = set()
+    for mid in message_ids or []:
+        if mid in seen:
+            continue
+        seen.add(mid)
+        session.add(PostSource(id=uuid7(), post_id=post.id, message_id=mid))
+    await session.commit()
+    await session.refresh(post)
+    return post
+
+
+async def post_source_ids(session: AsyncSession, post_id: uuid.UUID) -> list[uuid.UUID]:
+    """id новостей-источников поста в порядке привязки (первый — главный)."""
+    q = select(PostSource.message_id).where(PostSource.post_id == post_id).order_by(PostSource.id.asc())
+    return list((await session.execute(q)).scalars().all())
+
+
+async def sources_map(
+    session: AsyncSession, post_ids: Sequence[uuid.UUID]
+) -> dict[uuid.UUID, list[Message]]:
+    """Батч для витрины «Публикации»: post_id → новости-источники (в порядке привязки)."""
+    if not post_ids:
+        return {}
+    q = (
+        select(PostSource.post_id, Message)
+        .join(Message, Message.id == PostSource.message_id)
+        .where(PostSource.post_id.in_(post_ids))
+        .order_by(PostSource.id.asc())
+    )
+    out: dict[uuid.UUID, list[Message]] = {}
+    for pid, msg in (await session.execute(q)).all():
+        out.setdefault(pid, []).append(msg)
+    return out
+
+
+async def posts_by_message_ids(
+    session: AsyncSession, message_ids: Sequence[uuid.UUID]
+) -> dict[uuid.UUID, Post]:
+    """Для MCP get_posted: message_id → его пост (при нескольких — самый новый, Post.id desc)."""
+    if not message_ids:
+        return {}
+    q = (
+        select(PostSource.message_id, Post)
+        .join(Post, Post.id == PostSource.post_id)
+        .where(PostSource.message_id.in_(message_ids))
+        .order_by(Post.id.asc())
+    )
+    out: dict[uuid.UUID, Post] = {}
+    for mid, post in (await session.execute(q)).all():
+        out[mid] = post  # asc-порядок → последним останется самый новый
+    return out
+
+
+async def recent_posted(
+    session: AsyncSession, *, hours: int = 24, limit: int = 20
+) -> list[Post]:
+    """Опубликованные посты за последние N часов, свежие первыми — память агента «что уже покрыл»
+    (для MCP recent_posts). Быстрая проверка перед черновиком, без перечитывания полных постов."""
+    from datetime import datetime, timedelta, timezone
+
+    cutoff = datetime.now(timezone.utc) - timedelta(hours=hours)
+    q = (
+        select(Post)
+        .where(Post.status == "posted", Post.posted_at >= cutoff)
+        .order_by(Post.posted_at.desc())
+        .limit(limit)
+    )
+    return list((await session.execute(q)).scalars().all())
+
+
+async def find_posted(
+    session: AsyncSession, *, query: str, limit: int = 10
+) -> list[Post]:
+    """Поиск опубликованных постов по summary/text/topics (ilike) — связывание событий в нарратив
+    (для MCP find_posts). Пустой query отсекает вызывающий."""
+    like = f"%{query.strip()}%"
+    q = (
+        select(Post)
+        .where(
+            Post.status == "posted",
+            or_(
+                Post.summary.ilike(like),
+                Post.text.ilike(like),
+                cast(Post.topics, Text).ilike(like),
+            ),
+        )
+        .order_by(Post.posted_at.desc())
+        .limit(limit)
+    )
+    return list((await session.execute(q)).scalars().all())
+
+
+async def overlapping_recent_post(
+    session: AsyncSession, *, topics: Sequence[str] | None, hours: int = 24
+) -> Post | None:
+    """Первый недавний пост (за N ч), чьи topics пересекаются с данными — мягкий дедуп-нудж для
+    save_draft/publish. Пустые topics → None (сравнивать нечего)."""
+    tags = set(_norm_topics(topics))
+    if not tags:
+        return None
+    for p in await recent_posted(session, hours=hours, limit=50):
+        if tags & set(_norm_topics(p.topics)):
+            return p
+    return None

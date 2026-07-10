@@ -1,0 +1,149 @@
+"use client";
+
+import * as Popover from "@radix-ui/react-popover";
+import { Check, ChevronsUpDown, Search } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+
+import { cn } from "@/lib/utils";
+
+export interface SearchSelectOption {
+  value: string;
+  label: string;
+  badge?: string; // напр. "🆓" / "· платно ·"
+}
+
+/** Красивый выпадающий список с поиском (Popover + фильтр + клавиши ↑↓/Enter/Esc, check у выбранного).
+ * Без внешних зависимостей — только Radix Popover, который уже в проекте. Стиль — токены проекта. */
+export function SearchSelect({
+  value,
+  onChange,
+  options,
+  placeholder = "Выбрать…",
+  searchPlaceholder = "Поиск…",
+  empty = "Ничего не найдено",
+  className,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  options: SearchSelectOption[];
+  placeholder?: string;
+  searchPlaceholder?: string;
+  empty?: string;
+  className?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [hi, setHi] = useState(0);
+  const listRef = useRef<HTMLDivElement>(null);
+
+  const current = options.find((o) => o.value === value);
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return q ? options.filter((o) => o.label.toLowerCase().includes(q)) : options;
+  }, [options, query]);
+
+  useEffect(() => {
+    if (open) {
+      setQuery("");
+      setHi(Math.max(0, options.findIndex((o) => o.value === value)));
+    }
+  }, [open, options, value]);
+
+  useEffect(() => {
+    setHi(0);
+  }, [query]);
+
+  useEffect(() => {
+    listRef.current?.querySelector<HTMLElement>(`[data-idx="${hi}"]`)?.scrollIntoView({ block: "nearest" });
+  }, [hi]);
+
+  function commit(v: string) {
+    onChange(v);
+    setOpen(false);
+  }
+
+  function onKeyDown(e: React.KeyboardEvent) {
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setHi((i) => Math.min(i + 1, filtered.length - 1));
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setHi((i) => Math.max(i - 1, 0));
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      const o = filtered[hi];
+      if (o) commit(o.value);
+    }
+  }
+
+  return (
+    // modal: внутри Radix Dialog обычный (portal) popover не скроллится — scroll-lock диалога
+    // (react-remove-scroll) глушит wheel вне своего поддерева. Модальный popover ставит СВОЙ
+    // scroll-lock с whitelist на свой контент → колесо работает и в диалоге, и вне его.
+    <Popover.Root open={open} onOpenChange={setOpen} modal>
+      <Popover.Trigger asChild>
+        <button
+          type="button"
+          className={cn(
+            "flex w-full items-center justify-between gap-2 rounded-lg border border-input bg-bg-primary px-2.5 py-1.5 text-sm text-text-primary outline-none transition-colors focus:border-ring data-[state=open]:border-ring",
+            className,
+          )}
+        >
+          <span className={cn("truncate", !current && !value && "text-text-tertiary")}>
+            {current ? (
+              <>
+                {current.badge && <span className="mr-1 text-text-tertiary">{current.badge}</span>}
+                {current.label}
+              </>
+            ) : (
+              value || placeholder
+            )}
+          </span>
+          <ChevronsUpDown size={14} className="shrink-0 text-text-tertiary" />
+        </button>
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Content
+          align="start"
+          sideOffset={4}
+          className="z-50 w-[var(--radix-popover-trigger-width)] overflow-hidden rounded-lg border border-border-subtle bg-bg-secondary shadow-xl shadow-black/40 outline-none"
+        >
+          <div className="flex items-center gap-2 border-b border-border-subtle px-2.5 py-2">
+            <Search size={14} className="shrink-0 text-text-tertiary" />
+            <input
+              autoFocus
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={onKeyDown}
+              placeholder={searchPlaceholder}
+              className="w-full bg-transparent text-sm text-text-primary outline-none placeholder:text-text-tertiary"
+            />
+          </div>
+          <div ref={listRef} className="max-h-64 overflow-y-auto p-1">
+            {filtered.length === 0 ? (
+              <div className="px-2 py-6 text-center text-xs text-text-tertiary">{empty}</div>
+            ) : (
+              filtered.map((o, i) => (
+                <button
+                  key={o.value}
+                  type="button"
+                  data-idx={i}
+                  onMouseEnter={() => setHi(i)}
+                  onClick={() => commit(o.value)}
+                  className={cn(
+                    "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-text-primary transition-colors",
+                    i === hi ? "bg-bg-tertiary" : "hover:bg-bg-tertiary/60",
+                  )}
+                >
+                  {o.badge && <span className="shrink-0 text-xs text-text-tertiary">{o.badge}</span>}
+                  <span className="truncate">{o.label}</span>
+                  {o.value === value && <Check size={14} className="ml-auto shrink-0 text-accent" />}
+                </button>
+              ))
+            )}
+          </div>
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
+  );
+}

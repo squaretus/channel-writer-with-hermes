@@ -1,0 +1,36 @@
+[tool.poetry]
+name = "telegram-channel-backend"
+version = "0.1.0"
+description = "Автономный контент-менеджер — backend (Срез 1: фундамент + лайв-лента)"
+authors = ["squaretus <109348021+squaretus@users.noreply.github.com>"]
+package-mode = false
+
+[tool.poetry.dependencies]
+python = "^3.12"
+fastapi = "^0.115"
+uvicorn = { extras = ["standard"], version = "^0.30" }
+sqlalchemy = { extras = ["asyncio"], version = "^2.0" }
+asyncpg = "^0.30"
+alembic = "^1.13"
+pydantic-settings = "^2.6"
+telethon = ">=1.36,<2"
+python-socks = { extras = ["asyncio"], version = "^2.4" }
+python-multipart = "^0.0.12"
+mcp = ">=1.12,<2"
+httpx = "^0.28"
+# CDP-клиент для read_url (коннект к сервису cloak); браузеры НЕ ставим (playwright install не запускаем).
+playwright = "^1.48"
+uuid6 = "*"
+
+[tool.poetry.group.dev.dependencies]
+pytest = "^8.3"
+pytest-asyncio = "^0.25"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+pythonpath = "."
+testpaths = ["tests"]
+
+[build-system]
+requires = ["poetry-core"]
+build-backend = "poetry.core.masonry.api"

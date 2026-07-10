@@ -1,0 +1,107 @@
+"""Операции с аккаунтами: список, создание, удаление, статус, сид дефолтного."""
+from __future__ import annotations
+
+import shutil
+import uuid
+from pathlib import Path
+
+from sqlalchemy import select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from ..config import settings
+from ..models.account import Account
+
+
+def _cleanup_bundle(bundle_dir: str) -> None:
+    """Удаляет каталог загруженного бандла (секреты) — только если он внутри BUNDLES_DIR.
+
+    Сид дефолтного аккаунта живёт в смонтированном /parse_tg (вне BUNDLES_DIR) → не трогаем.
+    """
+    try:
+        root = Path(settings.bundles_dir).resolve()
+        d = Path(bundle_dir).resolve()
+        if d != root and root in d.parents:
+            shutil.rmtree(d, ignore_errors=True)
+    except Exception:  # noqa: BLE001 — очистка бандла не должна ломать удаление аккаунта
+        pass
+
+
+async def list_accounts(session: AsyncSession) -> list[Account]:
+    return list((await session.execute(select(Account).order_by(Account.added_at))).scalars().all())
+
+
+async def create_account(
+    session: AsyncSession,
+    *,
+    label: str,
+    bundle_dir: str,
+    account_ref: str,
+    use_proxy: bool = False,
+    proxy_type: str = "",
+    tg_user_id: str | None = None,
+    tg_username: str | None = None,
+) -> Account:
+    acc = Account(
+        label=label, bundle_dir=bundle_dir, account_ref=account_ref,
+        use_proxy=use_proxy, proxy_type=proxy_type,
+        tg_user_id=tg_user_id, tg_username=tg_username,
+    )
+    session.add(acc)
+    await session.commit()
+    await session.refresh(acc)
+    return acc
+
+
+async def get_by_ref(session: AsyncSession, account_ref: str) -> Account | None:
+    return (
+        await session.execute(select(Account).where(Account.account_ref == account_ref))
+    ).scalar_one_or_none()
+
+
+async def delete_account(session: AsyncSession, account_id: uuid.UUID) -> bool:
+    acc = await session.get(Account, account_id)
+    if acc is None:
+        return False
+    bundle_dir = acc.bundle_dir
+    await session.delete(acc)
+    await session.commit()
+    _cleanup_bundle(bundle_dir)  # снести загруженный бандл (секреты), если он в BUNDLES_DIR
+    return True
+
+
+async def set_status(
+    session: AsyncSession,
+    account_id: uuid.UUID,
+    status: str,
+    *,
+    last_error: str | None = None,
+    tg_user_id: str | None = None,
+    tg_username: str | None = None,
+) -> None:
+    values: dict = {"status": status, "last_error": last_error}
+    if tg_user_id is not None:
+        values["tg_user_id"] = tg_user_id
+    if tg_username is not None:
+        values["tg_username"] = tg_username
+    await session.execute(update(Account).where(Account.id == account_id).values(**values))
+    await session.commit()
+
+
+async def get_or_seed_default(
+    session: AsyncSession,
+    *,
+    label: str,
+    bundle_dir: str,
+    account_ref: str,
+    use_proxy: bool,
+    proxy_type: str,
+) -> Account:
+    existing = (
+        await session.execute(select(Account).where(Account.account_ref == account_ref))
+    ).scalar_one_or_none()
+    if existing is not None:
+        return existing
+    return await create_account(
+        session, label=label, bundle_dir=bundle_dir, account_ref=account_ref,
+        use_proxy=use_proxy, proxy_type=proxy_type,
+    )

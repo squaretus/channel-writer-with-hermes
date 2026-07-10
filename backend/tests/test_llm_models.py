@@ -1,0 +1,117 @@
+"""Листинг чат-моделей per-type (services/llm_models.list_models) + роут «модели по типу»
+(POST /admin/llm-provider-types/{type}/models — автозагрузка в форме добавления, ДО сохранения).
+
+Граница httpx — фейковый клиент, записывающий запрос (стиль test_provider_test.py).
+"""
+import pytest
+from fastapi import HTTPException
+
+from app.services.llm_models import list_models
+
+
+class _FakeResp:
+    def __init__(self, json_data):
+        self._json = json_data
+
+    def json(self):
+        return self._json
+
+
+class _FakeClient:
+    def __init__(self, json_data):
+        self._json = json_data
+        self.calls = []
+
+    async def get(self, url, params=None, headers=None):
+        self.calls.append({"url": url, "params": params, "headers": headers or {}})
+        return _FakeResp(self._json)
+
+
+async def test_ollama_lists_without_authorization():
+    """Ollama: generic /models БЕЗ Authorization (ключа нет), модели free"""
+    client = _FakeClient({"data": [{"id": "qwen3:8b"}, {"id": "nomic-embed-text"}]})
+    out = await list_models(client, kind="ollama",
+                            base_url="http://host.docker.internal:11434/v1", api_key="")
+    assert out == [{"id": "qwen3:8b", "free": True}]  # embed отсеян фильтром не-чата
+    assert "Authorization" not in client.calls[0]["headers"]
+    assert client.calls[0]["url"].endswith("/v1/models")
+
+
+async def test_opencode_lists_with_bearer():
+    """OpenCode/generic: /models с Bearer-ключом"""
+    client = _FakeClient({"data": [{"id": "deepseek-v4-flash-free"}]})
+    out = await list_models(client, kind="opencode", base_url="https://opencode.ai/zen/v1", api_key="k")
+    assert out == [{"id": "deepseek-v4-flash-free", "free": True}]
+    assert client.calls[0]["headers"]["Authorization"] == "Bearer k"
+
+
+async def test_openrouter_filters_still_apply():
+    """OpenRouter: истёкшие/без tools/не-текстовые отсеяны; free по :free или нулевой цене"""
+    client = _FakeClient({"data": [
+        {"id": "a:free", "supported_parameters": ["tools"],
+         "architecture": {"output_modalities": ["text"]}},
+        {"id": "b", "supported_parameters": [],
+         "architecture": {"output_modalities": ["text"]}},          # без tools
+        {"id": "c", "supported_parameters": ["tools"], "expiration_date": "2026-01-01",
+         "architecture": {"output_modalities": ["text"]}},          # истёкшая
+        {"id": "d", "supported_parameters": ["tools"],
+         "architecture": {"output_modalities": ["text"]},
+         "pricing": {"prompt": "0.01", "completion": "0.02"}},      # платная
+    ]})
+    out = await list_models(client, kind="openrouter", base_url="https://openrouter.ai/api/v1", api_key="k")
+    assert out == [{"id": "a:free", "free": True}, {"id": "d", "free": False}]
+
+
+async def test_gemini_native_endpoint_and_filter():
+    """Gemini: нативный v1beta/models (срез /openai) с x-goog-api-key и фильтром generateContent"""
+    client = _FakeClient({"models": [
+        {"name": "models/gemini-2.5-flash", "supportedGenerationMethods": ["generateContent"]},
+        {"name": "models/embedding-001", "supportedGenerationMethods": ["embedContent"]},
+    ]})
+    out = await list_models(
+        client, kind="gemini",
+        base_url="https://generativelanguage.googleapis.com/v1beta/openai", api_key="g",
+    )
+    assert out == [{"id": "gemini-2.5-flash", "free": True}]
+    call = client.calls[0]
+    assert call["url"] == "https://generativelanguage.googleapis.com/v1beta/models"
+    assert call["headers"]["x-goog-api-key"] == "g"
+
+
+# --- роут POST /admin/llm-provider-types/{type}/models ---
+
+
+async def test_models_by_type_unknown_type_404():
+    from app.api.v1.admin_llm import models_by_type
+    from app.schemas.llm_provider import ModelsByTypeIn
+
+    with pytest.raises(HTTPException) as e:
+        await models_by_type("нет-такого", ModelsByTypeIn())
+    assert e.value.status_code == 404
+
+
+async def test_models_by_type_key_gate_per_type(monkeypatch):
+    """groq без ключа → «нет ключа» (без сети); ollama без ключа → модели (гейт по needs_key)"""
+    from app.api.v1 import admin_llm
+    from app.schemas.llm_provider import ModelsByTypeIn
+
+    async def fake_list_models(_client, *, kind, base_url, api_key):
+        return [{"id": "qwen3:8b", "free": True}]
+
+    monkeypatch.setattr(admin_llm, "list_models", fake_list_models)
+
+    groq = await admin_llm.models_by_type("groq", ModelsByTypeIn())
+    assert groq == {"models": [], "error": "нет ключа"}
+
+    ollama = await admin_llm.models_by_type("ollama", ModelsByTypeIn())
+    assert ollama == {"models": [{"id": "qwen3:8b", "free": True}]}
+
+
+async def test_models_by_type_openai_compat_requires_base_url():
+    """openai_compat без base_url → 422 (resolve_base_url)"""
+    from app.api.v1.admin_llm import models_by_type
+    from app.schemas.llm_provider import ModelsByTypeIn
+
+    with pytest.raises(HTTPException) as e:
+        await models_by_type("openai_compat", ModelsByTypeIn(api_key="k"))
+    assert e.value.status_code == 422

@@ -1,0 +1,141 @@
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT}:5432"
+    volumes:
+      - tgchan_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    env_file: .env
+    command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"
+    ports:
+      - "127.0.0.1:${BACKEND_PORT}:8000"
+    volumes:
+      - tgchan_media:/media
+      - tgchan_bundles:/bundles
+      # rw (не ro!): читателю SQLite-WAL нужен write на -shm; сам файл открывается mode=ro.
+      # Админ-чат читает переписку Hermes напрямую из state.db (services/hermes_chat.py).
+      - tgchan_hermes_state:/hermes-state
+    extra_hosts:
+      # Ollama-провайдер: llm-прокси/probe ходят из контейнера на Ollama хоста (host.docker.internal).
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  listener:
+    build: ./backend
+    restart: unless-stopped
+    env_file: .env
+    command: python listener_main.py
+    volumes:
+      - ./parse_tg:/parse_tg
+      - tgchan_media:/media
+      - tgchan_bundles:/bundles
+    depends_on:
+      db:
+        condition: service_healthy
+      backend:
+        condition: service_started
+
+  mcp:
+    build: ./backend
+    restart: unless-stopped
+    env_file: .env
+    command: python mcp_main.py
+    # SEARXNG_URL (web_search) и CLOAK_CDP_URL (read_url-фетчер) — в .env (env_file выше).
+    ports:
+      - "127.0.0.1:${MCP_PORT}:9000"
+    volumes:
+      # ro-доступ к скачанным медиа: тул publish читает файл картинки и шлёт его ботом (sendPhoto).
+      - tgchan_media:/media:ro
+      # ro-доступ к картинкам, присланным владельцем в чат (Hermes кэширует их сюда): тул latest_owner_image.
+      - tgchan_owner_images:/owner_images:ro
+      # rw-доступ к SOUL.md на общем томе: тулы read_soul/edit_soul читают и правят персону агента
+      # (backend показывает/правит её на экране «Персона»; hermes грузит её через симлинк).
+      - tgchan_hermes_state:/hermes-state
+    extra_hosts:
+      # Bot API: api.telegram.org заблокирован по DNS в РФ, но IP живой — пиним (у mcp нет приёмного
+      # адаптера, конфликта #14520 нет). Нужен для реального постинга из тула publish.
+      - "api.telegram.org:149.154.167.220"
+    depends_on:
+      db:
+        condition: service_healthy
+      backend:
+        condition: service_started
+      searxng:
+        condition: service_started
+      cloak:
+        condition: service_started
+
+  # Стелс-Chromium (cloakserve = CDP-сервер на :9222) — основной фетчер read_url: рендерит JS и обходит
+  # бот-защиты (Cloudflare/пейволы), которые режут простой httpx. mcp коннектится по CDP (cloak:9222).
+  cloak:
+    image: cloakhq/cloakbrowser
+    command: cloakserve
+    restart: unless-stopped
+    # порт наружу только для отладки; внутри compose ходим по имени cloak:9222
+    ports:
+      - "127.0.0.1:9222:9222"
+
+  # Self-hosted метапоиск для ресёрча агента (web_search у Hermes → SearXNG, без ключей и лимитов DDG).
+  searxng:
+    image: searxng/searxng:latest
+    restart: unless-stopped
+    volumes:
+      - ./searxng:/etc/searxng:rw
+    environment:
+      SEARXNG_BASE_URL: http://searxng:8080/
+    # порт наружу только для отладки (внутри compose ходим по имени searxng:8080)
+    ports:
+      - "127.0.0.1:8888:8080"
+
+  hermes:
+    build: ./hermes
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      # read-only доступ к скачанным медиа новостей: путь картинки отдаёт MCP get_pending → media_path,
+      # агент передаёт его в publish/edit_post (аргументом media_path).
+      - tgchan_media:/media:ro
+      # rw: сюда Hermes кэширует картинки, присланные владельцем в чат; mcp читает их (latest_owner_image).
+      - tgchan_owner_images:/root/.hermes/cache/images
+      # Переписка (state.db) живёт на томе: entrypoint симлинкует ~/.hermes/state.db сюда.
+      # Админ-чат (backend) читает этот же том; история переживает пересборки контейнера.
+      - tgchan_hermes_state:/hermes-state
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+      # Пин api.telegram.org на живой IP Telegram: нужен для httpx-ПУТИ ДОСТАВКИ cron'а (он не юзает
+      # TELEGRAM_FALLBACK_IPS). Приёмный адаптер при этом коннектится через primary по пину.
+      - "api.telegram.org:149.154.167.220"
+    depends_on:
+      mcp:
+        condition: service_started
+      searxng:
+        condition: service_started
+
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT}:3000"
+    depends_on:
+      - backend
+
+volumes:
+  tgchan_pg:
+  tgchan_media:
+  tgchan_bundles:
+  tgchan_owner_images:   # картинки, присланные владельцем в чат: hermes пишет, mcp читает (latest_owner_image)
+  tgchan_hermes_state:   # state.db Hermes (переписка/сессии): hermes пишет через симлинк, backend читает (админ-чат)

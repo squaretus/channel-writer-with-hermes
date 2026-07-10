@@ -1,0 +1,366 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import * as Dialog from "@radix-ui/react-dialog";
+import { KeyRound, RefreshCw, Trash2, X } from "lucide-react";
+
+import { api } from "@/lib/api";
+import type { LlmProvider, ProviderTypeInfo } from "@/lib/types";
+import { Button } from "@/components/ui/button";
+import { InlineEdit } from "@/components/ui/InlineEdit";
+import { SearchSelect } from "@/components/ui/SearchSelect";
+import { Switch } from "@/components/ui/Switch";
+import { ExtraParamsField, parseExtraParams } from "./ExtraParamsField";
+import { ProviderTest } from "./ProviderTest";
+import { cooldownSeconds, isCooling, type Role, StatusChip, useCooldownTick } from "./status";
+
+const inputCls =
+  "w-full rounded-lg border border-input bg-bg-primary px-2.5 py-1.5 text-sm text-text-primary outline-none focus:border-ring";
+
+/** Деталка провайдера (/model/{uuid}): всё редактирование и «большие данные» — здесь,
+ * список остаётся компактным. Провайдер деривируется из поллящегося списка → квоты/кулдаун живые. */
+export function ProviderDetailDialog({
+  p,
+  role,
+  types,
+  onClose,
+  onPatch,
+  onModel,
+  onCheck,
+  onDelete,
+}: {
+  p: LlmProvider | null;
+  role: Role | null;
+  types: ProviderTypeInfo[];
+  onClose: () => void;
+  onPatch: (body: Record<string, unknown>) => void | Promise<void>;
+  onModel: (v: string) => void | Promise<void>;
+  onCheck: () => void | Promise<void>;
+  onDelete: () => void | Promise<void>;
+}) {
+  return (
+    <Dialog.Root open={Boolean(p)} onOpenChange={(o) => !o && onClose()}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm" />
+        <Dialog.Content className="fixed left-1/2 top-1/2 z-50 flex max-h-[85vh] w-[min(640px,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl border border-border-subtle bg-bg-secondary shadow-2xl shadow-black/50 outline-none">
+          {/* key по id: смена провайдера сбрасывает черновики полей (поллинг их не перетирает) */}
+          {p && role && (
+            <Body
+              key={p.id}
+              p={p}
+              role={role}
+              typeInfo={types.find((t) => t.id === p.provider_type) ?? null}
+              onPatch={onPatch}
+              onModel={onModel}
+              onCheck={onCheck}
+              onDelete={onDelete}
+            />
+          )}
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
+
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section>
+      <div className="mb-1.5 text-xs font-medium uppercase tracking-wide text-text-tertiary">{title}</div>
+      {children}
+    </section>
+  );
+}
+
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <label className="flex flex-col gap-1">
+      <span className="text-xs text-text-tertiary">{label}</span>
+      {children}
+    </label>
+  );
+}
+
+function Body({
+  p,
+  role,
+  typeInfo,
+  onPatch,
+  onModel,
+  onCheck,
+  onDelete,
+}: {
+  p: LlmProvider;
+  role: Role;
+  typeInfo: ProviderTypeInfo | null;
+  onPatch: (body: Record<string, unknown>) => void | Promise<void>;
+  onModel: (v: string) => void | Promise<void>;
+  onCheck: () => void | Promise<void>;
+  onDelete: () => void | Promise<void>;
+}) {
+  // Правила типа (реестр с сервера); нет данных о типе → консервативно как раньше (ключ нужен).
+  const needsKey = typeInfo ? typeInfo.needs_key : true;
+  const urlEditable = typeInfo ? typeInfo.base_url_editable : true;
+  const tokenParam = typeInfo?.token_param ?? "max_tokens";
+
+  const [key, setKey] = useState("");
+  const [baseUrl, setBaseUrl] = useState(p.base_url);
+  const [maxTokens, setMaxTokens] = useState(p.max_tokens?.toString() ?? "");
+  const [extraText, setExtraText] = useState(
+    Object.keys(p.extra_params ?? {}).length ? JSON.stringify(p.extra_params, null, 2) : "",
+  );
+  const [models, setModels] = useState<{ id: string; free: boolean }[]>([]);
+  const [checking, setChecking] = useState(false);
+  useCooldownTick(p); // живой счётчик кулдауна между поллингами
+
+  useEffect(() => {
+    if (p.api_key_set || !needsKey)
+      api.providerModels(p.id).then((r) => setModels(r.models)).catch(() => {});
+  }, [p.id, p.api_key_set, needsKey]);
+
+  const extra = parseExtraParams(extraText);
+  const savedExtra = Object.keys(p.extra_params ?? {}).length
+    ? JSON.stringify(p.extra_params, null, 2)
+    : "";
+  const extraDirty = typeInfo?.supports_extra_params && extraText !== savedExtra;
+  const fieldsDirty =
+    (urlEditable && baseUrl !== p.base_url) ||
+    (maxTokens || "") !== (p.max_tokens?.toString() ?? "") ||
+    extraDirty;
+  const fieldsValid = !extraDirty || "value" in extra;
+
+  function saveConnection() {
+    const body: Record<string, unknown> = { max_tokens: maxTokens ? Number(maxTokens) : null };
+    if (urlEditable) body.base_url = baseUrl;
+    if (extraDirty && "value" in extra) body.extra_params = extra.value;
+    onPatch(body);
+  }
+
+  async function check() {
+    setChecking(true);
+    try {
+      await onCheck();
+    } finally {
+      setChecking(false);
+    }
+  }
+
+  return (
+    <>
+      <div className="flex items-center justify-between gap-3 border-b border-border-subtle px-5 py-4">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <Dialog.Title asChild>
+            <span className="min-w-0 font-medium">
+              <InlineEdit
+                value={p.label}
+                onCommit={(v) => onPatch({ label: v })}
+                ariaLabel="Название провайдера"
+              />
+            </span>
+          </Dialog.Title>
+          <span className={`shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-medium ${role.cls}`}>
+            {role.text}
+          </span>
+          {typeInfo && (
+            <span
+              className="shrink-0 rounded-md bg-bg-tertiary px-1.5 py-0.5 text-[11px] text-text-tertiary"
+              title="Тип провайдера (задаётся при создании)"
+            >
+              {typeInfo.title}
+            </span>
+          )}
+          <StatusChip p={p} />
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          <Switch
+            isSelected={p.enabled}
+            onChange={(v) => onPatch({ enabled: v })}
+            aria-label="Включить провайдер"
+          />
+          <Dialog.Close
+            aria-label="Закрыть"
+            className="cursor-pointer rounded-md p-1.5 text-text-tertiary transition-colors hover:bg-bg-tertiary hover:text-text-primary"
+          >
+            <X size={16} />
+          </Dialog.Close>
+        </div>
+      </div>
+
+      <div className="space-y-5 overflow-y-auto px-5 py-4">
+        <Section title="Модель">
+          <div className="grid gap-2.5 sm:grid-cols-[1fr_auto]">
+            {models.length ? (
+              <SearchSelect
+                value={p.model}
+                onChange={onModel}
+                searchPlaceholder="Поиск модели…"
+                options={[
+                  ...(models.some((m) => m.id === p.model) ? [] : [{ value: p.model, label: p.model }]),
+                  ...models.map((m) => ({
+                    value: m.id,
+                    label: m.id,
+                    badge: m.free ? "🆓" : "· платно ·",
+                  })),
+                ]}
+              />
+            ) : (
+              <input
+                className={inputCls}
+                defaultValue={p.model}
+                placeholder={
+                  needsKey ? "id модели (вставь ключ — появится список)" : "id модели"
+                }
+                onBlur={(e) => e.target.value && e.target.value !== p.model && onModel(e.target.value)}
+              />
+            )}
+            <select
+              value={p.reasoning_effort}
+              onChange={(e) => onPatch({ reasoning_effort: e.target.value })}
+              title="Reasoning-режим (по доке провайдера)"
+              className="rounded-lg border border-input bg-bg-primary px-1.5 py-1 text-xs text-text-secondary outline-none focus:border-ring"
+            >
+              <option value="off">reasoning: off</option>
+              <option value="none">none</option>
+              <option value="low">low</option>
+              <option value="medium">medium</option>
+              <option value="high">high</option>
+            </select>
+          </div>
+          <p className="mt-1 text-[11px] text-text-tertiary">
+            Смена модели применяется сразу и сразу же проверяется её лимит.
+          </p>
+        </Section>
+
+        <Section title="Подключение">
+          <div className="grid gap-2.5 sm:grid-cols-2">
+            {urlEditable ? (
+              <Field label="base_url (адрес сервера)">
+                <input
+                  className={`${inputCls} font-mono text-xs`}
+                  value={baseUrl}
+                  onChange={(e) => setBaseUrl(e.target.value)}
+                />
+              </Field>
+            ) : (
+              <Field label="base_url (фиксирован типом)">
+                <span className="truncate rounded-lg border border-border-subtle bg-bg px-2.5 py-1.5 font-mono text-xs text-text-tertiary">
+                  {p.base_url}
+                </span>
+              </Field>
+            )}
+            <Field label={`${tokenParam} (опц.)`}>
+              <input
+                className={inputCls}
+                value={maxTokens}
+                inputMode="numeric"
+                placeholder="—"
+                onChange={(e) => setMaxTokens(e.target.value.replace(/[^0-9]/g, ""))}
+              />
+            </Field>
+            {needsKey && (
+              <Field label={p.api_key_set ? `Ключ задан (${p.api_key_head}…)` : "Ключ не задан"}>
+                <div className="flex gap-1.5">
+                  <input
+                    className={`${inputCls} font-mono text-xs`}
+                    type="password"
+                    value={key}
+                    placeholder="вставить новый ключ"
+                    onChange={(e) => setKey(e.target.value)}
+                  />
+                  <Button
+                    size="icon"
+                    variant="outline"
+                    disabled={!key}
+                    onClick={() => {
+                      onPatch({ api_key: key });
+                      setKey("");
+                    }}
+                    title="Сохранить ключ"
+                    aria-label="Сохранить ключ"
+                  >
+                    <KeyRound size={14} />
+                  </Button>
+                </div>
+              </Field>
+            )}
+            {typeInfo?.supports_extra_params && (
+              <div className="sm:col-span-2">
+                <Field label="Доп-параметры запроса (JSON, опц.)">
+                  <ExtraParamsField text={extraText} onText={setExtraText} />
+                </Field>
+              </div>
+            )}
+            {fieldsDirty && (
+              <div className="flex items-end justify-end sm:col-span-2">
+                <Button size="sm" disabled={!fieldsValid} onClick={saveConnection}>
+                  Сохранить подключение
+                </Button>
+              </div>
+            )}
+          </div>
+        </Section>
+
+        <Section title="Состояние">
+          <div className="rounded-lg border border-border-subtle bg-bg px-3 py-2.5">
+            <QuotaRows p={p} />
+            <div className="mt-2 flex items-center justify-between gap-2">
+              <span className="text-[11px] text-text-tertiary">
+                {p.checked_at
+                  ? `проверен ${new Date(p.checked_at).toLocaleTimeString("ru")}`
+                  : "ещё не проверялся"}
+              </span>
+              <Button variant="ghost" size="sm" onClick={check} className="gap-1.5 text-xs">
+                <RefreshCw size={12} className={checking ? "animate-spin" : ""} />
+                Проверить лимит
+              </Button>
+            </div>
+          </div>
+        </Section>
+
+        <Section title="Тест">
+          <ProviderTest providerId={p.id} hasKey={p.api_key_set || !needsKey} />
+        </Section>
+      </div>
+
+      <div className="flex items-center justify-start border-t border-border-subtle px-5 py-3">
+        <button
+          onClick={onDelete}
+          className="inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 text-xs text-danger transition-colors hover:bg-danger/10"
+        >
+          <Trash2 size={13} />
+          Удалить провайдер
+        </button>
+      </div>
+    </>
+  );
+}
+
+function QuotaRows({ p }: { p: LlmProvider }) {
+  const rows: { k: string; v: string }[] = [];
+  // «сделано/лимит» — только когда провайдер отдаёт и лимит, и остаток (Groq). Иначе не выдумываем цифры.
+  if (p.limit_requests != null && p.remaining_requests != null) {
+    rows.push({ k: "запросы", v: `${p.limit_requests - p.remaining_requests} / ${p.limit_requests}` });
+  }
+  if (p.limit_tokens != null && p.remaining_tokens != null) {
+    rows.push({ k: "токены (окно)", v: `${p.limit_tokens - p.remaining_tokens} / ${p.limit_tokens}` });
+  }
+  if (isCooling(p)) rows.push({ k: "кулдаун", v: `сброс через ~${cooldownSeconds(p)} с` });
+
+  return (
+    <div className="space-y-1">
+      {rows.length === 0 && (
+        <div className="text-xs text-text-tertiary">
+          {p.status === "ok" ? "лимит провайдером не отдаётся (только статус)" : "нет данных о квоте"}
+        </div>
+      )}
+      {rows.map((r) => (
+        <div key={r.k} className="flex items-baseline justify-between gap-3 text-xs">
+          <span className="text-text-tertiary">{r.k}</span>
+          <span className="font-mono tabular-nums text-text-secondary">{r.v}</span>
+        </div>
+      ))}
+      {p.status === "error" && p.status_detail && (
+        <div className="break-words text-xs text-danger">{p.status_detail}</div>
+      )}
+    </div>
+  );
+}

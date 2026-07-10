@@ -1,0 +1,196 @@
+"""Долгоживущий процесс сбора: поднимает listener'ы по аккаунтам из БД,
+пишет входящие сообщения в Postgres (status=pending). Отдельный systemd-юнит.
+
+Запуск: poetry run python listener_main.py
+"""
+from __future__ import annotations
+
+import asyncio
+from pathlib import Path
+
+from sqlalchemy import text
+
+from app.config import settings
+from app.database import SessionLocal, engine
+
+# Advisory-lock: гарантия single-instance даже вне Docker. Второй процесс не возьмёт лок и выйдет.
+_LISTENER_LOCK_KEY = 20260702
+
+
+async def _acquire_singleton_lock():
+    """Держим отдельный коннект с pg_advisory_lock на всё время жизни процесса."""
+    conn = await engine.connect()
+    got = (await conn.execute(text("SELECT pg_try_advisory_lock(:k)"), {"k": _LISTENER_LOCK_KEY})).scalar()
+    if not got:
+        await conn.close()
+        return None
+    return conn
+from app.services import accounts as accounts_svc
+from app.services import messages as messages_svc
+from app.services.ingestion import ingest_fields
+from app.services.reconcile import plan_reconcile
+from app.telegram.listener import AccountListener
+
+
+async def _download_media(client, chat_id: int, msg) -> list:
+    """Фото — целиком; видео / картинки-документы — превью-thumbnail. По одному msg (в т.ч. альбома)."""
+    if not getattr(msg, "media", None):
+        return []
+    d = Path(settings.media_dir) / f"{chat_id}_{msg.id}"
+
+    def ref(kind: str, path: str | None = None) -> dict:
+        r: dict = {"type": kind}
+        if path:
+            r["src"] = f"/api/v1/media/{d.name}/{Path(path).name}"
+        return r
+
+    try:
+        if getattr(msg, "photo", None):
+            d.mkdir(parents=True, exist_ok=True)
+            p = await client.download_media(msg, file=str(d / "0.jpg"))
+            return [ref("photo", p)] if p else []
+        if getattr(msg, "video", None) or getattr(msg, "video_note", None):
+            d.mkdir(parents=True, exist_ok=True)
+            t = await client.download_media(msg, file=str(d / "thumb.jpg"), thumb=-1)
+            return [ref("video", t)]
+        if getattr(msg, "document", None):
+            mime = getattr(msg.document, "mime_type", "") or ""
+            d.mkdir(parents=True, exist_ok=True)
+            if mime.startswith("image/"):
+                p = await client.download_media(msg, file=str(d / "0"))
+                return [ref("photo", p)] if p else []
+            t = await client.download_media(msg, file=str(d / "thumb.jpg"), thumb=-1)
+            return [ref("file", t)] if t else []
+    except Exception as e:  # noqa: BLE001
+        print(f"[media] {chat_id}_{msg.id} download failed: {e}")
+    return []
+
+
+def _chat_meta(chat) -> tuple[str | None, str]:
+    username = getattr(chat, "username", None)
+    title = getattr(chat, "title", None) or username or str(getattr(chat, "id", "?"))
+    return username, title
+
+
+async def _save(account, *, msg, title, username, chat_id, html, media) -> object:
+    fields = ingest_fields(
+        message_id=msg.id,
+        text=msg.message,
+        channel_title=title,
+        username=username,
+        channel_id=chat_id,
+        received_at=msg.date,
+        html=html,
+        media=media,
+    )
+    async with SessionLocal() as session:
+        return await messages_svc.save_message(session, account.id, fields)
+
+
+async def _on_message(account, event, chat) -> None:
+    username, title = _chat_meta(chat)
+    media = await _download_media(event.client, chat.id, event.message)
+    new_id = await _save(
+        account, msg=event.message, title=title, username=username,
+        chat_id=chat.id, html=event.message.text or "", media=media,
+    )
+    if new_id:
+        print(f"[msg] {title}: {(event.message.message or '')[:50]}")
+
+
+async def _on_album(account, event, chat) -> None:
+    """Альбом (медиа-группа) → одна запись: подпись + все фото/превью."""
+    msgs = [m for m in event.messages if m is not None]
+    if not msgs:
+        return
+    username, title = _chat_meta(chat)
+    # сообщение с подписью (непустой текст) — иначе первое
+    cap = next((m for m in msgs if (m.message or "").strip()), msgs[0])
+    media: list = []
+    for m in msgs:
+        media += await _download_media(event.client, chat.id, m)
+    new_id = await _save(
+        account, msg=cap, title=title, username=username,
+        chat_id=chat.id, html=cap.text or "", media=media,
+    )
+    if new_id:
+        print(f"[album] {title}: {(cap.message or '')[:50]} (+{len(media)} media)")
+
+
+async def _start_one(acc) -> AccountListener | None:
+    """Поднимает listener одного аккаунта, обновляет его статус. None — если не удалось.
+
+    Конструктор AccountListener открывает файл сессии (может кинуть на битом бандле),
+    поэтому создание клиента — тоже под try: плохой аккаунт не должен ронять весь пул.
+    """
+    try:
+        listener = AccountListener(
+            account=acc, on_message=_on_message, on_album=_on_album,
+            wait_time=settings.listener_wait_time,
+        )
+        me = await listener.start()
+    except Exception as e:  # noqa: BLE001
+        async with SessionLocal() as session:
+            await accounts_svc.set_status(session, acc.id, "error", last_error=str(e))
+        print(f"[listener] error: {acc.label}: {e}")
+        return None
+    async with SessionLocal() as session:
+        await accounts_svc.set_status(
+            session, acc.id, "online", last_error=None,
+            tg_user_id=str(me.id), tg_username=getattr(me, "username", None),
+        )
+    print(f"[listener] online: {acc.label} @{getattr(me, 'username', None)} id={me.id}")
+    return listener
+
+
+async def main() -> None:
+    lock_conn = await _acquire_singleton_lock()
+    if lock_conn is None:
+        print("[listener] другой listener уже держит advisory-lock — выхожу")
+        return
+    # lock_conn держим открытым весь процесс (лок снимется при выходе)
+
+    async with SessionLocal() as session:
+        await accounts_svc.get_or_seed_default(
+            session,
+            label=settings.account_label,
+            bundle_dir=settings.bundle_dir,
+            account_ref=settings.account_id,
+            use_proxy=settings.use_proxy,
+            proxy_type=settings.proxy_type,
+        )
+
+    # Пул listener'ов; reconcile-цикл подхватывает добавленные аккаунты и снимает удалённые.
+    # Коннекченные Telethon-клиенты диспетчят события в фоне, пока цикл живёт (advisory-lock держит процесс).
+    active: dict = {}  # account_id -> AccountListener (успешно поднятые)
+    failed: set = set()  # аккаунты, упавшие при старте — не долбим каждые N сек (сбрасывается при удалении)
+    print(f"[listener] reconcile-цикл каждые {settings.reconcile_interval}s")
+    while True:
+        async with SessionLocal() as session:
+            accounts = await accounts_svc.list_accounts(session)
+        by_id = {a.id: a for a in accounts}
+        # known = поднятые + уже упавшие → to_add не включает то, что мы уже пробовали.
+        to_add, to_remove = plan_reconcile(active.keys() | failed, by_id.keys())
+
+        for acc_id in to_remove:
+            failed.discard(acc_id)
+            listener = active.pop(acc_id, None)
+            if listener is not None:
+                try:
+                    await listener.stop()
+                except Exception as e:  # noqa: BLE001
+                    print(f"[listener] stop {acc_id}: {e}")
+                print(f"[listener] снят: {acc_id}")
+
+        for acc_id in to_add:
+            listener = await _start_one(by_id[acc_id])
+            if listener is not None:
+                active[acc_id] = listener
+            else:
+                failed.add(acc_id)
+
+        await asyncio.sleep(settings.reconcile_interval)
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
