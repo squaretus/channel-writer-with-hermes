@@ -161,6 +161,14 @@ export default function ModelPage() {
           </div>
         }
       >
+        <Button size="sm" onClick={() => setAdding(true)} className="gap-1.5">
+          <Plus size={15} />
+          Добавить провайдер
+        </Button>
+        <Button variant="outline" size="sm" onClick={() => setImporting(true)} className="gap-1.5">
+          <Import size={15} />
+          Импортировать из категории
+        </Button>
         <Button variant="outline" size="icon" onClick={load} aria-label="Обновить" title="Обновить">
           <RefreshCw size={15} className={loading ? "animate-spin" : ""} />
         </Button>
@@ -181,17 +189,6 @@ export default function ModelPage() {
           <ScrollBar orientation="horizontal" />
         </ScrollArea>
       </Tabs>
-
-      <div className="flex items-center gap-2">
-        <Button size="sm" onClick={() => setAdding(true)} className="gap-1.5">
-          <Plus size={15} />
-          Добавить провайдер
-        </Button>
-        <Button variant="outline" size="sm" onClick={() => setImporting(true)} className="gap-1.5">
-          <Import size={15} />
-          Импортировать из категории
-        </Button>
-      </div>
 
       <div className="space-y-2">
         {adding && (
