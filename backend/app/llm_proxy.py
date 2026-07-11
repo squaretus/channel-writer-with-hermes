@@ -90,6 +90,46 @@ def _dump_body(adapted: dict) -> str:
         return str(adapted)
 
 
+# Мосты нативного Tool Search Hermes (прогрессивное раскрытие тулов): через них модель зовёт
+# отложенные тулы. Прямые тулы остаются в схеме запроса и зовутся по имени.
+_TOOL_SEARCH_BRIDGES = {"tool_search", "tool_describe", "tool_call"}
+
+
+def _inject_routing_contract(body: dict) -> bool:
+    """PURE-ish (мутирует body['messages'] на месте): при включённом Tool Search Hermes даёт модели
+    мост `tool_call` для отложенных тулов, но часть тулов остаётся ПРЯМЫМИ (видны схемой). Слабая
+    модель заворачивает и прямой тул в tool_call → Hermes отвечает «not a deferrable tool» → модель
+    зацикливается на повторном tool_call. Добавляем короткий контракт в system-промпт: прямые тулы —
+    точным именем, tool_call — только для остальных, при ошибке не повторять. Список прямых тулов
+    берём из РЕАЛЬНОГО tools запроса → контракт подстраивается, если Hermes сменит split. No-op, если
+    моста tool_call в запросе нет (Tool Search off) → инъекция безопасна при любом режиме.
+    Возвращает True, если контракт добавлен (для лога)."""
+    names = [(t.get("function") or {}).get("name", "") for t in (body.get("tools") or [])]
+    if "tool_call" not in names:
+        return False
+    msgs = body.get("messages")
+    if not isinstance(msgs, list):
+        return False
+    direct = [n for n in names if n and n not in _TOOL_SEARCH_BRIDGES]
+    lines = [
+        "Контракт вызова тулов (Tool Search включён):",
+        "Прямой тул вызывай ТОЧНЫМ именем функции, НЕ через tool_call.",
+    ]
+    if direct:
+        lines.append("Прямые тулы этого запроса: " + ", ".join(direct) + ".")
+    lines.append("tool_call/tool_search/tool_describe — только для тулов, которых НЕТ в списке прямых.")
+    lines.append(
+        'Если пришло "not a deferrable tool" — повтори РОВНО ОДИН раз прямым именем и НЕ повторяй тот же tool_call.'
+    )
+    contract = "\n".join(lines)
+    first = msgs[0] if msgs else None
+    if isinstance(first, dict) and first.get("role") == "system" and isinstance(first.get("content"), str):
+        msgs[0] = {**first, "content": first["content"].rstrip() + "\n\n" + contract}
+    else:
+        msgs.insert(0, {"role": "system", "content": contract})
+    return True
+
+
 def _inject_stream_usage(adapted: dict) -> dict:
     """PURE: в stream-запросе просим провайдера отдать usage финальным кадром
     (OpenAI-compat `stream_options.include_usage`). Явно заданный клиентом stream_options
@@ -111,9 +151,13 @@ async def proxy_chat(body: dict) -> Response:
     tool_names = [
         (t.get("function") or {}).get("name", "?") for t in (body.get("tools") or [])
     ]
+    # Tool Search on: подстраховать роутинг тулов контрактом в system (гасит loop на «not a
+    # deferrable tool»). No-op, если моста tool_call в запросе нет.
+    routed = _inject_routing_contract(body)
     print(
         f"[proxy] msgs={len(body.get('messages') or [])} stream={want_stream} "
-        f"tools={len(tool_names)}: {', '.join(tool_names) if tool_names else '—'}"
+        f"tools={len(tool_names)} routing_contract={'+' if routed else '-'}: "
+        f"{', '.join(tool_names) if tool_names else '—'}"
     )
     errors: list[str] = []
 
