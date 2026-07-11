@@ -24,9 +24,9 @@ class LlmProvider(Base):
     # Тип из реестра services/provider_types.py (gemini|openrouter|groq|opencode|ollama|openai_compat):
     # определяет base_url, нужен ли ключ, token_param и способ листинга моделей. Immutable после создания.
     provider_type: Mapped[str] = mapped_column(String(20), default="openai_compat")
-    # Вкладка провайдера: chat | embedding. Один реальный провайдер (креды) может быть двумя строками
-    # (по одной на категорию). Immutable после создания (смена категории = clone). Чат-цепочка/agent-config
-    # и quota-пробы видят только chat; эмбеддинги пока нигде не используются — только управление.
+    # Вкладка провайдера: chat (текстовые) | embedding | speech (распознавание речи). Один реальный
+    # провайдер (креды) может быть несколькими строками — по одной на категорию. Immutable после создания.
+    # Чат-цепочка/agent-config и quota-пробы видят только chat; embedding/speech — только управление.
     category: Mapped[str] = mapped_column(String(20), default="chat", index=True)
     base_url: Mapped[str] = mapped_column(String(300))           # OpenAI-совместимый /v1
     api_key: Mapped[str] = mapped_column(String(400), default="")  # ключ (в БД; админка локальна)

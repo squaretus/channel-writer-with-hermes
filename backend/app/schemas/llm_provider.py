@@ -20,8 +20,8 @@ ProviderTypeId = Literal[
     "gemini", "openrouter", "groq", "opencode", "ollama", "ollama_cloud", "kilocode", "openai_compat"
 ]
 
-# Вкладка провайдера: чат-модели или эмбеддинг-модели. Immutable после создания (смена = clone).
-ProviderCategory = Literal["chat", "embedding"]
+# Вкладка провайдера: текстовые (chat) | эмбеддинг | распознавание речи. Immutable после создания.
+ProviderCategory = Literal["chat", "embedding", "speech"]
 
 
 def _clean_base_url(v: str) -> str:
@@ -155,6 +155,7 @@ class ProviderTypeOut(BaseModel):
     needs_key: bool
     token_param: str                # max_tokens | max_completion_tokens (подпись поля капа в UI)
     supports_extra_params: bool
+    categories: list[str]           # вкладки, для которых тип годится (chat | embedding | speech)
 
 
 class ModelsByTypeIn(BaseModel):
@@ -163,21 +164,18 @@ class ModelsByTypeIn(BaseModel):
 
     api_key: str = ""
     base_url: str | None = None  # для editable-типов (ollama/openai_compat)
-    category: ProviderCategory = "chat"  # какие модели листать: чат или эмбеддинг
-
-
-class ProviderCloneIn(BaseModel):
-    """POST /admin/llm-providers/{id}/clone: клонировать провайдера (со всеми кредами) в другую
-    категорию. Модель не переносится (у чата и эмбеддинга разные модели) — клон приходит без модели."""
-
-    category: ProviderCategory
+    category: ProviderCategory = "chat"  # какие модели листать: текст | эмбеддинг | распознавание речи
 
 
 class LlmProviderTestOut(BaseModel):
-    """POST /admin/llm-providers/{id}/test: живой мини-чат провайдеру — ответ модели + latency."""
+    """POST /admin/llm-providers/{id}/test: ЕДИНАЯ проверка провайдера — живой запрос + latency +
+    попутное обновление quota-статуса. chat → ответ модели; embedding → вектор строки."""
 
     ok: bool
-    content: str | None = None   # ответ модели на тест-вопрос
+    kind: str = "chat"                       # chat | embedding — что за тест (форма результата в UI)
+    content: str | None = None               # chat: ответ модели; embedding: краткое описание вектора
+    embedding_dims: int | None = None        # embedding: размерность вектора
+    embedding_preview: list[float] | None = None  # embedding: первые компоненты вектора
     error: str | None = None
     latency_ms: int | None = None
 

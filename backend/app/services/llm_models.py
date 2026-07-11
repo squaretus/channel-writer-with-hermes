@@ -35,6 +35,16 @@ def _is_embedding(mid: str) -> bool:
     return any(x in m for x in _EMBEDDING)
 
 
+# Speech-to-text модели: структурного признака в /models нет (Groq отдаёт whisper вперемешку с чатом) →
+# подстрочный allowlist, как _EMBEDDING. Ведётся вручную.
+_SPEECH = ("whisper", "distil-whisper", "transcribe")
+
+
+def _is_speech(mid: str) -> bool:
+    m = mid.lower()
+    return any(x in m for x in _SPEECH)
+
+
 def _pricing_free(m: dict, mid: str) -> bool:
     """free по OpenRouter-стилю: :free-суффикс ИЛИ нулевая цена prompt+completion."""
     pr = m.get("pricing") or {}
@@ -59,7 +69,10 @@ async def list_models(
     изменений; 'embedding' — эмбеддинг-модели. kind = provider_type из реестра; ollama идёт
     generic-веткой без Authorization (auth_headers сам не ставит заголовок при пустом ключе)."""
     want_embed = category == "embedding"
+    want_speech = category == "speech"
     if kind == "gemini":
+        if want_speech:
+            return []  # gemini не speech-провайдер (форма его туда не пустит; защита от stale-строк)
         # У OpenAI-compat /models нет возможностей → берём НАТИВНЫЙ endpoint с supportedGenerationMethods.
         base = base_url.rstrip("/")
         base = base[:-len("/openai")] if base.endswith("/openai") else base
@@ -91,6 +104,13 @@ async def list_models(
         if want_embed:
             # openrouter уже отфильтрован эндпоинтом по модальности; у остальных признак — подстрока id.
             if kind != "openrouter" and not _is_embedding(mid):
+                continue
+            free = _pricing_free(m, mid) if kind in ("openrouter", "kilocode") else True
+            out.append({"id": mid, "free": free})
+            continue
+        if want_speech:
+            # speech-to-text: признак — подстрока id (whisper/transcribe); openrouter-only фильтры не нужны.
+            if not _is_speech(mid):
                 continue
             free = _pricing_free(m, mid) if kind in ("openrouter", "kilocode") else True
             out.append({"id": mid, "free": free})

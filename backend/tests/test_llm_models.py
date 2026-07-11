@@ -132,6 +132,32 @@ async def test_embedding_openrouter_uses_modality_endpoint():
     ]
 
 
+async def test_speech_listing_groq_and_gemini_guard():
+    """category=speech: generic-тип (groq) отдаёт только whisper/transcribe-модели (чат отсеян, free=True);
+    gemini не speech-провайдер → []"""
+    client = _FakeClient({"data": [
+        {"id": "whisper-large-v3"},
+        {"id": "whisper-large-v3-turbo"},
+        {"id": "distil-whisper-large-v3-en"},
+        {"id": "llama-4-scout"},  # чат — отсеян
+    ]})
+    out = await list_models(client, kind="groq", base_url="https://api.groq.com/openai/v1",
+                            api_key="k", category="speech")
+    assert out == [
+        {"id": "whisper-large-v3", "free": True},
+        {"id": "whisper-large-v3-turbo", "free": True},
+        {"id": "distil-whisper-large-v3-en", "free": True},
+    ]
+
+    gclient = _FakeClient({"models": [
+        {"name": "models/gemini-2.5-flash", "supportedGenerationMethods": ["generateContent"]},
+    ]})
+    out2 = await list_models(gclient, kind="gemini",
+                             base_url="https://generativelanguage.googleapis.com/v1beta/openai",
+                             api_key="g", category="speech")
+    assert out2 == []  # gemini не speech-провайдер
+
+
 async def test_gemini_native_endpoint_and_filter():
     """Gemini: нативный v1beta/models (срез /openai) с x-goog-api-key и фильтром generateContent"""
     client = _FakeClient({"models": [

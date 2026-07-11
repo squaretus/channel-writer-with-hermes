@@ -202,9 +202,13 @@ telegram-channel/
   quota-aware логика для прокси и админ-выдачи (`LlmProviderOut.role/role_index`: primary/fallback/no_key/
   disabled); `position` из Create/Update выпилен — create ставит в конец (max+1), реордеринг только
   атомарным `POST /{id}/move` (свап + пересеквенс 0..n-1); `PATCH {model}` сам триггерит check лимита.
-  **Живой тест провайдера**:
-  `POST /admin/llm-providers/{id}/test` (`quota_monitor.run_provider_test`) — мини-чат НАПРЯМУЮ провайдеру
-  (не через прокси-цепочку), возвращает ответ модели + latency, попутно пишет quota-статус. **Hermes-конфиг статичен**
+  **Единая проверка провайдера** (одна кнопка «Проверить» = тест модели + лимиты, отдельный `/check`-роут
+  УДАЛЁН): `POST /admin/llm-providers/{id}/test` (`quota_monitor.test_provider`) — живой запрос НАПРЯМУЮ
+  (не через прокси-цепочку) + попутно пишет quota-статус. По категории: **chat** → `run_provider_test`
+  (вопрос модели → ответ+latency); **embedding** → `run_embedding_test` (POST `/embeddings` со строкой →
+  вектор: `embedding_dims`+`embedding_preview`); **speech** — 422 (нужен аудио-вход). Внутренний
+  `check_provider` (лёгкая проба) остаётся для авто-проверки лимита при смене модели (PATCH, chat-only).
+  **Hermes-конфиг статичен**
   (entrypoint: `custom/router`, fallback пуст) — `sync-model.sh` убран. Кнопки clarify в cron невозможны (Hermes
   хардкодит их off) → плановое одобрение текстом. **Учёт использования**: каждый запрос к провайдеру
   пишется в `llm_usage` (миграция 0013; FK **CASCADE** с 0016 — удаление провайдера уносит его
@@ -226,17 +230,24 @@ telegram-channel/
   (`usage_detail`, 404). Прокси логирует состав tools каждого
   запроса (`[proxy] msgs=… tools=…`). ВАЖНО: в чат-режиме Hermes отдаёт тулы с префиксом
   `mcp__tgchan__<имя>` — SOUL велит модели звать точное имя из списка (Groq валидирует).
-  **Категория провайдера (миграция 0020, `category` chat|embedding, immutable)**: один реальный провайдер
-  = до двух строк (по одной на категорию). В чат-цепочку/agent-config/quota-пробы попадают ТОЛЬКО chat
-  (фильтр в `ordered_candidates`/`build_agent_config`/`provider_roles`; move/позиции — внутри категории).
-  Эмбеддинги пока нигде не используются. `POST /llm-providers/{id}/clone` («импорт из категории») копирует
-  креды в другую категорию новой строкой (`model=""`, `enabled=False` — включить нельзя без модели, гард в
-  `update_provider` → 422). Листинг моделей — `list_models(category=)`: только Gemini даёт структурный
-  признак эмбеддинга (`embedContent`), у остальных — allowlist `_is_embedding` (подстрока id, ведём вручную).
+  **Категория провайдера (миграция 0020, `category` chat|embedding|speech, immutable; `String(20)` без
+  CHECK → добавление `speech` НЕ требует новой миграции)**: три НЕЗАВИСИМЫЕ вкладки; один реальный
+  провайдер может быть несколькими строками (по одной на категорию, каждая заводится напрямую). **У КАЖДОЙ
+  категории СВОЯ независимая цепочка основной→фолбэки**: `provider_roles` считает роли per-category (цикл по
+  категориям → `ordered_candidates(..., category=cat)`), `ProviderRow` показывает роль-пилюлю + стрелки
+  reorder на ВСЕХ вкладках (move/позиции — внутри категории). НО РЕАЛЬНО потребляется пока только chat:
+  `build_agent_config` (agent-config hermes) и чат-прокси (`llm_proxy` → `ordered_candidates` с дефолтным
+  `category="chat"`) и quota-пробы — chat-only; цепочки embedding/speech подготовлены к будущему функционалу. **Способность типа к категории — в реестре**
+  (`ProviderType.categories`, отдаётся в `ProviderTypeOut.categories`): chat — все; embedding —
+  gemini/openrouter/ollama/openai_compat; speech — groq/openai_compat. Форма добавления фильтрует типы по
+  вкладке. Механизм clone/«Импортировать из категории» УДАЛЁН (вкладки независимы). Листинг моделей —
+  `list_models(category=)`: gemini — структурный признак (`embedContent` для embedding, speech → `[]`);
+  у остальных подстрочные allowlist `_is_embedding` / `_is_speech` (whisper/transcribe; ведём вручную).
   **Кэш моделей в БД** (`llm_providers.models_cache`/`models_fetched_at`/`models_error`): `GET .../models`
   отдаёт кэш без сети, `POST .../models/refresh` (и `services/model_cache.py::schedule_models_refresh` на
-  create/clone/смену model|api_key|base_url) освежает живым запросом в фоне. `models_by_type` (форма
-  добавления, до сохранения) — по-прежнему live, +param category.
+  create/смену model|api_key|base_url) освежает живым запросом в фоне. `models_by_type` (форма
+  добавления, до сохранения) — по-прежнему live, +param category. Титулы типов: `Ollama Local`,
+  `OpenAI-совместимый` (без приписок).
 - **admin-chat** — переписка владельца с Hermes-ботом + cron-прогоны для дебага («когда бот делает
   ерунду»). Читается НАПРЯМУЮ из SQLite `state.db` Hermes (общий том `tgchan_hermes_state`, симлинк
   из `~/.hermes/state.db` ставит `hermes/entrypoint.sh` до первого вызова CLI) — БЕЗ копии в Postgres,
@@ -290,15 +301,25 @@ telegram-channel/
   «История версий»: бейдж автора Владелец/Агент, относительное время, char_count, note; строка раскрывается в текст
   версии (lazy `GET /versions/{id}`) + кнопка «Откатить» (confirm → `POST /revert`). unavailable-заглушка. Правку
   делают И владелец здесь, И агент из чата — обе видны в истории. У постов на «Публикациях» — `summary`+чипы `topics`),
-  **Провайдеры** (роут остался `/model`; **вкладки Чат/Эмбеддинг** — `ui/tabs`+`scroll-area`+`separator`
-  (originui, radix), активная вкладка в URL `?tab=` через history; список фильтруется по `category`,
-  эмбеддинг — без ролей/reorder; кнопка **«Импортировать из категории»** → `ImportFromCategoryDialog` →
-  `api.cloneProvider`; строка клона с бейджем «нет модели» и disabled-тумблером до выбора модели;
-  модалка провайдера грузит модели ИЗ КЭША мгновенно (`providerModels`) + фоновый `refreshProviderModels`);
-  добавление провайдера = выбор ТИПА из `GET /admin/llm-provider-types`; per-type поля,
-  автозагрузка моделей после «тип+ключ» через `POST /llm-provider-types/{type}/models` (Ollama — сразу,
-  +категория вкладки), JSON-доп-параметры — `model/ExtraParamsField` с зеркальной валидацией
-  PROTECTED_BODY_KEYS), **Инструменты** (`ToolDetailDialog` + свёрнутый блок исходника тула).
+  **Провайдеры** (роут остался `/model`; **три независимые вкладки Текстовые/Эмбеддинг/Распознавание речи** —
+  `ui/tabs` (rounded-with-icons, originui: пилюли по центру, активная = бренд-азур `bg-primary`)+`scroll-area`,
+  активная вкладка в URL `?tab=embedding|speech` через history; список фильтруется по `category`; у КАЖДОЙ
+  вкладки своя цепочка основной→фолбэки (роли+reorder на всех, роль считает сервер per-category); бейджи
+  роли/статуса/«нет модели» — ЕДИНЫЙ `ui/Pill` (тон=семантика, размер/форма из одного места); НЕТ импорта/
+  clone — вкладки независимы, каждая заводит провайдера напрямую; форма добавления (`ProviderEditor`, единый
+  компонент) — контролы фикс-высоты h-9 + метки в одну строку (не «пляшут»);
+  **модель — ТОЛЬКО выбор из подтянутого списка** (`ui/SearchSelect`, свободного ввода нет; без валидного
+  ключа список пуст → поле `disabled`/затемнено; `SearchSelect` сбрасывает поиск/подсветку только на фронте
+  открытия — иначе тик кулдауна прокручивал список); **ключ — inline-сохранение** (blur/Enter, без кнопки);
+  **reasoning-дропдаун только у chat** (у embedding/speech неприменим); **единая «Проверка»** (`ProviderTest`,
+  одна кнопка = тест модели + лимиты; chat=вопрос модели, embedding=вектор `/embeddings`; ошибки — в тост
+  `lib/toast`, НЕ инлайн; текст ошибки не дублируется в блоке квоты); модалка провайдера грузит модели ИЗ КЭША мгновенно
+  (`providerModels`) + фоновый `refreshProviderModels`);
+  добавление провайдера = выбор ТИПА из `GET /admin/llm-provider-types` (список типов ФИЛЬТРУЕТСЯ по
+  `ProviderTypeInfo.categories` под вкладку: embedding — gemini/openrouter/ollama/openai_compat; speech —
+  groq/openai_compat); per-type поля, автозагрузка моделей после «тип+ключ» через
+  `POST /llm-provider-types/{type}/models` (Ollama — сразу, +категория вкладки), JSON-доп-параметры —
+  `model/ExtraParamsField` с зеркальной валидацией PROTECTED_BODY_KEYS), **Инструменты** (`ToolDetailDialog` + свёрнутый блок исходника тула).
   **Общий `ui/CodeBlock`** (collapse+copy+`pre`) — исходник тула, тела запросов /usage, вставки чата.
   Навигация — `components/Sidebar.tsx` (`NAV`).
   **Уведомления — ЕДИНАЯ система тостов**: `lib/toast.ts` (`toast.error/warning/success/info`, модульный

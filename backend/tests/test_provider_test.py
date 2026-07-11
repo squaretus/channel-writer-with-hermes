@@ -74,6 +74,33 @@ async def test_provider_test_ollama_without_key_and_max_tokens():
     assert 0 < call["json"]["max_tokens"] <= 1024
 
 
+async def test_embedding_test_returns_vector():
+    """embedding: 200 → ok, размерность+превью вектора, latency; запрос уходит на /embeddings со строкой,
+    попутно quota-статус (та же кнопка «Проверить», что и у чата)"""
+    from app.quota_monitor import _EMBED_TEST_INPUT, run_embedding_test
+
+    resp = _FakeResp(200, headers={"x-ratelimit-remaining-requests": "9"},
+                     json_data={"data": [{"embedding": [0.1, -0.2, 0.3, 0.4]}],
+                                "usage": {"prompt_tokens": 5, "total_tokens": 5}})
+    client = _FakeClient(resp=resp)
+    result, probe = await run_embedding_test(client, _provider(model="text-embedding-004"), NOW)
+    assert result["ok"] is True and result["kind"] == "embedding"
+    assert result["embedding_dims"] == 4 and result["embedding_preview"] == [0.1, -0.2, 0.3, 0.4]
+    assert isinstance(result["latency_ms"], int) and probe["status"] == "ok"
+    call = client.calls[0]
+    assert call["url"].endswith("/embeddings")
+    assert call["json"] == {"model": "text-embedding-004", "input": _EMBED_TEST_INPUT}
+
+
+async def test_embedding_test_empty_vector_is_not_ok():
+    """embedding: пустой вектор от провайдера → ok=False с пояснением"""
+    from app.quota_monitor import run_embedding_test
+
+    client = _FakeClient(resp=_FakeResp(200, json_data={"data": []}))
+    result, _ = await run_embedding_test(client, _provider(), NOW)
+    assert result["ok"] is False and "пустой вектор" in result["error"]
+
+
 async def test_provider_test_rate_limited():
     """429 + retry-after → ok=False, error про rate limit, probe_res=limited (кулдаун запишется)"""
     client = _FakeClient(resp=_FakeResp(429, headers={"retry-after": "30"}))

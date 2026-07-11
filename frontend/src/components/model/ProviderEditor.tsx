@@ -8,13 +8,17 @@ import { Button } from "@/components/ui/button";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { ExtraParamsField, parseExtraParams } from "./ExtraParamsField";
 
+// Единая высота контролов (h-9) → инпут и SearchSelect совпадают, поля не «пляшут» при смене
+// инпут↔список моделей. Метки в одну строку (truncate) → контролы левой/правой колонки всегда на одной линии.
 const inputCls =
-  "w-full rounded-lg border border-input bg-bg-primary px-2.5 py-1.5 text-sm text-text-primary outline-none focus:border-ring";
+  "h-9 w-full rounded-lg border border-input bg-bg-primary px-2.5 text-sm text-text-primary outline-none focus:border-ring";
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <label className="flex flex-col gap-1">
-      <span className="text-xs text-text-tertiary">{label}</span>
+    <label className="flex min-w-0 flex-col gap-1">
+      <span className="truncate text-xs text-text-tertiary" title={label}>
+        {label}
+      </span>
       {children}
     </label>
   );
@@ -43,7 +47,13 @@ export function ProviderEditor({
   const [models, setModels] = useState<{ id: string; free: boolean }[]>([]);
   const [modelsError, setModelsError] = useState("");
 
-  const t = useMemo(() => types.find((x) => x.id === typeId) ?? null, [types, typeId]);
+  // На вкладке доступны только типы, способные к её категории (embedding — openrouter/gemini/ollama/
+  // openai_compat; speech — groq/openai_compat; chat — все).
+  const typeOptions = useMemo(
+    () => types.filter((x) => x.categories.includes(category)),
+    [types, category],
+  );
+  const t = useMemo(() => typeOptions.find((x) => x.id === typeId) ?? null, [typeOptions, typeId]);
 
   function pickType(id: string) {
     const nt = types.find((x) => x.id === id);
@@ -103,12 +113,12 @@ export function ProviderEditor({
           <SearchSelect
             value={typeId}
             onChange={pickType}
+            className="h-9"
             placeholder="Выбрать тип…"
             searchPlaceholder="Поиск типа…"
-            options={types.map((x) => ({
+            options={typeOptions.map((x) => ({
               value: x.id,
               label: x.title,
-              badge: x.needs_key ? undefined : "без ключа",
             }))}
           />
         </Field>
@@ -145,28 +155,27 @@ export function ProviderEditor({
 
         {t && (
           <Field label="Модель">
-            {models.length ? (
-              <SearchSelect
-                value={model}
-                onChange={setModel}
-                placeholder="Выбрать модель…"
-                searchPlaceholder="Поиск модели…"
-                options={models.map((m) => ({
-                  value: m.id,
-                  label: m.id,
-                  badge: m.free ? "🆓" : "· платно ·",
-                }))}
-              />
-            ) : (
-              <input
-                className={inputCls}
-                value={model}
-                onChange={(e) => setModel(e.target.value)}
-                placeholder={
-                  t.needs_key && !key ? "id модели (или вставь ключ — появится список)" : "id модели"
-                }
-              />
-            )}
+            {/* Только выбор из подтянутого списка — свободного ввода нет: без валидного ключа список
+                не загрузится, поле затемнено. */}
+            <SearchSelect
+              value={model}
+              onChange={setModel}
+              className="h-9"
+              disabled={models.length === 0}
+              placeholder={
+                t.needs_key && !key
+                  ? "вставьте ключ — появится список"
+                  : modelsError
+                    ? "модели не загрузились — проверьте ключ"
+                    : "загрузка моделей…"
+              }
+              searchPlaceholder="Поиск модели…"
+              options={models.map((m) => ({
+                value: m.id,
+                label: m.id,
+                badge: m.free ? "🆓" : "· платно ·",
+              }))}
+            />
             {modelsError && <span className="mt-1 text-[11px] text-danger">{modelsError}</span>}
           </Field>
         )}

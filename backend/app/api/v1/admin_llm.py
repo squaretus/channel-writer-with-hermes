@@ -16,7 +16,6 @@ from ...schemas.llm_provider import (
     LlmProviderTestOut,
     LlmProviderUpdate,
     ModelsByTypeIn,
-    ProviderCloneIn,
     ProviderMove,
     ProviderTypeOut,
     _clean_base_url,
@@ -89,32 +88,18 @@ async def delete_provider(provider_id: uuid.UUID, session: AsyncSession = Depend
         raise HTTPException(status_code=404, detail="провайдер не найден")
 
 
-@router.post("/llm-providers/{provider_id}/check", response_model=LlmProviderOut)
-async def check_provider(provider_id: uuid.UUID, session: AsyncSession = Depends(get_session)):
-    """Проверить лимит провайдера его ТЕКУЩЕЙ моделью (лёгкий запрос) и вернуть свежий статус."""
-    from ...quota_monitor import check_provider as do_check
-
-    p = await session.get(LlmProvider, provider_id)
-    if p is None:
-        raise HTTPException(status_code=404, detail="провайдер не найден")
-    if (p.category or "chat") != "chat":
-        raise HTTPException(status_code=422, detail="проверка доступна только для чат-провайдеров")
-    await do_check(provider_id)
-    await session.refresh(p)
-    return svc.to_out(p)
-
-
 @router.post("/llm-providers/{provider_id}/test", response_model=LlmProviderTestOut)
 async def test_provider(provider_id: uuid.UUID, session: AsyncSession = Depends(get_session)):
-    """Живой тест: минимальный chat-запрос НАПРЯМУЮ провайдеру (не через прокси-цепочку) —
-    возвращает ответ модели и latency; попутно обновляет quota-статус."""
+    """ЕДИНАЯ проверка провайдера НАПРЯМУЮ (не через прокси-цепочку): chat → вопрос модели, embedding →
+    вектор строки; latency + попутное обновление quota-статуса (заменяет отдельную проверку лимита).
+    speech пока не поддержан (нужен аудио-вход)."""
     from ...quota_monitor import test_provider as do_test
 
     p = await session.get(LlmProvider, provider_id)
     if p is None:
         raise HTTPException(status_code=404, detail="провайдер не найден")
-    if (p.category or "chat") != "chat":
-        raise HTTPException(status_code=422, detail="тест доступен только для чат-провайдеров")
+    if (p.category or "chat") == "speech":
+        raise HTTPException(status_code=422, detail="проверка распознавания речи пока недоступна (нужен аудио-вход)")
     return await do_test(provider_id)
 
 
@@ -125,7 +110,7 @@ async def provider_types():
         ProviderTypeOut(
             id=t.id, title=t.title, base_url=t.base_url, base_url_editable=t.base_url_editable,
             needs_key=t.needs_key, token_param=t.token_param,
-            supports_extra_params=t.supports_extra_params,
+            supports_extra_params=t.supports_extra_params, categories=sorted(t.categories),
         )
         for t in REGISTRY.values()
     ]
@@ -180,19 +165,6 @@ async def refresh_models(provider_id: uuid.UUID, session: AsyncSession = Depends
     await session.refresh(p)
     return {"models": p.models_cache or [], "error": (p.models_error or None),
             "fetched_at": p.models_fetched_at}
-
-
-@router.post("/llm-providers/{provider_id}/clone", response_model=LlmProviderOut, status_code=201)
-async def clone_provider(
-    provider_id: uuid.UUID, body: ProviderCloneIn, session: AsyncSession = Depends(get_session)
-):
-    """«Импорт из категории»: клонировать провайдера (со всеми кредами) в другую категорию.
-    Клон без модели и выключен — включить нельзя, пока не выбрана модель."""
-    p = await svc.clone_provider(session, provider_id, body.category)
-    if p is None:
-        raise HTTPException(status_code=404, detail="провайдер не найден")
-    schedule_models_refresh(p.id)  # прогреть кэш моделей целевой категории
-    return svc.to_out(p)
 
 
 @router.get("/agent-config", response_model=AgentConfig)

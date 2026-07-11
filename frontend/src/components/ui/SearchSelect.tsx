@@ -22,6 +22,7 @@ export function SearchSelect({
   searchPlaceholder = "Поиск…",
   empty = "Ничего не найдено",
   className,
+  disabled = false,
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -30,11 +31,13 @@ export function SearchSelect({
   searchPlaceholder?: string;
   empty?: string;
   className?: string;
+  disabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [hi, setHi] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
+  const wasOpen = useRef(false);
 
   const current = options.find((o) => o.value === value);
   const filtered = useMemo(() => {
@@ -42,11 +45,15 @@ export function SearchSelect({
     return q ? options.filter((o) => o.label.toLowerCase().includes(q)) : options;
   }, [options, query]);
 
+  // Сброс поиска/подсветки — ТОЛЬКО на фронте открытия (false→true). Раньше зависели от `options`
+  // (новая ссылка на каждый рендер) → тик кулдауна перерисовывал родителя, эффект перезапускался и
+  // список прокручивался вниз. Теперь ре-рендеры при открытом списке его не трогают.
   useEffect(() => {
-    if (open) {
+    if (open && !wasOpen.current) {
       setQuery("");
       setHi(Math.max(0, options.findIndex((o) => o.value === value)));
     }
+    wasOpen.current = open;
   }, [open, options, value]);
 
   useEffect(() => {
@@ -80,12 +87,13 @@ export function SearchSelect({
     // modal: внутри Radix Dialog обычный (portal) popover не скроллится — scroll-lock диалога
     // (react-remove-scroll) глушит wheel вне своего поддерева. Модальный popover ставит СВОЙ
     // scroll-lock с whitelist на свой контент → колесо работает и в диалоге, и вне его.
-    <Popover.Root open={open} onOpenChange={setOpen} modal>
+    <Popover.Root open={open} onOpenChange={(o) => !disabled && setOpen(o)} modal>
       <Popover.Trigger asChild>
         <button
           type="button"
+          disabled={disabled}
           className={cn(
-            "flex w-full items-center justify-between gap-2 rounded-lg border border-input bg-bg-primary px-2.5 py-1.5 text-sm text-text-primary outline-none transition-colors focus:border-ring data-[state=open]:border-ring",
+            "flex w-full items-center justify-between gap-2 rounded-lg border border-input bg-bg-primary px-2.5 py-1.5 text-sm text-text-primary outline-none transition-colors focus:border-ring data-[state=open]:border-ring disabled:cursor-not-allowed disabled:opacity-50",
             className,
           )}
         >

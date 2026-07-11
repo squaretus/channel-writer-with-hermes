@@ -115,32 +115,6 @@ async def move_provider(
     return sorted(providers, key=lambda p: ((p.category or ""), p.position))
 
 
-async def clone_provider(
-    session: AsyncSession, provider_id: uuid.UUID, category: str
-) -> LlmProvider | None:
-    """«Импорт из категории»: копирует провайдера (со всеми кредами) в другую категорию новой строкой.
-    Модель НЕ переносится (у чата и эмбеддинга разные модели) → клон `model=""` и `enabled=False`
-    (включить нельзя, пока не выбрана модель). Позиция — хвост целевой категории. None — источник не найден.
-    """
-    src = await session.get(LlmProvider, provider_id)
-    if src is None:
-        return None
-    max_pos = (await session.execute(
-        select(func.max(LlmProvider.position)).where(LlmProvider.category == category)
-    )).scalar_one_or_none()
-    suffix = " · embedding" if category == "embedding" else " · chat"
-    p = LlmProvider(
-        label=(src.label + suffix)[:100], provider_type=src.provider_type, category=category,
-        base_url=src.base_url, api_key=src.api_key, model="", max_tokens=src.max_tokens,
-        extra_params=src.extra_params, reasoning_effort=src.reasoning_effort, enabled=False,
-        position=0 if max_pos is None else max_pos + 1,
-    )
-    session.add(p)
-    await session.commit()
-    await session.refresh(p)
-    return p
-
-
 async def update_provider(
     session: AsyncSession, provider_id: uuid.UUID, body: LlmProviderUpdate
 ) -> LlmProvider | None:
@@ -210,12 +184,15 @@ def _available(p: LlmProvider, now: datetime) -> bool:
     return True
 
 
-def ordered_candidates(providers: list[LlmProvider], now: datetime | None = None) -> list[LlmProvider]:
-    """Порядок, в котором llm-прокси РЕАЛЬНО пробует провайдеров: годные (enabled+ключ+base_url+model)
-    по position, доступные (не error/кулдаун) — вперёд, остальные — в хвост."""
+def ordered_candidates(
+    providers: list[LlmProvider], now: datetime | None = None, category: str = "chat"
+) -> list[LlmProvider]:
+    """Порядок, в котором пробуются провайдеры ОДНОЙ категории: годные (enabled+ключ+base_url+model)
+    по position, доступные (не error/кулдаун) — вперёд, остальные — в хвост. Чат-прокси зовёт с
+    дефолтным category='chat' (реальный роутинг hermes — только chat)."""
     now = now or datetime.now(timezone.utc)
     usable = [p for p in providers
-              if (p.category or "chat") == "chat" and p.enabled and _has_key(p) and p.base_url and p.model]
+              if (p.category or "chat") == category and p.enabled and _has_key(p) and p.base_url and p.model]
     usable.sort(key=lambda p: p.position)  # стабильная сортировка → равные position в порядке добавления
     avail = [p for p in usable if _available(p, now)]
     rest = [p for p in usable if not _available(p, now)]
@@ -225,17 +202,19 @@ def ordered_candidates(providers: list[LlmProvider], now: datetime | None = None
 def provider_roles(
     providers: list[LlmProvider], now: datetime | None = None
 ) -> dict[uuid.UUID, tuple[str, int | None]]:
-    """Роль каждого провайдера ДЛЯ UI — из той же логики, что реальный роутинг (ordered_candidates):
-    primary — первый в фактическом порядке; fallback + индекс — остальные кандидаты;
-    disabled — выключен; no_key — включён, но не хватает ключа/base_url/model."""
-    chain = ordered_candidates(providers, now)
-    roles: dict[uuid.UUID, tuple[str | None, int | None]] = {
-        p.id: ("primary", None) if i == 0 else ("fallback", i) for i, p in enumerate(chain)
-    }
+    """Роль каждого провайдера ДЛЯ UI — из той же логики, что реальный роутинг (ordered_candidates),
+    но НЕЗАВИСИМО ПО КАЖДОЙ КАТЕГОРИИ: у каждой вкладки своя цепочка основной→фолбэки (эмбеддинг/речь
+    пока не потребляются, но UI-цепочка готова к будущему функционалу). primary — первый в фактическом
+    порядке своей категории; fallback + индекс — остальные; disabled — выключен; no_key — включён, но
+    не хватает ключа/base_url/model."""
+    now = now or datetime.now(timezone.utc)
+    roles: dict[uuid.UUID, tuple[str | None, int | None]] = {}
+    for category in {(p.category or "chat") for p in providers}:
+        chain = ordered_candidates(providers, now, category=category)
+        for i, p in enumerate(chain):
+            roles[p.id] = ("primary", None) if i == 0 else ("fallback", i)
     for p in providers:
-        if (p.category or "chat") != "chat":
-            roles[p.id] = (None, None)  # эмбеддинги вне чат-цепочки — роли нет
-        elif p.id not in roles:
+        if p.id not in roles:
             roles[p.id] = ("disabled", None) if not p.enabled else ("no_key", None)
     return roles
 

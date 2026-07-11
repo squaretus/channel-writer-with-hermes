@@ -27,36 +27,38 @@ class ProviderType:
     needs_key: bool             # False — работает без API-ключа (Ollama его игнорирует)
     token_param: TokenParam     # каким ключом слать output-cap
     supports_extra_params: bool  # JSON доп-параметров тела (только generic)
+    categories: frozenset[str]   # вкладки, для которых тип годится: chat | embedding | speech
 
 
-# Порядок словаря = порядок в UI формы добавления.
+# Порядок словаря = порядок в UI формы добавления. categories — какие категории (вкладки) поддержаны:
+# chat есть у всех; embedding — у кого есть эмбеддинг-модели; speech — распознавание речи (whisper).
 REGISTRY: dict[str, ProviderType] = {
     t.id: t
     for t in (
         ProviderType("gemini", "Google Gemini",
                      "https://generativelanguage.googleapis.com/v1beta/openai",
-                     False, True, "max_tokens", False),
+                     False, True, "max_tokens", False, frozenset({"chat", "embedding"})),
         ProviderType("openrouter", "OpenRouter",
                      "https://openrouter.ai/api/v1",
-                     False, True, "max_tokens", False),
+                     False, True, "max_tokens", False, frozenset({"chat", "embedding"})),
         ProviderType("groq", "Groq",
                      "https://api.groq.com/openai/v1",
-                     False, True, "max_completion_tokens", False),
+                     False, True, "max_completion_tokens", False, frozenset({"chat", "speech"})),
         ProviderType("opencode", "OpenCode Zen",
                      "https://opencode.ai/zen/v1",
-                     False, True, "max_completion_tokens", False),
-        ProviderType("ollama", "Ollama (локальный)",
+                     False, True, "max_completion_tokens", False, frozenset({"chat"})),
+        ProviderType("ollama", "Ollama Local",
                      "http://host.docker.internal:11434/v1",
-                     True, False, "max_tokens", False),
+                     True, False, "max_tokens", False, frozenset({"chat", "embedding"})),
         ProviderType("ollama_cloud", "Ollama Cloud",
                      "https://ollama.com/v1",
-                     False, True, "max_tokens", False),
+                     False, True, "max_tokens", False, frozenset({"chat"})),
         ProviderType("kilocode", "KiloCode",
                      "https://api.kilo.ai/api/gateway",
-                     False, True, "max_tokens", False),
-        ProviderType("openai_compat", "OpenAI-совместимый (LiteLLM и т.п.)",
+                     False, True, "max_tokens", False, frozenset({"chat"})),
+        ProviderType("openai_compat", "OpenAI-совместимый",
                      None,
-                     True, True, "max_tokens", True),
+                     True, True, "max_tokens", True, frozenset({"chat", "embedding", "speech"})),
     )
 }
 

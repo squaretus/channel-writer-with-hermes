@@ -113,13 +113,6 @@ export const api = {
       body: JSON.stringify(body),
     }),
 
-  // Клонировать провайдера (со всеми кредами) в другую категорию — «Импорт из категории».
-  cloneProvider: (id: string, category: ProviderCategory) =>
-    jsonFetch<LlmProvider>(`${BASE}/admin/llm-providers/${id}/clone`, {
-      method: "POST",
-      body: JSON.stringify({ category }),
-    }),
-
   createProvider: (body: LlmProviderInput) =>
     jsonFetch<LlmProvider>(`${BASE}/admin/llm-providers`, { method: "POST", body: JSON.stringify(body) }),
 
@@ -143,9 +136,6 @@ export const api = {
     jsonFetch<ProviderModelsResponse>(`${BASE}/admin/llm-providers/${id}/models/refresh`, {
       method: "POST",
     }),
-
-  checkProvider: (id: string) =>
-    jsonFetch<LlmProvider>(`${BASE}/admin/llm-providers/${id}/check`, { method: "POST" }),
 
   // Атомарный сдвиг в цепочке фолбэка (сервер владеет позициями); ответ — весь список с ролями
   moveProvider: (id: string, direction: "up" | "down") =>

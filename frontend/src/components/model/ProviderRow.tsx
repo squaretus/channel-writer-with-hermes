@@ -4,6 +4,7 @@ import { AlertTriangle, ArrowDown, ArrowUp, ChevronRight } from "lucide-react";
 
 import type { LlmProvider } from "@/lib/types";
 import { Button } from "@/components/ui/button";
+import { Pill } from "@/components/ui/Pill";
 import { Switch } from "@/components/ui/Switch";
 import { type Role, StatusChip, statusSummary } from "./status";
 
@@ -37,19 +38,12 @@ export function ProviderRow({
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
         <div className="flex min-w-0 items-center gap-2">
           <span className="truncate font-medium text-text-primary">{p.label}</span>
-          {role && (
-            <span className={`shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-medium ${role.cls}`}>
-              {role.text}
-            </span>
-          )}
+          {role && <Pill tone={role.tone}>{role.text}</Pill>}
           {noModel && (
-            <span
-              className="inline-flex shrink-0 items-center gap-1 rounded-md bg-amber-400/15 px-1.5 py-0.5 text-[11px] font-medium text-amber-400"
-              title="Выберите модель, чтобы включить провайдер"
-            >
+            <Pill tone="warning" className="cursor-help" title="Выберите модель, чтобы включить провайдер">
               <AlertTriangle size={11} />
               нет модели
-            </span>
+            </Pill>
           )}
           <StatusChip p={p} />
         </div>

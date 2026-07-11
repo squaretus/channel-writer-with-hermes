@@ -2,12 +2,13 @@
 
 import { useEffect, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { KeyRound, RefreshCw, Trash2, X } from "lucide-react";
+import { Trash2, X } from "lucide-react";
 
 import { api } from "@/lib/api";
 import type { LlmProvider, ProviderTypeInfo } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { InlineEdit } from "@/components/ui/InlineEdit";
+import { Pill } from "@/components/ui/Pill";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { Switch } from "@/components/ui/Switch";
 import { ExtraParamsField, parseExtraParams } from "./ExtraParamsField";
@@ -26,7 +27,7 @@ export function ProviderDetailDialog({
   onClose,
   onPatch,
   onModel,
-  onCheck,
+  onTested,
   onDelete,
 }: {
   p: LlmProvider | null;
@@ -35,7 +36,7 @@ export function ProviderDetailDialog({
   onClose: () => void;
   onPatch: (body: Record<string, unknown>) => void | Promise<void>;
   onModel: (v: string) => void | Promise<void>;
-  onCheck: () => void | Promise<void>;
+  onTested: () => void | Promise<void>;
   onDelete: () => void | Promise<void>;
 }) {
   return (
@@ -52,7 +53,7 @@ export function ProviderDetailDialog({
               typeInfo={types.find((t) => t.id === p.provider_type) ?? null}
               onPatch={onPatch}
               onModel={onModel}
-              onCheck={onCheck}
+              onTested={onTested}
               onDelete={onDelete}
             />
           )}
@@ -86,7 +87,7 @@ function Body({
   typeInfo,
   onPatch,
   onModel,
-  onCheck,
+  onTested,
   onDelete,
 }: {
   p: LlmProvider;
@@ -94,14 +95,16 @@ function Body({
   typeInfo: ProviderTypeInfo | null;
   onPatch: (body: Record<string, unknown>) => void | Promise<void>;
   onModel: (v: string) => void | Promise<void>;
-  onCheck: () => void | Promise<void>;
+  onTested: () => void | Promise<void>;
   onDelete: () => void | Promise<void>;
 }) {
   // Правила типа (реестр с сервера); нет данных о типе → консервативно как раньше (ключ нужен).
   const needsKey = typeInfo ? typeInfo.needs_key : true;
   const urlEditable = typeInfo ? typeInfo.base_url_editable : true;
   const tokenParam = typeInfo?.token_param ?? "max_tokens";
-  const isChat = p.category === "chat"; // квота-проба и тест — только для чат-провайдеров
+  const isChat = p.category === "chat"; // reasoning-режим — только у чат-моделей
+  // ЕДИНАЯ проверка (запрос модели + лимиты) — для chat и embedding; speech пока нет (нужен аудио-вход).
+  const isTestable = p.category !== "speech";
 
   const [key, setKey] = useState("");
   const [baseUrl, setBaseUrl] = useState(p.base_url);
@@ -111,7 +114,6 @@ function Body({
   );
   const [models, setModels] = useState<{ id: string; free: boolean }[]>([]);
   const [modelsRefreshing, setModelsRefreshing] = useState(false);
-  const [checking, setChecking] = useState(false);
   useCooldownTick(p); // живой счётчик кулдауна между поллингами
 
   // Кэш моделей: мгновенно из БД (GET), затем освежаем в фоне (POST refresh — живой запрос).
@@ -149,12 +151,12 @@ function Body({
     onPatch(body);
   }
 
-  async function check() {
-    setChecking(true);
-    try {
-      await onCheck();
-    } finally {
-      setChecking(false);
+  // Inline-сохранение ключа (по blur/Enter) — новый ключ применяется сразу, поле очищается.
+  function saveKey() {
+    const v = key.trim();
+    if (v) {
+      onPatch({ api_key: v });
+      setKey("");
     }
   }
 
@@ -171,11 +173,7 @@ function Body({
               />
             </span>
           </Dialog.Title>
-          {role && (
-            <span className={`shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-medium ${role.cls}`}>
-              {role.text}
-            </span>
-          )}
+          {role && <Pill tone={role.tone}>{role.text}</Pill>}
           {typeInfo && (
             <span
               className="shrink-0 rounded-md bg-bg-tertiary px-1.5 py-0.5 text-[11px] text-text-tertiary"
@@ -204,46 +202,53 @@ function Body({
       <div className="space-y-5 overflow-y-auto px-5 py-4">
         <Section title={modelsRefreshing ? "Модель · обновляется…" : "Модель"}>
           <div className="grid gap-2.5 sm:grid-cols-[1fr_auto]">
-            {models.length ? (
-              <SearchSelect
-                value={p.model}
-                onChange={onModel}
-                searchPlaceholder="Поиск модели…"
-                options={[
-                  ...(models.some((m) => m.id === p.model) ? [] : [{ value: p.model, label: p.model }]),
-                  ...models.map((m) => ({
-                    value: m.id,
-                    label: m.id,
-                    badge: m.free ? "🆓" : "· платно ·",
-                  })),
-                ]}
-              />
-            ) : (
-              <input
-                className={inputCls}
-                defaultValue={p.model}
-                placeholder={
-                  needsKey ? "id модели (вставь ключ — появится список)" : "id модели"
-                }
-                onBlur={(e) => e.target.value && e.target.value !== p.model && onModel(e.target.value)}
-              />
+            {/* Только выбор из списка (без свободного ввода). Список пуст (нет/невалидный ключ) → поле
+                затемнено; текущая модель всё равно видна. */}
+            <SearchSelect
+              value={p.model}
+              onChange={onModel}
+              className="h-9"
+              disabled={models.length === 0}
+              placeholder={
+                modelsRefreshing
+                  ? "загрузка моделей…"
+                  : needsKey && !p.api_key_set
+                    ? "вставьте ключ — появится список"
+                    : "модели не загрузились — проверьте ключ"
+              }
+              searchPlaceholder="Поиск модели…"
+              options={[
+                ...(models.some((m) => m.id === p.model) || !p.model
+                  ? []
+                  : [{ value: p.model, label: p.model }]),
+                ...models.map((m) => ({
+                  value: m.id,
+                  label: m.id,
+                  badge: m.free ? "🆓" : "· платно ·",
+                })),
+              ]}
+            />
+            {/* reasoning — только для чат-моделей (у эмбеддингов и распознавания речи неприменимо). */}
+            {isChat && (
+              <select
+                value={p.reasoning_effort}
+                onChange={(e) => onPatch({ reasoning_effort: e.target.value })}
+                title="Reasoning-режим (по доке провайдера)"
+                className="h-9 rounded-lg border border-input bg-bg-primary px-1.5 text-xs text-text-secondary outline-none focus:border-ring"
+              >
+                <option value="off">reasoning: off</option>
+                <option value="none">none</option>
+                <option value="low">low</option>
+                <option value="medium">medium</option>
+                <option value="high">high</option>
+              </select>
             )}
-            <select
-              value={p.reasoning_effort}
-              onChange={(e) => onPatch({ reasoning_effort: e.target.value })}
-              title="Reasoning-режим (по доке провайдера)"
-              className="rounded-lg border border-input bg-bg-primary px-1.5 py-1 text-xs text-text-secondary outline-none focus:border-ring"
-            >
-              <option value="off">reasoning: off</option>
-              <option value="none">none</option>
-              <option value="low">low</option>
-              <option value="medium">medium</option>
-              <option value="high">high</option>
-            </select>
           </div>
-          <p className="mt-1 text-[11px] text-text-tertiary">
-            Смена модели применяется сразу и сразу же проверяется её лимит.
-          </p>
+          {isChat && (
+            <p className="mt-1 text-[11px] text-text-tertiary">
+              Смена модели применяется сразу и сразу же проверяется её лимит.
+            </p>
+          )}
         </Section>
 
         <Section title="Подключение">
@@ -274,28 +279,21 @@ function Body({
             </Field>
             {needsKey && (
               <Field label={p.api_key_set ? `Ключ задан (${p.api_key_head}…)` : "Ключ не задан"}>
-                <div className="flex gap-1.5">
-                  <input
-                    className={`${inputCls} font-mono text-xs`}
-                    type="password"
-                    value={key}
-                    placeholder="вставить новый ключ"
-                    onChange={(e) => setKey(e.target.value)}
-                  />
-                  <Button
-                    size="icon"
-                    variant="outline"
-                    disabled={!key}
-                    onClick={() => {
-                      onPatch({ api_key: key });
-                      setKey("");
-                    }}
-                    title="Сохранить ключ"
-                    aria-label="Сохранить ключ"
-                  >
-                    <KeyRound size={14} />
-                  </Button>
-                </div>
+                {/* Inline-сохранение: ключ применяется по потере фокуса / Enter — без отдельной кнопки. */}
+                <input
+                  className={`${inputCls} font-mono text-xs`}
+                  type="password"
+                  value={key}
+                  placeholder="вставить новый ключ — сохранится сразу"
+                  onChange={(e) => setKey(e.target.value)}
+                  onBlur={() => saveKey()}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      (e.target as HTMLInputElement).blur();
+                    }
+                  }}
+                />
               </Field>
             )}
             {typeInfo?.supports_extra_params && (
@@ -315,28 +313,24 @@ function Body({
           </div>
         </Section>
 
-        {isChat && (
-          <Section title="Состояние">
-            <div className="rounded-lg border border-border-subtle bg-bg px-3 py-2.5">
-              <QuotaRows p={p} />
-              <div className="mt-2 flex items-center justify-between gap-2">
-                <span className="text-[11px] text-text-tertiary">
+        {isTestable && (
+          <Section title="Проверка">
+            <div className="space-y-2">
+              {/* Одна кнопка: живой запрос (chat → вопрос модели, embedding → вектор) + обновление лимитов. */}
+              <ProviderTest
+                providerId={p.id}
+                hasKey={p.api_key_set || !needsKey}
+                onTested={onTested}
+              />
+              <div className="rounded-lg border border-border-subtle bg-bg px-3 py-2.5">
+                <QuotaRows p={p} />
+                <div className="mt-2 text-[11px] text-text-tertiary">
                   {p.checked_at
                     ? `проверен ${new Date(p.checked_at).toLocaleTimeString("ru")}`
                     : "ещё не проверялся"}
-                </span>
-                <Button variant="ghost" size="sm" onClick={check} className="gap-1.5 text-xs">
-                  <RefreshCw size={12} className={checking ? "animate-spin" : ""} />
-                  Проверить лимит
-                </Button>
+                </div>
               </div>
             </div>
-          </Section>
-        )}
-
-        {isChat && (
-          <Section title="Тест">
-            <ProviderTest providerId={p.id} hasKey={p.api_key_set || !needsKey} />
           </Section>
         )}
       </div>
@@ -378,9 +372,7 @@ function QuotaRows({ p }: { p: LlmProvider }) {
           <span className="font-mono tabular-nums text-text-secondary">{r.v}</span>
         </div>
       ))}
-      {p.status === "error" && p.status_detail && (
-        <div className="break-words text-xs text-danger">{p.status_detail}</div>
-      )}
+      {/* Текст ошибки НЕ дублируем здесь — он уже в блоке результата «Проверки» выше (ProviderTest). */}
     </div>
   );
 }

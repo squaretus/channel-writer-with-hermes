@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Boxes, Import, MessagesSquare, Plus, RefreshCw } from "lucide-react";
+import { AudioLines, Boxes, MessagesSquare, Plus, RefreshCw } from "lucide-react";
 
 import { api } from "@/lib/api";
 import { toast } from "@/lib/toast";
@@ -12,21 +12,20 @@ import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { NotFoundDialog } from "@/components/NotFoundDialog";
 import { PageHeader } from "@/components/PageHeader";
-import { ImportFromCategoryDialog } from "@/components/model/ImportFromCategoryDialog";
 import { ProviderDetailDialog } from "@/components/model/ProviderDetailDialog";
 import { ProviderEditor } from "@/components/model/ProviderEditor";
 import { ProviderRow } from "@/components/model/ProviderRow";
 import type { Role } from "@/components/model/status";
 
+// Rounded-with-icons (originui): пилюли, активная — бренд-азур (bg-primary = accent).
 const triggerCls =
-  "relative overflow-hidden rounded-none border border-border py-2 after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 first:rounded-s last:rounded-e data-[state=active]:bg-muted data-[state=active]:after:bg-primary";
+  "rounded-full data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-none";
 
 export default function ModelPage() {
   const [providers, setProviders] = useState<LlmProvider[]>([]);
   const [types, setTypes] = useState<ProviderTypeInfo[]>([]);
   const [loading, setLoading] = useState(false);
   const [adding, setAdding] = useState(false);
-  const [importing, setImporting] = useState(false);
   const [tab, setTabState] = useState<ProviderCategory>("chat");
 
   // Реестр типов статичен — грузим один раз (форма добавления и деталка строятся по нему).
@@ -36,12 +35,13 @@ export default function ModelPage() {
 
   // Активная вкладка ↔ URL (?tab=) через history (как useDialogRoute) — deep-link/refresh сохраняют её.
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get("tab") === "embedding") setTabState("embedding");
+    const t = new URLSearchParams(window.location.search).get("tab");
+    if (t === "embedding" || t === "speech") setTabState(t);
   }, []);
   function setTab(t: ProviderCategory) {
     setTabState(t);
     setAdding(false);
-    window.history.replaceState(null, "", t === "embedding" ? "/model?tab=embedding" : "/model");
+    window.history.replaceState(null, "", t === "chat" ? "/model" : `/model?tab=${t}`);
   }
 
   // деталка ↔ URL /model/{uuid}: провайдер деривируется из поллящегося списка → живые квоты в деталке
@@ -50,9 +50,7 @@ export default function ModelPage() {
   const notFound = Boolean(route.param) && !loading && providers.length > 0 && !selected;
   // Открытый провайдер задаёт вкладку (его категория), иначе — выбранная владельцем.
   const activeTab: ProviderCategory = selected ? selected.category : tab;
-  const otherTab: ProviderCategory = activeTab === "chat" ? "embedding" : "chat";
   const visible = providers.filter((p) => p.category === activeTab);
-  const importCandidates = providers.filter((p) => p.category === otherTab);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -71,13 +69,13 @@ export default function ModelPage() {
     return () => clearInterval(t);
   }, [load]);
 
-  // Роль считает СЕРВЕР (quota-aware). Эмбеддинги вне чат-цепочки → role=null → бейджа нет.
+  // Роль считает СЕРВЕР (quota-aware), НЕЗАВИСИМО по каждой категории (у каждой вкладки своя цепочка
+  // основной→фолбэки). Единый бейдж — Pill, тон = семантика роли.
   const roleOf = useCallback((p: LlmProvider): Role | null => {
-    if (p.role === "primary") return { text: "основной", cls: "bg-accent/15 text-accent" };
-    if (p.role === "fallback")
-      return { text: `фолбэк ${p.role_index}`, cls: "bg-bg-tertiary text-text-secondary" };
-    if (p.role === "disabled") return { text: "выключен", cls: "bg-bg-tertiary text-text-tertiary" };
-    if (p.role === "no_key") return { text: "нет ключа", cls: "bg-bg-tertiary text-text-tertiary" };
+    if (p.role === "primary") return { text: "основной", tone: "accent" };
+    if (p.role === "fallback") return { text: `фолбэк ${p.role_index}`, tone: "neutral" };
+    if (p.role === "disabled") return { text: "выключен", tone: "muted" };
+    if (p.role === "no_key") return { text: "нет ключа", tone: "muted" };
     return null;
   }, []);
 
@@ -97,15 +95,6 @@ export default function ModelPage() {
       await load();
     } catch (e) {
       toast.error(`Модель не сменилась: ${e}`);
-    }
-  }
-
-  async function checkOne(id: string) {
-    try {
-      await api.checkProvider(id);
-      await load();
-    } catch (e) {
-      toast.error(`Проверка не удалась: ${e}`);
     }
   }
 
@@ -129,18 +118,6 @@ export default function ModelPage() {
     }
   }
 
-  // «Импорт из категории»: клонировать провайдера другой вкладки в текущую (клон без модели, выключен).
-  async function importFrom(id: string) {
-    try {
-      await api.cloneProvider(id, activeTab);
-      setImporting(false);
-      await load();
-      toast.success("Провайдер импортирован — выберите модель, чтобы включить");
-    } catch (e) {
-      toast.error(`Импорт не удался: ${e}`);
-    }
-  }
-
   return (
     <div className="space-y-5">
       <PageHeader
@@ -148,15 +125,14 @@ export default function ModelPage() {
         info={
           <div className="space-y-1.5">
             <p>
-              Провайдеры LLM для Hermes на двух вкладках: <b>Чат модели</b> — цепочка фолбэка агента
-              (первый включённый с ключом — основной), <b>Эмбеддинг модели</b> — отдельный набор
-              (пока не используется, только управление). Один провайдер можно завести в обеих: кнопка
-              «Импортировать из категории» копирует его со всеми кредами.
+              Провайдеры LLM для Hermes на трёх независимых вкладках: <b>Текстовые</b> — цепочка
+              фолбэка агента (первый включённый с ключом — основной), <b>Эмбеддинг</b> и{" "}
+              <b>Распознавание речи</b> — отдельные наборы (пока не используются, только управление).
             </p>
             <p>
-              Провайдер добавляется выбором ТИПА; список моделей подтягивается автоматически (для
-              вкладки — чат- или эмбеддинг-модели) и кэшируется. Ключ хранится в БД платформы. При
-              лимите/ошибке основного агент переходит на следующий по порядку.
+              Провайдер добавляется выбором ТИПА (список типов ограничен теми, у кого есть модели этой
+              категории); модели подтягиваются автоматически и кэшируются. Ключ хранится в БД
+              платформы. При лимите/ошибке основного агент переходит на следующий по порядку.
             </p>
           </div>
         }
@@ -165,10 +141,6 @@ export default function ModelPage() {
           <Plus size={15} />
           Добавить провайдер
         </Button>
-        <Button variant="outline" size="sm" onClick={() => setImporting(true)} className="gap-1.5">
-          <Import size={15} />
-          Импортировать из категории
-        </Button>
         <Button variant="outline" size="icon" onClick={load} aria-label="Обновить" title="Обновить">
           <RefreshCw size={15} className={loading ? "animate-spin" : ""} />
         </Button>
@@ -176,14 +148,19 @@ export default function ModelPage() {
 
       <Tabs value={activeTab} onValueChange={(v) => setTab(v as ProviderCategory)}>
         <ScrollArea>
-          <TabsList className="h-auto -space-x-px bg-background p-0 shadow-sm shadow-black/5">
+          {/* Пилюли (rounded-with-icons, originui) по центру страницы */}
+          <TabsList className="mx-auto flex w-fit gap-1 bg-transparent p-0">
             <TabsTrigger value="chat" className={triggerCls}>
               <MessagesSquare className="-ms-0.5 me-1.5 opacity-60" size={16} aria-hidden="true" />
-              Чат модели
+              Текстовые
             </TabsTrigger>
             <TabsTrigger value="embedding" className={triggerCls}>
               <Boxes className="-ms-0.5 me-1.5 opacity-60" size={16} aria-hidden="true" />
-              Эмбеддинг модели
+              Эмбеддинг
+            </TabsTrigger>
+            <TabsTrigger value="speech" className={triggerCls}>
+              <AudioLines className="-ms-0.5 me-1.5 opacity-60" size={16} aria-hidden="true" />
+              Распознавание речи
             </TabsTrigger>
           </TabsList>
           <ScrollBar orientation="horizontal" />
@@ -214,7 +191,7 @@ export default function ModelPage() {
             key={p.id}
             p={p}
             role={roleOf(p)}
-            reorderable={activeTab === "chat"}
+            reorderable
             onToggle={(enabled) => patch(p.id, { enabled })}
             onUp={() => move(p, -1)}
             onDown={() => move(p, 1)}
@@ -224,7 +201,11 @@ export default function ModelPage() {
 
         {!loading && visible.length === 0 && (
           <div className="rounded-xl border border-dashed border-border-subtle py-16 text-center text-sm text-text-secondary">
-            {activeTab === "chat" ? "Нет чат-провайдеров" : "Нет эмбеддинг-провайдеров"}
+            {activeTab === "chat"
+              ? "Нет текстовых провайдеров"
+              : activeTab === "embedding"
+                ? "Нет эмбеддинг-провайдеров"
+                : "Нет провайдеров распознавания речи"}
           </div>
         )}
       </div>
@@ -236,15 +217,8 @@ export default function ModelPage() {
         onClose={route.close}
         onPatch={(body) => (selected ? patch(selected.id, body) : undefined)}
         onModel={(v) => (selected ? changeModel(selected.id, v) : undefined)}
-        onCheck={() => (selected ? checkOne(selected.id) : undefined)}
+        onTested={load}
         onDelete={() => (selected ? remove(selected) : undefined)}
-      />
-      <ImportFromCategoryDialog
-        open={importing}
-        targetCategory={activeTab}
-        candidates={importCandidates}
-        onClose={() => setImporting(false)}
-        onImport={importFrom}
       />
       <NotFoundDialog open={notFound} onClose={route.close} text="Провайдера с таким id нет." />
     </div>

@@ -35,6 +35,20 @@ def test_registry_invariants():
     assert not any(REGISTRY[t].supports_extra_params for t in REGISTRY if t != "openai_compat")
 
 
+def test_registry_titles_and_categories():
+    """Ollama Local / OpenAI-совместимый (без приписки); способности типов по категориям (вкладкам):
+    chat — у всех, embedding — openrouter/gemini/ollama/openai_compat, speech — groq/openai_compat"""
+    assert REGISTRY["ollama"].title == "Ollama Local"
+    assert REGISTRY["openai_compat"].title == "OpenAI-совместимый"
+    assert all("chat" in REGISTRY[t].categories for t in REGISTRY)
+    embedding = {t for t in REGISTRY if "embedding" in REGISTRY[t].categories}
+    assert embedding == {"gemini", "openrouter", "ollama", "openai_compat"}
+    speech = {t for t in REGISTRY if "speech" in REGISTRY[t].categories}
+    assert speech == {"groq", "openai_compat"}
+    assert "embedding" not in REGISTRY["opencode"].categories
+    assert "speech" not in REGISTRY["gemini"].categories
+
+
 def test_new_cloud_gateways_registry():
     """ollama_cloud/kilocode — fixed base_url, ключ обязателен, max_tokens, без extra_params"""
     oc = REGISTRY["ollama_cloud"]

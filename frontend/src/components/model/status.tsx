@@ -3,8 +3,10 @@
 import { useEffect, useState } from "react";
 
 import type { LlmProvider } from "@/lib/types";
+import { Pill, type PillTone } from "@/components/ui/Pill";
 
-export type Role = { text: string; cls: string };
+// Роль в цепочке фолбэка (приоритет) — единый бейдж через Pill, тон = семантика.
+export type Role = { text: string; tone: PillTone };
 
 export function isCooling(p: LlmProvider): boolean {
   return !!p.cooldown_until && new Date(p.cooldown_until).getTime() > Date.now();
@@ -13,14 +15,14 @@ export function isCooling(p: LlmProvider): boolean {
 export function StatusChip({ p }: { p: LlmProvider }) {
   const cooling = isCooling(p);
   const kind = p.status === "error" ? "error" : cooling || p.status === "limited" ? "limited" : p.status;
-  const map: Record<string, { t: string; c: string }> = {
-    ok: { t: "доступен", c: "bg-emerald-500/15 text-emerald-400" },
-    limited: { t: "лимит", c: "bg-amber-500/15 text-amber-400" },
-    error: { t: "ошибка", c: "bg-danger/15 text-danger" },
-    unknown: { t: "не проверен", c: "bg-bg-tertiary text-text-tertiary" },
+  const map: Record<string, { t: string; tone: PillTone }> = {
+    ok: { t: "доступен", tone: "success" },
+    limited: { t: "лимит", tone: "warning" },
+    error: { t: "ошибка", tone: "danger" },
+    unknown: { t: "не проверен", tone: "muted" },
   };
   const s = map[kind] ?? map.unknown;
-  return <span className={`shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-medium ${s.c}`}>{s.t}</span>;
+  return <Pill tone={s.tone}>{s.t}</Pill>;
 }
 
 /** Тик раз в секунду, пока идёт кулдаун — чтобы счётчик «сброс через ~N с» жил между поллингами. */

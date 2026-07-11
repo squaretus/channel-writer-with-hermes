@@ -17,7 +17,7 @@ the backend REST/SSE API — all business rules stay on the backend (server 409/
 - `frontend/src/lib/period.ts` — `periodParam()` (date-filter serialize), `maxId()` (UUIDv7 cursor).
 - `frontend/src/components/ui/*` — shadcn/OriginUI primitives (`button`, `dropdown-menu`, `Switch`,
   `Pagination`, `Toaster`, `chart`, `CodeBlock`, `ExpandingSearch`, `InlineEdit`, `SearchSelect`,
-  `MultiSearchSelect`, `tabs`, `scroll-area`, `separator`; radix-based, neutral accent→muted).
+  `MultiSearchSelect`, `Pill`, `tabs`, `scroll-area`, `separator`; radix-based, neutral accent→muted).
 - `frontend/next.config.js` — `rewrites`: `/api/*` → `BACKEND_URL` (default `http://localhost:8000`).
 
 ## Entry points
@@ -26,9 +26,11 @@ Screens (each is an optional catch-all `[[...id]]/page.tsx`, so `/feed/{uuid}` d
 - `app/accounts/page.tsx` — accounts + bundle upload (`AddAccountDialog`).
 - `app/sources/page.tsx` — RSS/web sources (server `?q=` search via `ExpandingSearch`, `InlineEdit`, Pagination).
 - `app/posts/[[...id]]/page.tsx` — publications tabs (`PostDialog`, `PostSources`, summary/topics).
-- `app/model/[[...id]]/page.tsx` — providers (route stays `/model`; Чат/Эмбеддинг tabs via `ui/tabs`,
-  active tab in URL `?tab=` through history; list filtered by `category`; `ProviderRow`/`ProviderDetailDialog`/
-  `ProviderTest`/`ProviderEditor`; `ImportFromCategoryDialog` = clone creds across categories).
+- `app/model/[[...id]]/page.tsx` — providers (route stays `/model`; three independent tabs
+  Текстовые/Эмбеддинг/Распознавание речи via `ui/tabs`, rounded-with-icons pills centered
+  (MessagesSquare/Boxes/AudioLines, active = brand azure `bg-primary`), active tab in URL
+  `?tab=embedding|speech` through history; list filtered by `category`;
+  `ProviderRow`/`ProviderDetailDialog`/`ProviderTest`/`ProviderEditor`; per-tab empty states).
 - `app/usage/[[...id]]/page.tsx` — token/request dashboard (shadcn Charts, `UsageDetailDialog`).
 - `app/chat/[[...id]]/page.tsx` — 2-pane Hermes admin-chat (sessions ↔ messages).
 - `app/cron/[[...id]]/page.tsx` — read-only schedule viewer (`CronDetailDialog`).
@@ -65,11 +67,21 @@ Screens (each is an optional catch-all `[[...id]]/page.tsx`, so `/feed/{uuid}` d
   `maxId()` gives the newest.
 - Feed status/source filters are SERVER-side (`?status=&channel=`, changing = reload); only live
   SSE inserts are gated by a client predicate.
-- Providers screen has `category` (chat|embedding) tabs; embedding providers show NO roles/reorder
-  and hide the Состояние/Тест sections (chat-only server-side). "Add" is category-aware; "Import"
-  (`ImportFromCategoryDialog` → `api.cloneProvider`) copies creds into the current category (arrives
-  disabled, no model). Provider models come from a DB cache: `GET .../models` is instant, a background
-  `POST .../models/refresh` ("обновляется…") re-fetches live.
+- Providers screen has three **independent** `category` tabs (chat|embedding|speech,
+  `?tab=embedding|speech`). Roles (primary/fallback pill) and reorder are shown on **ALL** tabs —
+  the server computes roles per-category (`provider_roles`), so each tab has its own chain; only chat
+  is actually consumed by Hermes. No cross-category clone/import — each tab adds providers directly.
+  "Add" is category-aware: `ProviderEditor` filters the type list by the active tab's `categories`
+  (from `ProviderTypeInfo.categories`). Provider models come from a DB cache: `GET .../models` is
+  instant, a background `POST .../models/refresh` ("обновляется…") re-fetches live.
+- Provider detail (`ProviderDetailDialog`): **model is choose-from-list only** (`SearchSelect` with
+  `disabled` when the list is empty — no free-text input; without a valid key the field is dimmed).
+  Key is saved **inline** on blur/Enter (no button). The reasoning dropdown shows **only for chat**
+  (embeddings/speech skip it). One **unified "Проверить"** section (`ProviderTest`) for chat + embedding
+  (chat → model answer, embedding → vector dims + preview); speech hides it (needs audio input). Test
+  failures go to a `lib/toast` toast, NOT inline and NOT duplicated in the quota block. `SearchSelect`
+  resets its search/highlight only on open (false→true) so a cooldown tick re-render no longer scrolls
+  the list. Badges (role/status/"нет модели") all use the single `ui/Pill` (tone = semantics).
 - Lists paginate CLIENT-side (`ui/Pagination`) except feed filters; usage recent-requests too.
 - Brand azure = `accent`; shadcn neutral "accent" (hover/highlight) is remapped to `muted` in
   components (else ghost/outline turn azure). New buttons go through `ui/button` `Button`.

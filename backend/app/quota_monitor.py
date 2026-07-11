@@ -113,13 +113,59 @@ async def run_provider_test(
         tokens = extract_usage(data)
     except Exception:  # noqa: BLE001 — невалидный JSON от провайдера
         content, tokens = "", (None, None, None)
-    return {"ok": True, "content": content, "latency_ms": latency, "status_code": 200,
-            "usage_tokens": tokens}, probe_res
+    return {"ok": True, "kind": "chat", "content": content, "latency_ms": latency,
+            "status_code": 200, "usage_tokens": tokens}, probe_res
+
+
+# Эмбеддинг-тест: шлём строку в /embeddings и показываем реальный вектор (размерность + первые компоненты).
+_EMBED_TEST_INPUT = "Проверка связи: получить эмбеддинг этой строки."
+
+
+async def run_embedding_test(
+    client: httpx.AsyncClient, provider: LlmProvider, now: datetime
+) -> tuple[dict, dict | None]:
+    """Живой тест эмбеддинг-провайдера (та же кнопка «Проверить»): POST /embeddings со строкой →
+    вектор (размерность + превью первых компонент) + latency, попутно quota-статус (parse_probe).
+    Возвращает (результат для UI, probe_res для _write_status)."""
+    url = provider.base_url.rstrip("/") + "/embeddings"
+    body = {"model": provider.model, "input": _EMBED_TEST_INPUT}
+    headers = {**auth_headers(provider.api_key), "Content-Type": "application/json"}
+    t0 = time.monotonic()
+    try:
+        r = await client.post(url, json=body, headers=headers, timeout=30)
+    except Exception as e:  # noqa: BLE001
+        latency = int((time.monotonic() - t0) * 1000)
+        detail = f"нет связи: {e}"
+        probe_res = {"status": "error", "status_detail": detail[:200],
+                     "cooldown_until": None, "remaining_requests": None, "remaining_tokens": None}
+        return {"ok": False, "kind": "embedding", "error": detail[:300], "latency_ms": latency,
+                "status_code": 0, "_bodies": (json.dumps(body, ensure_ascii=False), "")}, probe_res
+    latency = int((time.monotonic() - t0) * 1000)
+    lc_headers = {k.lower(): v for k, v in r.headers.items()}
+    probe_res = parse_probe(r.status_code, lc_headers, r.text, now)
+    if r.status_code != 200:
+        return {"ok": False, "kind": "embedding", "error": probe_res["status_detail"],
+                "latency_ms": latency, "status_code": r.status_code,
+                "_bodies": (json.dumps(body, ensure_ascii=False), r.text)}, probe_res
+    try:
+        data = r.json()
+        vec = ((data.get("data") or [{}])[0]).get("embedding") or []
+        tokens = extract_usage(data)
+    except Exception:  # noqa: BLE001 — невалидный JSON от провайдера
+        vec, tokens = [], (None, None, None)
+    dims = len(vec)
+    preview = [round(float(x), 5) for x in vec[:8]]
+    content = f"Вектор из {dims} чисел" if dims else "пустой вектор"
+    return {"ok": dims > 0, "kind": "embedding", "content": content, "embedding_dims": dims,
+            "embedding_preview": preview, "latency_ms": latency, "status_code": 200,
+            "usage_tokens": tokens,
+            **({} if dims else {"error": "провайдер вернул пустой вектор"})}, probe_res
 
 
 async def test_provider(provider_id) -> dict:
-    """Обёртка с I/O для POST /admin/llm-providers/{id}/test: живой тест + попутное обновление
-    quota-статуса (как check_provider)."""
+    """Обёртка с I/O для POST /admin/llm-providers/{id}/test: ЕДИНЫЙ «Проверить» — живой запрос
+    провайдеру (chat → вопрос модели, embedding → вектор строки) + попутное обновление quota-статуса
+    (заменяет отдельную кнопку проверки лимита)."""
     async with SessionLocal() as session:
         p = await session.get(LlmProvider, provider_id)
     if p is None:
@@ -127,8 +173,12 @@ async def test_provider(provider_id) -> dict:
     if needs_key(p.provider_type) and not p.api_key:  # Ollama тестируется без ключа
         return {"ok": False, "error": "нет ключа"}
     now = datetime.now(timezone.utc)
+    is_embedding = (p.category or "chat") == "embedding"
     async with httpx.AsyncClient() as client:
-        result, probe_res = await run_provider_test(client, p, now)
+        if is_embedding:
+            result, probe_res = await run_embedding_test(client, p, now)
+        else:
+            result, probe_res = await run_provider_test(client, p, now)
     if probe_res is not None:
         await _write_status(provider_id, probe_res, now)
     # Учёт: кнопка «Тест» — source=test (служебные ключи из result наружу не отдаём).

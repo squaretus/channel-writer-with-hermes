@@ -22,9 +22,10 @@ export interface ProviderTypeInfo {
   needs_key: boolean;
   token_param: string; // max_tokens | max_completion_tokens
   supports_extra_params: boolean;
+  categories: string[]; // вкладки, для которых тип годится (chat | embedding | speech)
 }
 
-export type ProviderCategory = "chat" | "embedding";
+export type ProviderCategory = "chat" | "embedding" | "speech";
 
 export interface LlmProvider {
   id: string;
@@ -61,7 +62,7 @@ export interface LlmProvider {
 export interface LlmProviderInput {
   label: string;
   provider_type: string;
-  category?: ProviderCategory; // на какой вкладке создаётся (дефолт chat)
+  category?: ProviderCategory; // на какой вкладке создаётся (chat | embedding | speech; дефолт chat)
   base_url?: string;
   api_key?: string;
   model: string;
@@ -307,10 +308,14 @@ export interface SoulVersionDetail extends SoulVersion {
   content: string;
 }
 
-// Результат живого теста провайдера (POST /admin/llm-providers/{id}/test)
+// Результат единой проверки провайдера (POST /admin/llm-providers/{id}/test): chat → ответ модели,
+// embedding → вектор строки; попутно обновляется quota-статус.
 export interface ProviderTestResult {
   ok: boolean;
-  content?: string | null;
+  kind?: string; // chat | embedding
+  content?: string | null; // chat: ответ модели; embedding: краткое описание вектора
+  embedding_dims?: number | null; // embedding: размерность вектора
+  embedding_preview?: number[] | null; // embedding: первые компоненты
   error?: string | null;
   latency_ms?: number | null;
 }

@@ -38,15 +38,25 @@ def test_primary_is_first_by_position_when_all_available():
     assert roles[b.id] == ("fallback", 1)
 
 
-def test_embedding_provider_has_no_role_and_stays_out_of_chain():
-    """Эмбеддинг-провайдер вне чат-цепочки: роль None; ordered_candidates его не берёт"""
+def test_roles_are_independent_per_category():
+    """У каждой категории СВОЯ цепочка основной→фолбэки. Эмбеддинг-провайдер — primary СВОЕЙ вкладки,
+    но в чат-цепочку (ordered_candidates по умолчанию) не попадает; речь — отдельная категория."""
     chat = _p("chat", 0)
-    emb = _p("emb", 0)
-    emb.category = "embedding"
-    roles = provider_roles([chat, emb], NOW)
-    assert roles[chat.id] == ("primary", None)
-    assert roles[emb.id] == (None, None)
-    assert [p.label for p in ordered_candidates([chat, emb], NOW)] == ["chat"]
+    emb0, emb1 = _p("emb0", 0), _p("emb1", 1)
+    emb0.category = emb1.category = "embedding"
+    speech = _p("speech", 0)
+    speech.category = "speech"
+    roles = provider_roles([chat, emb0, emb1, speech], NOW)
+    assert roles[chat.id] == ("primary", None)      # primary своей (chat) категории
+    assert roles[emb0.id] == ("primary", None)      # primary своей (embedding) категории
+    assert roles[emb1.id] == ("fallback", 1)        # фолбэк внутри embedding
+    assert roles[speech.id] == ("primary", None)    # primary своей (speech) категории
+    # чат-цепочка (default) не тянет чужие категории
+    assert [p.label for p in ordered_candidates([chat, emb0, emb1, speech], NOW)] == ["chat"]
+    # у каждой категории свой ordered_candidates
+    assert [p.label for p in ordered_candidates([chat, emb0, emb1], NOW, category="embedding")] == [
+        "emb0", "emb1"
+    ]
 
 
 def test_cooldown_provider_loses_primary():
