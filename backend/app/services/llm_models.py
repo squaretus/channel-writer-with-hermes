@@ -24,6 +24,16 @@ def _is_chat(mid: str) -> bool:
     return not any(x in m for x in _NONCHAT)
 
 
+# Ollama Cloud НЕ отдаёт признак free/paid ни в /v1/models, ни в /api/tags (проверено 11.07.2026) —
+# список бесплатных ведём ВРУЧНУЮ, правим по мере наблюдений. Источник — владелец.
+_OLLAMA_CLOUD_FREE = frozenset({
+    "devstral-2:123b", "devstral-small-2:24b",
+    "gemma3:4b", "gemma3:12b", "gemma3:27b", "gemma3:31b",
+    "glm-4.7", "gpt-oss:20b", "gpt-oss:120b",
+    "minimax-m2.1", "qwen3-coder-next",
+})
+
+
 async def list_models(
     client: httpx.AsyncClient, *, kind: str, base_url: str, api_key: str
 ) -> list[dict]:
@@ -69,7 +79,9 @@ async def list_models(
             pr = m.get("pricing") or {}
             free = mid.endswith(":free") \
                 or (str(pr.get("prompt", "0")) in ("0", "0.0") and str(pr.get("completion", "0")) in ("0", "0.0"))
+        elif kind == "ollama_cloud":
+            free = mid in _OLLAMA_CLOUD_FREE  # API признака не даёт → ручной список выше
         else:
-            free = True  # groq/opencode/ollama/ollama_cloud/openai_compat: цен в /models нет — не платный
+            free = True  # groq/opencode/ollama/openai_compat: цен в /models нет — не помечаем платным
         out.append({"id": mid, "free": free})
     return out

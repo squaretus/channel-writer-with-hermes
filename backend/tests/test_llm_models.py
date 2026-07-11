@@ -62,11 +62,19 @@ async def test_openrouter_filters_still_apply():
     assert out == [{"id": "a:free", "free": True}, {"id": "d", "free": False}]
 
 
-async def test_ollama_cloud_lists_with_bearer_all_free():
-    """Ollama Cloud: generic /v1/models с Bearer-ключом; цен нет → все free"""
-    client = _FakeClient({"data": [{"id": "gpt-oss:120b"}, {"id": "nomic-embed-text"}]})
+async def test_ollama_cloud_free_from_manual_list():
+    """Ollama Cloud: /v1/models с Bearer; API признака free/paid не даёт → free по ручному списку
+    (_OLLAMA_CLOUD_FREE), остальные платные"""
+    client = _FakeClient({"data": [
+        {"id": "gpt-oss:120b"},      # в списке → free
+        {"id": "deepseek-v3.1:671b"},  # не в списке → paid
+        {"id": "nomic-embed-text"},  # не чат → отсеян
+    ]})
     out = await list_models(client, kind="ollama_cloud", base_url="https://ollama.com/v1", api_key="k")
-    assert out == [{"id": "gpt-oss:120b", "free": True}]  # embed отсеян
+    assert out == [
+        {"id": "gpt-oss:120b", "free": True},
+        {"id": "deepseek-v3.1:671b", "free": False},
+    ]
     assert client.calls[0]["headers"]["Authorization"] == "Bearer k"
     assert client.calls[0]["url"] == "https://ollama.com/v1/models"
 
