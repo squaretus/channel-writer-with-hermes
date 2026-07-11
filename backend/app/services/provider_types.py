@@ -48,6 +48,12 @@ REGISTRY: dict[str, ProviderType] = {
         ProviderType("ollama", "Ollama (локальный)",
                      "http://host.docker.internal:11434/v1",
                      True, False, "max_tokens", False),
+        ProviderType("ollama_cloud", "Ollama Cloud",
+                     "https://ollama.com/v1",
+                     False, True, "max_tokens", False),
+        ProviderType("kilocode", "KiloCode",
+                     "https://api.kilo.ai/api/gateway",
+                     False, True, "max_tokens", False),
         ProviderType("openai_compat", "OpenAI-совместимый (LiteLLM и т.п.)",
                      None,
                      True, True, "max_tokens", True),
@@ -101,6 +107,10 @@ def infer_type(base_url: str) -> str:
         return "gemini"
     if "opencode.ai" in u:
         return "opencode"
+    if "kilo.ai" in u:
+        return "kilocode"
+    if "ollama.com" in u:            # облако — до локального (тоже содержит "ollama")
+        return "ollama_cloud"
     if ":11434" in u or "ollama" in u:
         return "ollama"
     return "openai_compat"

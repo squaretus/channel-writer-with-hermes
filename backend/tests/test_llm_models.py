@@ -62,6 +62,32 @@ async def test_openrouter_filters_still_apply():
     assert out == [{"id": "a:free", "free": True}, {"id": "d", "free": False}]
 
 
+async def test_ollama_cloud_lists_with_bearer_all_free():
+    """Ollama Cloud: generic /v1/models с Bearer-ключом; цен нет → все free"""
+    client = _FakeClient({"data": [{"id": "gpt-oss:120b"}, {"id": "nomic-embed-text"}]})
+    out = await list_models(client, kind="ollama_cloud", base_url="https://ollama.com/v1", api_key="k")
+    assert out == [{"id": "gpt-oss:120b", "free": True}]  # embed отсеян
+    assert client.calls[0]["headers"]["Authorization"] == "Bearer k"
+    assert client.calls[0]["url"] == "https://ollama.com/v1/models"
+
+
+async def test_kilocode_free_flag_from_pricing_and_suffix():
+    """KiloCode: :free-суффикс или нулевая цена → free; платная модель → free=False"""
+    client = _FakeClient({"data": [
+        {"id": "stepfun/step-3.7-flash:free", "pricing": {"prompt": "0.01", "completion": "0.02"}},
+        {"id": "poolside/laguna-m.1", "pricing": {"prompt": "0", "completion": "0"}},
+        {"id": "anthropic/claude-sonnet-4.5", "pricing": {"prompt": "3", "completion": "15"}},
+    ]})
+    out = await list_models(client, kind="kilocode",
+                            base_url="https://api.kilo.ai/api/gateway", api_key="k")
+    assert out == [
+        {"id": "stepfun/step-3.7-flash:free", "free": True},   # по суффиксу, несмотря на цену
+        {"id": "poolside/laguna-m.1", "free": True},           # по нулевой цене
+        {"id": "anthropic/claude-sonnet-4.5", "free": False},  # платная
+    ]
+    assert client.calls[0]["url"] == "https://api.kilo.ai/api/gateway/models"
+
+
 async def test_gemini_native_endpoint_and_filter():
     """Gemini: нативный v1beta/models (срез /openai) с x-goog-api-key и фильтром generateContent"""
     client = _FakeClient({"models": [

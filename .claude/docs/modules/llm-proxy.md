@@ -38,7 +38,7 @@ providers are managed from the admin UI (types, keys, order, reasoning, usage da
 - usage routes: `GET /admin/llm-usage?period=&source=&recent_limit=`, `GET /admin/llm-usage/{id}`
 
 ## Dependencies
-- Service: real LLM providers (Gemini / OpenRouter / Groq / OpenCode Zen / Ollama / any OpenAI-compat)
+- Service: real LLM providers (Gemini / OpenRouter / Groq / OpenCode Zen / Ollama local / Ollama Cloud / KiloCode / any OpenAI-compat)
 - Consumer: Hermes Agent (points its custom provider at this proxy)
 - DB: tables `llm_providers`, `llm_usage`
 - HTTP: shared `httpx.AsyncClient` in `llm_proxy` (connect 10s / read 300s — long streams)
@@ -59,6 +59,8 @@ providers are managed from the admin UI (types, keys, order, reasoning, usage da
 ## Invariants / assumptions
 <!-- generated, verify -->
 - Failover is **until first response byte** (HTTP 200 or a returned status); an already-streaming 200 is committed and not retried even if it later carries an in-stream error frame
+- Type registry (`provider_types.REGISTRY`) is the single source of truth for provider types: `gemini | openrouter | groq | opencode | ollama` (local, no key) `| ollama_cloud` (base `https://ollama.com/v1`, needs key) `| kilocode` (base `https://api.kilo.ai/api/gateway`, needs key) `| openai_compat` (editable base_url + extra_params). Adding a type = registry entry + `ProviderTypeId` Literal in `schemas/llm_provider.py` + optional listing branch in `llm_models.py`; the add-provider form is data-driven from `GET /admin/llm-provider-types`
+- `infer_type` (base_url → type) checks `ollama.com` **before** local `ollama` and `kilo.ai` before generic — both cloud hosts contain the substring "ollama"/generic, so order matters
 - `provider_type` is immutable after create; for fixed types `base_url` is registry-owned (client value ignored / 422 on PATCH)
 - `extra_params` allowed only for `openai_compat`; `PROTECTED_BODY_KEYS` (model/messages/stream/tools/tool_choice/stream_options) can never be overridden — enforced both at schema validation and at merge in `adapt_request`
 - Output cap key is chosen by the type's `token_param`: opencode/groq → `max_completion_tokens` (max_tokens breaks/deprecated), others → `max_tokens`; incoming `max_tokens` is always relocated to the right key
@@ -79,7 +81,7 @@ providers are managed from the admin UI (types, keys, order, reasoning, usage da
 - **Groq tool validation** — Groq rejects tool calls whose name is absent from `request.tools`; in chat mode Hermes prefixes tool names `mcp__tgchan__<name>` (SOUL tells the model to use exact names). The `[proxy]` log line prints the actual tool list for this diagnosis.
 - **Wrong token cap key** — sending `max_tokens` to opencode/groq errors out; must go through `_apply_token_cap`.
 - **All providers unavailable** → 502 with joined per-provider errors; no providers configured at all → 503.
-- **Model listing** — non-chat models (embeddings/tts/whisper/moderation/deep-research/…) are filtered by id substring; Gemini uses the native `/models` endpoint (OpenAI-compat listing lacks capability flags; deprecated models 404 on call).
+- **Model listing** — non-chat models (embeddings/tts/whisper/moderation/deep-research/…) are filtered by id substring; Gemini uses the native `/models` endpoint (OpenAI-compat listing lacks capability flags; deprecated models 404 on call). Per-type branches in `llm_models.py`: `kilocode` flags free via pricing / `:free` suffix (OpenRouter-style but no `supported_parameters` → no tools filter); `ollama_cloud` uses the generic `/v1/models` OpenAI-shape branch (all free). Both are OpenAI-compatible: proxy posts to base + `/chat/completions`, reasoning goes through the generic `llm_adapt` branch (top-level `reasoning_effort`; KiloCode reasoning undocumented → off by default).
 
 ## Related docs
 - (see ARCHITECTURE.md module index: hermes, mcp)

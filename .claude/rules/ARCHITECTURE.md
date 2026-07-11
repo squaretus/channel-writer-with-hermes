@@ -183,14 +183,17 @@ telegram-channel/
   SSE-стриминг (`aiter_bytes`). Статус/остаток/кулдаун — пассивно из ответов (`services/quota.parse_probe`).
   **Провайдер = ВЫБОР ТИПА из реестра** (`services/provider_types.py`, single source of truth; миграция 0015:
   `provider_type` + `extra_params` JSONB): gemini | openrouter | groq | opencode | **ollama** (локальный,
-  БЕЗ ключа, `host.docker.internal` — у backend в compose `extra_hosts: host-gateway`) | **openai_compat**
+  БЕЗ ключа, `host.docker.internal` — у backend в compose `extra_hosts: host-gateway`) | **ollama_cloud**
+  (`https://ollama.com/v1`, ключ обязателен, `reasoning_effort` top-level) | **kilocode** (гейтвей
+  `https://api.kilo.ai/api/gateway`, OpenRouter-стиль `/models` с pricing/`:free`) | **openai_compat**
   (LiteLLM и т.п., редактируемый base_url + JSON `extra_params` — доп-параметры каждого запроса; служебные
   ключи `PROTECTED_BODY_KEYS` запрещены валидацией схем И фильтром при мердже). У fixed-типов base_url
   фиксирован реестром (клиентское значение игнорируется/422 на PATCH); `provider_type` immutable.
   **Кап токенов — ключом `token_param` типа**: opencode/groq → `max_completion_tokens` (OpenCode
   reasoning-модели ПАДАЮТ на `max_tokens`, anomalyco/opencode#5421; у Groq deprecated), остальные →
   `max_tokens`; probe тоже (`{token_param: 1}`). Листинг чат-моделей — `services/llm_models.py::list_models`
-  (per-type: gemini — нативный v1beta, openrouter — фильтры tools/expiration, ollama — без Authorization);
+  (per-type: gemini — нативный v1beta, openrouter — фильтры tools/expiration, ollama — без Authorization,
+  kilocode — free по pricing/`:free`);
   роуты: `GET /admin/llm-provider-types` (реестр для UI) и `POST /admin/llm-provider-types/{type}/models`
   (модели ДО сохранения провайдера — автозагрузка в форме добавления; POST — ключ не в URL).
   Таблица `llm_providers` (UUIDv7; +`reasoning_effort`, +quota-поля status/cooldown/remaining), CRUD

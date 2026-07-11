@@ -16,7 +16,9 @@ from ..services.provider_types import (
     supports_extra_params,
 )
 
-ProviderTypeId = Literal["gemini", "openrouter", "groq", "opencode", "ollama", "openai_compat"]
+ProviderTypeId = Literal[
+    "gemini", "openrouter", "groq", "opencode", "ollama", "ollama_cloud", "kilocode", "openai_compat"
+]
 
 
 def _clean_base_url(v: str) -> str:

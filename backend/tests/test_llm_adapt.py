@@ -17,13 +17,27 @@ def test_provider_kind():
 
 
 def test_infer_type_for_backfill():
-    """infer_type различает все 6 типов по base_url (эвристика backfill миграции 0015)"""
+    """infer_type различает все 8 типов по base_url (эвристика backfill миграции 0015);
+    ollama.com → облако РАНЬШЕ локального ollama (оба содержат «ollama»)"""
     assert infer_type(GROQ) == "groq"
     assert infer_type(OR) == "openrouter"
     assert infer_type(GEM) == "gemini"
     assert infer_type("https://opencode.ai/zen/v1") == "opencode"
+    assert infer_type("https://ollama.com/v1") == "ollama_cloud"
     assert infer_type("http://host.docker.internal:11434/v1") == "ollama"
+    assert infer_type("https://api.kilo.ai/api/gateway") == "kilocode"
     assert infer_type("https://my-litellm.local/v1") == "openai_compat"
+
+
+def test_new_gateways_reasoning_and_token_cap():
+    """Ollama Cloud: reasoning_effort top-level (generic) + max_tokens; KiloCode: off → ничего,
+    но token-cap max_tokens тоже пробрасывается"""
+    oc = adapt_request({"messages": [], "max_tokens": 500}, model="gpt-oss:120b",
+                       max_tokens=None, provider_type="ollama_cloud", reasoning_effort="high")
+    assert oc["reasoning_effort"] == "high" and oc["max_tokens"] == 500
+    kc = adapt_request({"messages": [], "max_tokens": 800}, model="anthropic/claude-sonnet-4.5",
+                       max_tokens=None, provider_type="kilocode", reasoning_effort="off")
+    assert "reasoning_effort" not in kc and "reasoning" not in kc and kc["max_tokens"] == 800
 
 
 def test_strip_reasoning_removes_hermes_keys():

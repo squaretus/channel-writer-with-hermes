@@ -15,7 +15,7 @@ export interface Account {
 // Тип провайдера из серверного реестра (GET /admin/llm-provider-types) — форма добавления
 // строится по нему: фиксированный/дефолтный base_url, нужен ли ключ, подпись поля капа токенов.
 export interface ProviderTypeInfo {
-  id: string; // gemini | openrouter | groq | opencode | ollama | openai_compat
+  id: string; // gemini | openrouter | groq | opencode | ollama | ollama_cloud | kilocode | openai_compat
   title: string;
   base_url: string | null; // фиксированный/дефолтный; null — обязателен от пользователя
   base_url_editable: boolean;

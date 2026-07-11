@@ -19,9 +19,11 @@ from app.services.provider_types import (
 
 
 def test_registry_invariants():
-    """6 типов; fixed у облачных, editable у ollama/openai_compat; ключ не нужен только Ollama;
-    max_completion_tokens у groq/opencode"""
-    assert list(REGISTRY) == ["gemini", "openrouter", "groq", "opencode", "ollama", "openai_compat"]
+    """8 типов; fixed у облачных, editable у ollama/openai_compat; ключ не нужен только локальному
+    Ollama; max_completion_tokens у groq/opencode"""
+    assert list(REGISTRY) == [
+        "gemini", "openrouter", "groq", "opencode", "ollama", "ollama_cloud", "kilocode", "openai_compat"
+    ]
     for tid in ("gemini", "openrouter", "groq", "opencode"):
         t = REGISTRY[tid]
         assert not t.base_url_editable and t.base_url and t.needs_key, tid
@@ -31,6 +33,26 @@ def test_registry_invariants():
     assert token_param("gemini") == token_param("ollama") == "max_tokens"
     assert REGISTRY["openai_compat"].supports_extra_params
     assert not any(REGISTRY[t].supports_extra_params for t in REGISTRY if t != "openai_compat")
+
+
+def test_new_cloud_gateways_registry():
+    """ollama_cloud/kilocode — fixed base_url, ключ обязателен, max_tokens, без extra_params"""
+    oc = REGISTRY["ollama_cloud"]
+    assert oc.base_url == "https://ollama.com/v1" and not oc.base_url_editable
+    assert oc.needs_key and token_param("ollama_cloud") == "max_tokens" and not oc.supports_extra_params
+    kc = REGISTRY["kilocode"]
+    assert kc.base_url == "https://api.kilo.ai/api/gateway" and not kc.base_url_editable
+    assert kc.needs_key and token_param("kilocode") == "max_tokens" and not kc.supports_extra_params
+
+
+def test_create_new_gateways_use_fixed_base_url():
+    """Create ollama_cloud/kilocode — клиентский base_url игнорируется, ставится реестровый"""
+    oc = LlmProviderCreate(label="OC", provider_type="ollama_cloud",
+                           base_url="https://evil.example/v1", model="gpt-oss:120b", api_key="k")
+    assert oc.base_url == "https://ollama.com/v1"
+    kc = LlmProviderCreate(label="KC", provider_type="kilocode",
+                           base_url="https://evil.example", model="anthropic/claude-sonnet-4.5", api_key="k")
+    assert kc.base_url == "https://api.kilo.ai/api/gateway"
 
 
 def test_resolve_base_url_rules():

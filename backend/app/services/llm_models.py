@@ -63,7 +63,13 @@ async def list_models(
             pr = m.get("pricing") or {}
             free = mid.endswith(":free") \
                 or (str(pr.get("prompt", "0")) == "0" and str(pr.get("completion", "0")) == "0")
+        elif kind == "kilocode":
+            # KiloCode-гейтвей отдаёт OpenRouter-стиль (pricing + :free-суффикс), но БЕЗ
+            # supported_parameters — по tools отфильтровать нельзя, берём все чат-модели.
+            pr = m.get("pricing") or {}
+            free = mid.endswith(":free") \
+                or (str(pr.get("prompt", "0")) in ("0", "0.0") and str(pr.get("completion", "0")) in ("0", "0.0"))
         else:
-            free = True  # groq/opencode/ollama/openai_compat: цен в /models нет — не помечаем платным
+            free = True  # groq/opencode/ollama/ollama_cloud/openai_compat: цен в /models нет — не платный
         out.append({"id": mid, "free": free})
     return out
