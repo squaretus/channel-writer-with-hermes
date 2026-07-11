@@ -13,9 +13,9 @@ backups/
 searxng/settings.yml
 !searxng/settings.yml.example
 
-# caddy: реальный Caddyfile с Basic-Auth кредами не коммитим (только .example)
-caddy/Caddyfile
-!caddy/Caddyfile.example
+# nginx: реальный htpasswd (Basic-Auth креды) не коммитим (только .example)
+nginx/htpasswd
+!nginx/htpasswd.example
 
 # планы и спеки не храним в гите (это рабочая кухня, не документация проекта)
 docs/superpowers/

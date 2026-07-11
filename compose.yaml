@@ -133,22 +133,33 @@ services:
     depends_on:
       - backend
 
-  # Единый вход (reverse-proxy): / → админка (Next.js), /api/* → FastAPI (вкл. SSE). Замена ручного nginx.
-  # CADDY_SITE_ADDRESS (из .env): пусто → ":80"; домен → авто-HTTPS (тогда пробрось 80/443 наружу).
+  # App-роутинг (reverse-proxy ВНУТРИ приложения): / → админка (Next.js), /api/* → FastAPI (вкл. SSE).
+  # Внутренний сервис (без host-порта) — трафик приходит от nginx (nginx → caddy:80). Аутентификация и
+  # маршрутизация по поддоменам — на nginx перед ним.
   caddy:
     build: ./caddy
     restart: unless-stopped
     environment:
-      # пусто/не задано → ":80" (за внешним TLS/локаль); домен → авто-HTTPS (проброс 80/443).
-      CADDY_SITE_ADDRESS: "${CADDY_SITE_ADDRESS:-:80}"
-    ports:
-      - "127.0.0.1:${PORT_EXTERNAL:-8080}:80"
+      CADDY_SITE_ADDRESS: ":80"
     volumes:
       - caddy_data:/data
       - caddy_config:/config
     depends_on:
       - backend
       - frontend
+
+  # Edge-прокси: серверная аутентификация (Basic Auth) + маршрутизация по поддоменам на приложения.
+  # Именно СЮДА ведёт Cloudflare-туннель (Service URL → http://127.0.0.1:${PORT_EXTERNAL}). nginx → caddy.
+  nginx:
+    image: nginx:alpine
+    restart: unless-stopped
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./nginx/htpasswd:/etc/nginx/htpasswd:ro   # креды Basic Auth (в .gitignore)
+    ports:
+      - "127.0.0.1:${PORT_EXTERNAL:-8080}:80"
+    depends_on:
+      - caddy
 
 volumes:
   tgchan_pg:
