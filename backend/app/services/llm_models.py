@@ -28,7 +28,7 @@ def _is_chat(mid: str) -> bool:
 # список бесплатных ведём ВРУЧНУЮ, правим по мере наблюдений. Источник — владелец.
 _OLLAMA_CLOUD_FREE = frozenset({
     "devstral-2:123b", "devstral-small-2:24b",
-    "gemma3:4b", "gemma3:12b", "gemma3:27b", "gemma3:31b",
+    "gemma3:4b", "gemma3:12b", "gemma3:27b", "gemma4:31b",
     "glm-4.7", "gpt-oss:20b", "gpt-oss:120b",
     "minimax-m2.1", "qwen3-coder-next",
 })
