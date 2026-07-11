@@ -114,16 +114,22 @@ async def test_embedding_listing_gemini_and_generic():
     assert out2 == [{"id": "nomic-embed-text", "free": True}, {"id": "bge-m3", "free": True}]  # чат отсеян
 
 
-async def test_embedding_free_by_pricing_for_gateways():
-    """Эмбеддинги openrouter/kilocode: free по pricing/:free (openrouter-only tool-фильтры не применяются)"""
+async def test_embedding_openrouter_uses_modality_endpoint():
+    """OpenRouter эмбеддинги: запрос идёт с ?output_modalities=embeddings; эндпоинт авторитетен →
+    берём ВСЕ (включая id без embed-подстроки, напр. sentence-transformers/all-minilm), free по pricing"""
     client = _FakeClient({"data": [
         {"id": "openai/text-embedding-3-large", "pricing": {"prompt": "0.13", "completion": "0"}},
-        {"id": "baai/bge-m3:free", "pricing": {"prompt": "0.01", "completion": "0.01"}},
+        {"id": "sentence-transformers/all-minilm-l12-v2", "pricing": {"prompt": "0", "completion": "0"}},
+        {"id": "nvidia/llama-nemotron-embed-vl-1b-v2:free", "pricing": {"prompt": "0.5"}},
     ]})
     out = await list_models(client, kind="openrouter", base_url="https://openrouter.ai/api/v1",
                             api_key="k", category="embedding")
-    assert out == [{"id": "openai/text-embedding-3-large", "free": False},
-                   {"id": "baai/bge-m3:free", "free": True}]
+    assert client.calls[0]["params"] == {"output_modalities": "embeddings"}
+    assert out == [
+        {"id": "openai/text-embedding-3-large", "free": False},
+        {"id": "sentence-transformers/all-minilm-l12-v2", "free": True},   # без substring — взят эндпоинтом
+        {"id": "nvidia/llama-nemotron-embed-vl-1b-v2:free", "free": True}, # :free суффикс
+    ]
 
 
 async def test_gemini_native_endpoint_and_filter():

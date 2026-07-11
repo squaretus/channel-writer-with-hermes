@@ -78,16 +78,19 @@ async def list_models(
             out.append({"id": mid, "free": True})  # ключ free-tier; цену Gemini не отдаёт
         return out
 
-    r = await client.get(base_url.rstrip("/") + "/models", headers=auth_headers(api_key))
+    # OpenRouter НЕ отдаёт эмбеддинги в дефолтном /models — нужен фильтр по output-модальности
+    # (подтверждено докой + API: `?output_modalities=embeddings`). Эндпоинт авторитетен →
+    # подстрочный _is_embedding для openrouter не нужен (ловит и `sentence-transformers/...`).
+    params = {"output_modalities": "embeddings"} if (want_embed and kind == "openrouter") else None
+    r = await client.get(base_url.rstrip("/") + "/models", headers=auth_headers(api_key), params=params)
     out = []
     for m in r.json().get("data", []):
         mid = str(m.get("id", "")).removeprefix("models/")
         if not mid:
             continue
         if want_embed:
-            # Эмбеддинги: у всех типов признак — только подстрока id; openrouter-only фильтры
-            # (tools/expiration) не применяем (у эмбеддингов нет tools).
-            if not _is_embedding(mid):
+            # openrouter уже отфильтрован эндпоинтом по модальности; у остальных признак — подстрока id.
+            if kind != "openrouter" and not _is_embedding(mid):
                 continue
             free = _pricing_free(m, mid) if kind in ("openrouter", "kilocode") else True
             out.append({"id": mid, "free": free})
