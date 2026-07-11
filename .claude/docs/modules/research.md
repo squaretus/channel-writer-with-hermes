@@ -1,0 +1,54 @@
+# Research
+
+## Purpose
+Gives the Hermes agent its own MCP research tools so posts are written from real
+external sources, not just Telegram feed text. `web_search` finds first-party
+links via a self-hosted SearXNG; `read_url` fetches and extracts the article
+behind a link (through a stealth browser, with an httpx fallback). Together they
+replace Hermes' native web toolset, which is deliberately disabled (see Invariants).
+
+## Key files
+- `backend/app/mcp/tools/web_search.py`
+- `backend/app/mcp/tools/read_url.py`
+- `backend/app/telegram/normalize.py` (`is_ad`, `is_telegram_url`)
+- `backend/app/config.py` (`searxng_url`, `cloak_cdp_url`)
+
+## Entry points
+- `web_search(query, limit=5, time_range="year") → {ok, results:[{title, url, snippet, date}]}` — MCP tool, category "Сбор/лента".
+- `read_url(url) → {ok, title, date, text, text_truncated}` — MCP tool, category "Сбор/лента".
+- `_extract_article(html, url) → dict` — pure trafilatura extraction (no network), shared by both fetch paths.
+- `_fetch_cloak(url) → html | None` — CloakBrowser render over CDP.
+- `_fetch_httpx(url) → html | None` — plain GET fallback.
+
+## Dependencies
+- Service: `searxng` (compose service, metasearch) via `SEARXNG_URL`.
+- Service: `cloak` / cloakserve (CloakBrowser CDP endpoint) via `CLOAK_CDP_URL`.
+- External API: arbitrary target websites (article pages).
+- Libraries: `httpx`, `playwright.async_api` (connect_over_cdp), `trafilatura`.
+- No DB, no queue. Ad-filtering (`normalize.is_ad`) is applied by `get_pending`, not here.
+
+## Side effects
+<!-- generated, verify -->
+- No DB writes, no async jobs, no cache. Tools are read-only fetchers.
+- Outbound network: GET to SearXNG `/search`; CDP connection to CloakBrowser + page navigation; direct GET to target URL on httpx fallback.
+- MCP usage tracking: each call updates `last_used_at` in `mcp_tool_usage` via the `@tool` wrapper (registry-level, not tool code).
+
+## Invariants / assumptions
+<!-- generated, verify -->
+- Hermes' native `web` toolset is OFF (`disabled_toolsets` contains `web`): its gating dropped the working `web_search` but kept a broken `web_extract`. Research is done exclusively through these two custom tools.
+- `read_url` refuses Telegram links (`is_telegram_url`): t.me is never an external source; full feed-item text comes from `read_message(message_id)` instead. External primary source (arxiv, author blog, media) must be found via `web_search`.
+- Extraction is a single pure function over HTML regardless of fetch path (cloak render or httpx GET) — extractor logic stays network-free and testable.
+- `read_url` text is capped at 6000 chars (`text_truncated` flag) to protect the model context window; `web_search` snippet capped at 300 chars, max 15 results.
+- Freshness signal is `date` (article publish date from trafilatura metadata / SearXNG `publishedDate`): the agent must not present an article older than ~3 months as fresh news.
+- Neither tool raises on failure — every error path returns `{ok: False, error: ...}` so the agent can react instead of crashing the run.
+
+## Failure hotspots
+<!-- generated, verify -->
+- CloakBrowser unavailable/timeout → `_fetch_cloak` returns None → silent fall to httpx, which fails on JS-heavy or bot-protected pages (Cloudflare/paywalls) → `{ok: False}`. Quality of `read_url` depends on `cloak` being up.
+- SearXNG down or `SEARXNG_URL` unset → `web_search` returns `{ok: False}`; the whole research step yields nothing to read.
+- trafilatura extracts empty text (SPA / non-article page) → `{ok: False, error: "не удалось извлечь читаемый текст"}` even though the fetch succeeded.
+- Model quality: weak/free LLMs fabricate facts even when given real article text — the biggest downstream risk of this module.
+
+## Related docs
+- modules/mcp.md
+- modules/approval.md
