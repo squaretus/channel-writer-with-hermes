@@ -9,6 +9,8 @@ import type {
   LlmProvider,
   LlmProviderInput,
   LlmUsageResponse,
+  ProviderCategory,
+  ProviderModelsResponse,
   McpTool,
   Message,
   Post,
@@ -100,13 +102,23 @@ export const api = {
   // Реестр типов провайдеров (форма добавления строится по нему)
   listProviderTypes: () => jsonFetch<ProviderTypeInfo[]>(`${BASE}/admin/llm-provider-types`),
 
-  // Модели по типу+ключу(+base_url) ДО сохранения провайдера (автозагрузка в форме добавления).
+  // Модели по типу+ключу(+base_url)+категории ДО сохранения провайдера (автозагрузка в форме).
   // POST — чтобы ключ не попадал в URL/логи.
-  providerTypeModels: (typeId: string, body: { api_key?: string; base_url?: string }) =>
-    jsonFetch<{ models: { id: string; free: boolean }[]; error?: string }>(
-      `${BASE}/admin/llm-provider-types/${typeId}/models`,
-      { method: "POST", body: JSON.stringify(body) },
-    ),
+  providerTypeModels: (
+    typeId: string,
+    body: { api_key?: string; base_url?: string; category?: ProviderCategory },
+  ) =>
+    jsonFetch<ProviderModelsResponse>(`${BASE}/admin/llm-provider-types/${typeId}/models`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  // Клонировать провайдера (со всеми кредами) в другую категорию — «Импорт из категории».
+  cloneProvider: (id: string, category: ProviderCategory) =>
+    jsonFetch<LlmProvider>(`${BASE}/admin/llm-providers/${id}/clone`, {
+      method: "POST",
+      body: JSON.stringify({ category }),
+    }),
 
   createProvider: (body: LlmProviderInput) =>
     jsonFetch<LlmProvider>(`${BASE}/admin/llm-providers`, { method: "POST", body: JSON.stringify(body) }),
@@ -122,10 +134,15 @@ export const api = {
       if (!r.ok) throw new Error(`${r.status}`);
     }),
 
+  // Модели провайдера ИЗ КЭША БД (мгновенно, без сети). Свежесть держит refreshProviderModels.
   providerModels: (id: string) =>
-    jsonFetch<{ models: { id: string; free: boolean }[]; error?: string }>(
-      `${BASE}/admin/llm-providers/${id}/models`,
-    ),
+    jsonFetch<ProviderModelsResponse>(`${BASE}/admin/llm-providers/${id}/models`),
+
+  // Фоновое обновление кэша моделей (живой запрос) — фронт зовёт при открытии модалки провайдера.
+  refreshProviderModels: (id: string) =>
+    jsonFetch<ProviderModelsResponse>(`${BASE}/admin/llm-providers/${id}/models/refresh`, {
+      method: "POST",
+    }),
 
   checkProvider: (id: string) =>
     jsonFetch<LlmProvider>(`${BASE}/admin/llm-providers/${id}/check`, { method: "POST" }),

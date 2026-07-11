@@ -40,7 +40,7 @@ telegram-channel/
 ├── parse_tg/                 # бандлы аккаунтов (creds/session/tdata) — В GITIGNORE
 ├── backend/
 │   ├── app/                  # main, config, database, models, schemas, services, api/v1, telegram/
-│   ├── alembic/              # async-миграции (head 0019 = soul_versions; 0018 = posts.summary/topics)
+│   ├── alembic/              # async-миграции (head 0020 = provider category + кэш моделей; 0019 = soul_versions)
 │   ├── tests/                # pytest
 │   ├── listener_main.py      # процесс listener'ов (advisory-lock = single-instance)
 │   ├── mcp_main.py           # тонкий вход MCP-сервера (реестр+тулы в app/mcp/)
@@ -226,6 +226,17 @@ telegram-channel/
   (`usage_detail`, 404). Прокси логирует состав tools каждого
   запроса (`[proxy] msgs=… tools=…`). ВАЖНО: в чат-режиме Hermes отдаёт тулы с префиксом
   `mcp__tgchan__<имя>` — SOUL велит модели звать точное имя из списка (Groq валидирует).
+  **Категория провайдера (миграция 0020, `category` chat|embedding, immutable)**: один реальный провайдер
+  = до двух строк (по одной на категорию). В чат-цепочку/agent-config/quota-пробы попадают ТОЛЬКО chat
+  (фильтр в `ordered_candidates`/`build_agent_config`/`provider_roles`; move/позиции — внутри категории).
+  Эмбеддинги пока нигде не используются. `POST /llm-providers/{id}/clone` («импорт из категории») копирует
+  креды в другую категорию новой строкой (`model=""`, `enabled=False` — включить нельзя без модели, гард в
+  `update_provider` → 422). Листинг моделей — `list_models(category=)`: только Gemini даёт структурный
+  признак эмбеддинга (`embedContent`), у остальных — allowlist `_is_embedding` (подстрока id, ведём вручную).
+  **Кэш моделей в БД** (`llm_providers.models_cache`/`models_fetched_at`/`models_error`): `GET .../models`
+  отдаёт кэш без сети, `POST .../models/refresh` (и `services/model_cache.py::schedule_models_refresh` на
+  create/clone/смену model|api_key|base_url) освежает живым запросом в фоне. `models_by_type` (форма
+  добавления, до сохранения) — по-прежнему live, +param category.
 - **admin-chat** — переписка владельца с Hermes-ботом + cron-прогоны для дебага («когда бот делает
   ерунду»). Читается НАПРЯМУЮ из SQLite `state.db` Hermes (общий том `tgchan_hermes_state`, симлинк
   из `~/.hermes/state.db` ставит `hermes/entrypoint.sh` до первого вызова CLI) — БЕЗ копии в Postgres,
@@ -279,9 +290,15 @@ telegram-channel/
   «История версий»: бейдж автора Владелец/Агент, относительное время, char_count, note; строка раскрывается в текст
   версии (lazy `GET /versions/{id}`) + кнопка «Откатить» (confirm → `POST /revert`). unavailable-заглушка. Правку
   делают И владелец здесь, И агент из чата — обе видны в истории. У постов на «Публикациях» — `summary`+чипы `topics`),
-  **Провайдеры** (роут остался `/model`; добавление провайдера = выбор ТИПА из `GET /admin/llm-provider-types`; per-type поля,
-  автозагрузка моделей после «тип+ключ» через `POST /llm-provider-types/{type}/models` (Ollama — сразу),
-  JSON-доп-параметры — `model/ExtraParamsField` с зеркальной валидацией PROTECTED_BODY_KEYS), **Инструменты** (`ToolDetailDialog` + свёрнутый блок исходника тула).
+  **Провайдеры** (роут остался `/model`; **вкладки Чат/Эмбеддинг** — `ui/tabs`+`scroll-area`+`separator`
+  (originui, radix), активная вкладка в URL `?tab=` через history; список фильтруется по `category`,
+  эмбеддинг — без ролей/reorder; кнопка **«Импортировать из категории»** → `ImportFromCategoryDialog` →
+  `api.cloneProvider`; строка клона с бейджем «нет модели» и disabled-тумблером до выбора модели;
+  модалка провайдера грузит модели ИЗ КЭША мгновенно (`providerModels`) + фоновый `refreshProviderModels`);
+  добавление провайдера = выбор ТИПА из `GET /admin/llm-provider-types`; per-type поля,
+  автозагрузка моделей после «тип+ключ» через `POST /llm-provider-types/{type}/models` (Ollama — сразу,
+  +категория вкладки), JSON-доп-параметры — `model/ExtraParamsField` с зеркальной валидацией
+  PROTECTED_BODY_KEYS), **Инструменты** (`ToolDetailDialog` + свёрнутый блок исходника тула).
   **Общий `ui/CodeBlock`** (collapse+copy+`pre`) — исходник тула, тела запросов /usage, вставки чата.
   Навигация — `components/Sidebar.tsx` (`NAV`).
   **Уведомления — ЕДИНАЯ система тостов**: `lib/toast.ts` (`toast.error/warning/success/info`, модульный

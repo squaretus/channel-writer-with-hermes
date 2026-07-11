@@ -18,10 +18,11 @@ providers are managed from the admin UI (types, keys, order, reasoning, usage da
 - `backend/app/services/provider_types.py` — type registry (single source of truth), `token_param`, `PROTECTED_BODY_KEYS`
 - `backend/app/services/quota.py` — `parse_probe`, `parse_chat_content`, duration parsing
 - `backend/app/services/llm_usage.py` — usage extraction (incl. stream tail) + record + aggregates
-- `backend/app/services/llm_models.py` — per-type chat-model listing
+- `backend/app/services/llm_models.py` — per-type model listing (chat|embedding via `category`)
+- `backend/app/services/model_cache.py` — `refresh_provider_models` (own SessionLocal) + `schedule_models_refresh` (fire-and-forget)
 - `backend/app/quota_monitor.py` — background probe + live provider test
 - `backend/app/models/llm_provider.py`, `backend/app/models/llm_usage.py`
-- migrations 0013 (llm_usage) · 0014 (error_detail) · 0015 (provider_type/extra_params) · 0016 (FK CASCADE) · 0017 (request_body/response_body)
+- migrations 0013 (llm_usage) · 0014 (error_detail) · 0015 (provider_type/extra_params) · 0016 (FK CASCADE) · 0017 (request_body/response_body) · 0020 (category + models_cache/models_fetched_at/models_error)
 
 ## Entry points
 - `proxy_chat(body: dict) → Response | StreamingResponse` — the whole proxy (POST /llmproxy/v1/chat/completions)
@@ -32,9 +33,12 @@ providers are managed from the admin UI (types, keys, order, reasoning, usage da
 - `parse_probe(status_code, headers, body_text, now) → dict` — response → status/cooldown/remaining
 - `extract_usage` / `extract_stream_usage(tail)` / `extract_stream_error(tail)` (pure)
 - `record_usage(**kw)` — fire-and-forget usage row (never raises)
+- `refresh_provider_models(provider_id)` — live model fetch → cache into `llm_providers.models_cache`; on fetch error keeps previous cache, records `models_error`
+- `clone_provider(db, id, target_category) → LlmProvider` — copies creds into the other category (`model=""`, `enabled=False`, label suffix, appended to tail position)
 - admin routes: `GET/POST/PATCH/DELETE /admin/llm-providers`, `POST .../{id}/{move,check,test}`,
-  `GET /admin/llm-provider-types`, `POST /admin/llm-provider-types/{type}/models`,
-  `GET /admin/llm-providers/{id}/models`, `GET /admin/agent-config`
+  `POST .../{id}/clone`, `GET /admin/llm-provider-types`, `POST /admin/llm-provider-types/{type}/models`,
+  `GET /admin/llm-providers/{id}/models` (from DB cache, no network), `POST .../{id}/models/refresh` (live → cache),
+  `GET /admin/agent-config`
 - usage routes: `GET /admin/llm-usage?period=&source=&recent_limit=`, `GET /admin/llm-usage/{id}`
 
 ## Dependencies
@@ -54,7 +58,8 @@ providers are managed from the admin UI (types, keys, order, reasoning, usage da
   in-stream error → request + 16 KB stream tail); successful calls store empty bodies (DB bloat guard), capped at 200 KB
 - `_inject_routing_contract` mutates `body["messages"]` in place (adds a system contract) when Tool Search bridge `tool_call` is present
 - stdout diagnostics: `[proxy] msgs=… stream=… tools=… routing_contract=…: <tool names>` per request
-- PATCH model / POST check / POST test trigger a live quota probe against the provider (burns a tiny bit of quota)
+- PATCH model / POST check / POST test trigger a live quota probe against the provider (burns a tiny bit of quota) — **chat-only** (embedding providers skip check/test/auto-quota-check)
+- create/update schedule a fire-and-forget `refresh_provider_models` (own SessionLocal); model listing writes `models_cache/models_fetched_at/models_error` to `llm_providers`
 
 ## Invariants / assumptions
 <!-- generated, verify -->
@@ -66,8 +71,10 @@ providers are managed from the admin UI (types, keys, order, reasoning, usage da
 - Output cap key is chosen by the type's `token_param`: opencode/groq → `max_completion_tokens` (max_tokens breaks/deprecated), others → `max_tokens`; incoming `max_tokens` is always relocated to the right key
 - Reasoning: strip everything Hermes added, then set the per-type form — Gemini top-level `reasoning_effort` (none disables), OpenRouter object `reasoning:{effort}`, Groq only for reasoning models (+`reasoning_format: hidden` with tools unless gpt-oss); `off` → send nothing
 - Ollama has `needs_key=false` → no `Authorization` header (`auth_headers` returns {})
-- Chain order is server-owned: `ordered_candidates` = enabled + has-key + base_url + model, sorted by `position`, available (not error/cooldown) first; `provider_roles`/UI derive from the same function
-- Position assigned by server (create → max+1); reordering only via atomic `POST /{id}/move` (swap + resequence 0..n-1)
+- Providers have a `category` (`chat | embedding`, immutable, indexed; default/legacy `None` treated as `chat`). Failover/agent-config (`ordered_candidates`/`build_agent_config`/`provider_roles`) are **chat-only**; embedding providers never enter the chain (role `None`, no reorder)
+- Chain order is server-owned: `ordered_candidates` = chat + enabled + has-key + base_url + model, sorted by `position`, available (not error/cooldown) first; `provider_roles`/UI derive from the same function
+- Position is assigned/resequenced **within a category**: create → tail of same-category; `POST /{id}/move` swaps + resequences among same-category providers, returns list sorted by `(category, position)`
+- Enable guard: `update_provider` with `enabled=True` and empty `model` raises → 422 (can't enable a provider with no model)
 - Stream requests get `stream_options.include_usage` injected so usage arrives in the final SSE frame
 - `record_usage` never propagates DB errors (traffic > accounting)
 - Response headers `content-length/content-encoding/transfer-encoding/connection` are dropped; stream uses `aiter_bytes` (gzip already decoded)
@@ -81,7 +88,8 @@ providers are managed from the admin UI (types, keys, order, reasoning, usage da
 - **Groq tool validation** — Groq rejects tool calls whose name is absent from `request.tools`; in chat mode Hermes prefixes tool names `mcp__tgchan__<name>` (SOUL tells the model to use exact names). The `[proxy]` log line prints the actual tool list for this diagnosis.
 - **Wrong token cap key** — sending `max_tokens` to opencode/groq errors out; must go through `_apply_token_cap`.
 - **All providers unavailable** → 502 with joined per-provider errors; no providers configured at all → 503.
-- **Model listing** — non-chat models (embeddings/tts/whisper/moderation/deep-research/…) are filtered by id substring; Gemini uses the native `/models` endpoint (OpenAI-compat listing lacks capability flags; deprecated models 404 on call). Per-type branches in `llm_models.py`: `kilocode` flags free via pricing / `:free` suffix (OpenRouter-style but no `supported_parameters` → no tools filter); `ollama_cloud` uses the generic `/v1/models` OpenAI-shape branch (all free). Both are OpenAI-compatible: proxy posts to base + `/chat/completions`, reasoning goes through the generic `llm_adapt` branch (top-level `reasoning_effort`; KiloCode reasoning undocumented → off by default).
+- **Model listing** — `list_models(..., category="chat")`. For chat: non-chat models (embeddings/tts/whisper/moderation/deep-research/…) filtered by id substring; Gemini uses native `/models` (`generateContent` capability). For embedding: `_is_embedding` + `_EMBEDDING` allowlist keep only embedders; Gemini switches to `embedContent`; the generic branch gates on `_is_embedding` (OpenRouter-only filters like tools/expiration are skipped for embeddings, `_pricing_free`). Per-type branches: `kilocode` flags free via pricing / `:free` suffix; `ollama_cloud` uses the generic `/v1/models` OpenAI-shape branch (all free).
+- **Model cache staleness** — `GET .../models` returns the DB cache instantly (may be stale/empty on a brand-new provider until the scheduled `refresh` lands); `models_error` holds the last fetch failure while `models_cache` keeps the previous good list. UI must POST `.../models/refresh` to force-refresh.
 
 ## Related docs
 - (see ARCHITECTURE.md module index: hermes, mcp)

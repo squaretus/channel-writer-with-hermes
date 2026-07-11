@@ -119,7 +119,7 @@ async def test_service_update_rejects_fixed_base_url_and_alien_extra_params():
 
     from app.services import llm_providers as svc
 
-    p = types.SimpleNamespace(provider_type="groq")
+    p = types.SimpleNamespace(provider_type="groq", model="m", enabled=True, category="chat")
 
     class _S:
         async def get(self, _m, _pid):

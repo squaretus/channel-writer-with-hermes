@@ -20,6 +20,9 @@ ProviderTypeId = Literal[
     "gemini", "openrouter", "groq", "opencode", "ollama", "ollama_cloud", "kilocode", "openai_compat"
 ]
 
+# Вкладка провайдера: чат-модели или эмбеддинг-модели. Immutable после создания (смена = clone).
+ProviderCategory = Literal["chat", "embedding"]
+
 
 def _clean_base_url(v: str) -> str:
     """Нормализация base_url: это БАЗА OpenAI-совместимого API (например https://host/v1) —
@@ -53,6 +56,7 @@ class LlmProviderCreate(BaseModel):
 
     label: str
     provider_type: ProviderTypeId
+    category: ProviderCategory = "chat"
     base_url: str | None = None
     api_key: str = ""
     model: str
@@ -112,6 +116,7 @@ class LlmProviderOut(BaseModel):
     id: uuid.UUID
     label: str
     provider_type: str = "openai_compat"
+    category: str = "chat"
     extra_params: dict = {}
     base_url: str
     model: str
@@ -137,6 +142,7 @@ class LlmProviderOut(BaseModel):
     limit_tokens: int | None = None
     checked_at: datetime | None = None
     monitor_enabled: bool = True
+    models_fetched_at: datetime | None = None  # когда кэш моделей обновлялся (стейл-бейдж в UI)
 
 
 class ProviderTypeOut(BaseModel):
@@ -157,6 +163,14 @@ class ModelsByTypeIn(BaseModel):
 
     api_key: str = ""
     base_url: str | None = None  # для editable-типов (ollama/openai_compat)
+    category: ProviderCategory = "chat"  # какие модели листать: чат или эмбеддинг
+
+
+class ProviderCloneIn(BaseModel):
+    """POST /admin/llm-providers/{id}/clone: клонировать провайдера (со всеми кредами) в другую
+    категорию. Модель не переносится (у чата и эмбеддинга разные модели) — клон приходит без модели."""
+
+    category: ProviderCategory
 
 
 class LlmProviderTestOut(BaseModel):

@@ -96,6 +96,36 @@ async def test_kilocode_free_flag_from_pricing_and_suffix():
     assert client.calls[0]["url"] == "https://api.kilo.ai/api/gateway/models"
 
 
+async def test_embedding_listing_gemini_and_generic():
+    """category=embedding: gemini берёт embedContent (generateContent отсеян), generic — по allowlist"""
+    gclient = _FakeClient({"models": [
+        {"name": "models/text-embedding-004", "supportedGenerationMethods": ["embedContent"]},
+        {"name": "models/gemini-2.5-flash", "supportedGenerationMethods": ["generateContent"]},
+    ]})
+    out = await list_models(
+        gclient, kind="gemini",
+        base_url="https://generativelanguage.googleapis.com/v1beta/openai", api_key="g",
+        category="embedding",
+    )
+    assert out == [{"id": "text-embedding-004", "free": True}]
+
+    client = _FakeClient({"data": [{"id": "nomic-embed-text"}, {"id": "bge-m3"}, {"id": "llama-4-scout"}]})
+    out2 = await list_models(client, kind="ollama", base_url="http://u/v1", api_key="", category="embedding")
+    assert out2 == [{"id": "nomic-embed-text", "free": True}, {"id": "bge-m3", "free": True}]  # чат отсеян
+
+
+async def test_embedding_free_by_pricing_for_gateways():
+    """Эмбеддинги openrouter/kilocode: free по pricing/:free (openrouter-only tool-фильтры не применяются)"""
+    client = _FakeClient({"data": [
+        {"id": "openai/text-embedding-3-large", "pricing": {"prompt": "0.13", "completion": "0"}},
+        {"id": "baai/bge-m3:free", "pricing": {"prompt": "0.01", "completion": "0.01"}},
+    ]})
+    out = await list_models(client, kind="openrouter", base_url="https://openrouter.ai/api/v1",
+                            api_key="k", category="embedding")
+    assert out == [{"id": "openai/text-embedding-3-large", "free": False},
+                   {"id": "baai/bge-m3:free", "free": True}]
+
+
 async def test_gemini_native_endpoint_and_filter():
     """Gemini: нативный v1beta/models (срез /openai) с x-goog-api-key и фильтром generateContent"""
     client = _FakeClient({"models": [
@@ -129,7 +159,7 @@ async def test_models_by_type_key_gate_per_type(monkeypatch):
     from app.api.v1 import admin_llm
     from app.schemas.llm_provider import ModelsByTypeIn
 
-    async def fake_list_models(_client, *, kind, base_url, api_key):
+    async def fake_list_models(_client, *, kind, base_url, api_key, category="chat"):
         return [{"id": "qwen3:8b", "free": True}]
 
     monkeypatch.setattr(admin_llm, "list_models", fake_list_models)
@@ -139,6 +169,22 @@ async def test_models_by_type_key_gate_per_type(monkeypatch):
 
     ollama = await admin_llm.models_by_type("ollama", ModelsByTypeIn())
     assert ollama == {"models": [{"id": "qwen3:8b", "free": True}]}
+
+
+async def test_models_by_type_passes_category(monkeypatch):
+    """models_by_type прокидывает category в list_models (эмбеддинг-вкладка формы добавления)"""
+    from app.api.v1 import admin_llm
+    from app.schemas.llm_provider import ModelsByTypeIn
+
+    seen: dict = {}
+
+    async def fake_list(_c, *, kind, base_url, api_key, category="chat"):
+        seen["category"] = category
+        return []
+
+    monkeypatch.setattr(admin_llm, "list_models", fake_list)
+    await admin_llm.models_by_type("ollama", ModelsByTypeIn(category="embedding"))
+    assert seen["category"] == "embedding"
 
 
 async def test_models_by_type_openai_compat_requires_base_url():

@@ -16,12 +16,14 @@ from ...schemas.llm_provider import (
     LlmProviderTestOut,
     LlmProviderUpdate,
     ModelsByTypeIn,
+    ProviderCloneIn,
     ProviderMove,
     ProviderTypeOut,
     _clean_base_url,
 )
 from ...services import llm_providers as svc
 from ...services.llm_models import list_models
+from ...services.model_cache import refresh_provider_models, schedule_models_refresh
 from ...services.provider_types import REGISTRY, needs_key, resolve_base_url
 
 router = APIRouter(prefix="/admin", tags=["llm"])
@@ -40,7 +42,9 @@ async def list_providers(session: AsyncSession = Depends(get_session)):
 
 @router.post("/llm-providers", response_model=LlmProviderOut, status_code=201)
 async def create_provider(body: LlmProviderCreate, session: AsyncSession = Depends(get_session)):
-    return svc.to_out(await svc.create_provider(session, body))
+    p = await svc.create_provider(session, body)
+    schedule_models_refresh(p.id)  # прогреть кэш моделей в фоне
+    return svc.to_out(p)
 
 
 @router.patch("/llm-providers/{provider_id}", response_model=LlmProviderOut)
@@ -49,12 +53,15 @@ async def update_provider(
 ):
     try:
         p = await svc.update_provider(session, provider_id, body)
-    except ValueError as e:  # запрет типа: base_url у fixed / extra_params у не-generic
+    except ValueError as e:  # запрет типа / включение без модели
         raise HTTPException(status_code=422, detail=str(e))
     if p is None:
         raise HTTPException(status_code=404, detail="провайдер не найден")
-    if "model" in body.model_dump(exclude_unset=True):
-        # Смена модели → сразу проверить лимит ИМЕННО этой модели (best-effort, ошибку глотаем).
+    data = body.model_dump(exclude_unset=True)
+    if {"model", "api_key", "base_url"} & data.keys():
+        schedule_models_refresh(provider_id)  # состав моделей мог измениться → обновить кэш
+    if "model" in data and (p.category or "chat") == "chat":
+        # Смена модели → сразу проверить лимит ИМЕННО этой модели (chat-only проба, best-effort).
         from ...quota_monitor import check_provider as do_check
 
         try:
@@ -90,6 +97,8 @@ async def check_provider(provider_id: uuid.UUID, session: AsyncSession = Depends
     p = await session.get(LlmProvider, provider_id)
     if p is None:
         raise HTTPException(status_code=404, detail="провайдер не найден")
+    if (p.category or "chat") != "chat":
+        raise HTTPException(status_code=422, detail="проверка доступна только для чат-провайдеров")
     await do_check(provider_id)
     await session.refresh(p)
     return svc.to_out(p)
@@ -104,6 +113,8 @@ async def test_provider(provider_id: uuid.UUID, session: AsyncSession = Depends(
     p = await session.get(LlmProvider, provider_id)
     if p is None:
         raise HTTPException(status_code=404, detail="провайдер не найден")
+    if (p.category or "chat") != "chat":
+        raise HTTPException(status_code=422, detail="тест доступен только для чат-провайдеров")
     return await do_test(provider_id)
 
 
@@ -120,13 +131,14 @@ async def provider_types():
     ]
 
 
-async def _models_response(kind: str, base_url: str, api_key: str) -> dict:
-    """Общий ответ листинга моделей ({models, error?}, бесплатные сверху) для обоих роутов."""
+async def _models_response(kind: str, base_url: str, api_key: str, category: str = "chat") -> dict:
+    """LIVE-листинг моделей ({models, error?}, бесплатные сверху) — для формы добавления (роль до
+    сохранения провайдера, кэшировать негде)."""
     if needs_key(kind) and not api_key:
         return {"models": [], "error": "нет ключа"}
     try:
         async with httpx.AsyncClient(timeout=15) as client:
-            out = await list_models(client, kind=kind, base_url=base_url, api_key=api_key)
+            out = await list_models(client, kind=kind, base_url=base_url, api_key=api_key, category=category)
         out.sort(key=lambda x: (not x["free"], x["id"]))  # бесплатные — сверху
         return {"models": out}
     except Exception as e:  # noqa: BLE001
@@ -135,24 +147,52 @@ async def _models_response(kind: str, base_url: str, api_key: str) -> dict:
 
 @router.post("/llm-provider-types/{type_id}/models")
 async def models_by_type(type_id: str, body: ModelsByTypeIn):
-    """Модели по типу+ключу(+base_url) ДО сохранения провайдера — автозагрузка в форме добавления.
-    POST, чтобы ключ не попадал в URL/логи."""
+    """Модели по типу+ключу(+base_url)+категории ДО сохранения провайдера — автозагрузка в форме
+    добавления. POST, чтобы ключ не попадал в URL/логи."""
     if type_id not in REGISTRY:
         raise HTTPException(status_code=404, detail=f"неизвестный тип провайдера: {type_id}")
     try:
         base_url = _clean_base_url(resolve_base_url(type_id, body.base_url))
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e))
-    return await _models_response(type_id, base_url, body.api_key)
+    return await _models_response(type_id, base_url, body.api_key, body.category)
 
 
 @router.get("/llm-providers/{provider_id}/models")
 async def provider_models(provider_id: uuid.UUID, session: AsyncSession = Depends(get_session)):
-    """Чат-модели провайдера (с пометкой free), отфильтрованные от не-чатовых."""
+    """Модели провайдера ИЗ КЭША БД (без сети) — мгновенная отрисовка при открытии модалки.
+    Свежесть держит фоновый refresh (POST .../models/refresh)."""
     p = await session.get(LlmProvider, provider_id)
     if p is None:
         raise HTTPException(status_code=404, detail="провайдер не найден")
-    return await _models_response(p.provider_type, p.base_url, p.api_key)
+    return {"models": p.models_cache or [], "error": (p.models_error or None),
+            "fetched_at": p.models_fetched_at}
+
+
+@router.post("/llm-providers/{provider_id}/models/refresh")
+async def refresh_models(provider_id: uuid.UUID, session: AsyncSession = Depends(get_session)):
+    """Обновить кэш моделей провайдера (живой запрос) и вернуть свежий список. Фронт зовёт при
+    открытии модалки: GET отдаёт кэш мгновенно, этот POST освежает в фоне."""
+    p = await session.get(LlmProvider, provider_id)
+    if p is None:
+        raise HTTPException(status_code=404, detail="провайдер не найден")
+    await refresh_provider_models(provider_id)
+    await session.refresh(p)
+    return {"models": p.models_cache or [], "error": (p.models_error or None),
+            "fetched_at": p.models_fetched_at}
+
+
+@router.post("/llm-providers/{provider_id}/clone", response_model=LlmProviderOut, status_code=201)
+async def clone_provider(
+    provider_id: uuid.UUID, body: ProviderCloneIn, session: AsyncSession = Depends(get_session)
+):
+    """«Импорт из категории»: клонировать провайдера (со всеми кредами) в другую категорию.
+    Клон без модели и выключен — включить нельзя, пока не выбрана модель."""
+    p = await svc.clone_provider(session, provider_id, body.category)
+    if p is None:
+        raise HTTPException(status_code=404, detail="провайдер не найден")
+    schedule_models_refresh(p.id)  # прогреть кэш моделей целевой категории
+    return svc.to_out(p)
 
 
 @router.get("/agent-config", response_model=AgentConfig)

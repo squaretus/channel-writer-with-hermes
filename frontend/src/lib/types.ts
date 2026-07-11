@@ -24,10 +24,13 @@ export interface ProviderTypeInfo {
   supports_extra_params: boolean;
 }
 
+export type ProviderCategory = "chat" | "embedding";
+
 export interface LlmProvider {
   id: string;
   label: string;
   provider_type: string; // id типа из реестра (immutable)
+  category: ProviderCategory; // вкладка: чат-модели | эмбеддинг-модели (immutable)
   extra_params: Record<string, unknown>; // доп-параметры тела запроса (только openai_compat)
   base_url: string;
   model: string;
@@ -50,6 +53,7 @@ export interface LlmProvider {
   limit_tokens: number | null;
   checked_at: string | null;
   monitor_enabled: boolean;
+  models_fetched_at: string | null; // когда кэш моделей обновлялся (стейл-бейдж)
 }
 
 // position клиент не задаёт: create ставит в конец, порядок меняется POST /{id}/move.
@@ -57,12 +61,20 @@ export interface LlmProvider {
 export interface LlmProviderInput {
   label: string;
   provider_type: string;
+  category?: ProviderCategory; // на какой вкладке создаётся (дефолт chat)
   base_url?: string;
   api_key?: string;
   model: string;
   max_tokens?: number | null;
   enabled?: boolean;
   extra_params?: Record<string, unknown>;
+}
+
+// Ответ листинга моделей (кэш провайдера / live по типу): список + опц. ошибка + время кэша.
+export interface ProviderModelsResponse {
+  models: { id: string; free: boolean }[];
+  error?: string | null;
+  fetched_at?: string | null;
 }
 
 export interface Feed {

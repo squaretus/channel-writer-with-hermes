@@ -38,6 +38,17 @@ def test_primary_is_first_by_position_when_all_available():
     assert roles[b.id] == ("fallback", 1)
 
 
+def test_embedding_provider_has_no_role_and_stays_out_of_chain():
+    """Эмбеддинг-провайдер вне чат-цепочки: роль None; ordered_candidates его не берёт"""
+    chat = _p("chat", 0)
+    emb = _p("emb", 0)
+    emb.category = "embedding"
+    roles = provider_roles([chat, emb], NOW)
+    assert roles[chat.id] == ("primary", None)
+    assert roles[emb.id] == (None, None)
+    assert [p.label for p in ordered_candidates([chat, emb], NOW)] == ["chat"]
+
+
 def test_cooldown_provider_loses_primary():
     """Провайдер №1 в активном кулдауне → primary уезжает к следующему (раньше фронт врал:
     считал primary «первым включённым с ключом» без учёта квоты)"""

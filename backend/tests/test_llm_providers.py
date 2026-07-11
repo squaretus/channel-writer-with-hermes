@@ -45,6 +45,17 @@ def test_none_when_no_usable_provider():
     assert cfg.primary is None and cfg.fallbacks == []
 
 
+def test_embedding_excluded_from_agent_config_and_revision_stable():
+    """Эмбеддинг-провайдер не входит в цепочку; его добавление не меняет revision чат-набора"""
+    base = [_p("gemini", 0), _p("groq", 1)]
+    cfg1 = build_agent_config(base)
+    emb = _p("emb", 0)
+    emb.category = "embedding"
+    cfg2 = build_agent_config(base + [emb])
+    assert len(cfg2.fallbacks) == 1  # только groq; эмбеддинг не добавлен
+    assert cfg1.revision == cfg2.revision
+
+
 def test_revision_changes_with_config_and_ignores_label():
     """revision стабилен к лейблу, но меняется при смене модели/ключа/порядка"""
     a = build_agent_config([_p("gemini", 0, model="m1")])

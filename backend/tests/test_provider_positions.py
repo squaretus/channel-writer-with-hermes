@@ -98,3 +98,26 @@ async def test_move_unknown_id_returns_none(monkeypatch):
 
     monkeypatch.setattr(svc, "list_providers", fake_list)
     assert await svc.move_provider(_Session(), uuid.uuid4(), "up") is None
+
+
+def test_create_defaults_category_chat_and_update_has_no_category():
+    """category в Create дефолт «chat»; в Update поля нет (immutable)"""
+    body = LlmProviderCreate(label="x", provider_type="openai_compat", base_url="http://u/v1", model="m")
+    assert body.category == "chat"
+    assert "category" not in LlmProviderUpdate.model_fields
+
+
+async def test_move_stays_within_category(monkeypatch):
+    """Reorder идёт внутри категории: чат-строка свапается с чат-соседом, эмбеддинг не трогается"""
+    c0, c1, e0 = _p("c0", 0), _p("c1", 1), _p("e0", 0)
+    c0.category = c1.category = "chat"
+    e0.category = "embedding"
+
+    async def fake_list(_s):
+        return [c0, e0, c1]
+
+    monkeypatch.setattr(svc, "list_providers", fake_list)
+    result = await svc.move_provider(_Session(), c0.id, "down")
+    labels = [p.label for p in result]
+    assert labels.index("c1") < labels.index("c0")  # c1 стал перед c0 внутри чата
+    assert e0.position == 0  # эмбеддинг не пересеквенирован

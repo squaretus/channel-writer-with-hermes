@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 
 import { api } from "@/lib/api";
-import type { LlmProviderInput, ProviderTypeInfo } from "@/lib/types";
+import type { LlmProviderInput, ProviderCategory, ProviderTypeInfo } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { ExtraParamsField, parseExtraParams } from "./ExtraParamsField";
@@ -25,10 +25,12 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
  * Модели подтягиваются автоматически: ollama — сразу, остальные — после вставки ключа (debounce). */
 export function ProviderEditor({
   types,
+  category = "chat",
   onSave,
   onCancel,
 }: {
   types: ProviderTypeInfo[];
+  category?: ProviderCategory; // на какой вкладке добавляем → какие модели листать
   onSave: (b: LlmProviderInput) => void | Promise<void>;
   onCancel: () => void;
 }) {
@@ -66,6 +68,7 @@ export function ProviderEditor({
         const r = await api.providerTypeModels(t.id, {
           api_key: key || undefined,
           base_url: t.base_url_editable ? baseUrl : undefined,
+          category,
         });
         setModels(r.models);
         setModelsError(r.error ?? "");
@@ -75,7 +78,7 @@ export function ProviderEditor({
       }
     }, 600);
     return () => clearTimeout(timer);
-  }, [t, key, baseUrl]);
+  }, [t, key, baseUrl, category]);
 
   const extra = parseExtraParams(extraText);
   const extraOk = !t?.supports_extra_params || "value" in extra;
@@ -83,7 +86,9 @@ export function ProviderEditor({
 
   function save() {
     if (!t) return;
-    const body: LlmProviderInput = { label, provider_type: t.id, model, api_key: key || undefined };
+    const body: LlmProviderInput = {
+      label, provider_type: t.id, category, model, api_key: key || undefined,
+    };
     if (t.base_url_editable) body.base_url = baseUrl;
     if (t.supports_extra_params && "value" in extra && Object.keys(extra.value).length) {
       body.extra_params = extra.value;

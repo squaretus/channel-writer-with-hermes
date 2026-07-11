@@ -17,7 +17,7 @@ the backend REST/SSE API — all business rules stay on the backend (server 409/
 - `frontend/src/lib/period.ts` — `periodParam()` (date-filter serialize), `maxId()` (UUIDv7 cursor).
 - `frontend/src/components/ui/*` — shadcn/OriginUI primitives (`button`, `dropdown-menu`, `Switch`,
   `Pagination`, `Toaster`, `chart`, `CodeBlock`, `ExpandingSearch`, `InlineEdit`, `SearchSelect`,
-  `MultiSearchSelect`).
+  `MultiSearchSelect`, `tabs`, `scroll-area`, `separator`; radix-based, neutral accent→muted).
 - `frontend/next.config.js` — `rewrites`: `/api/*` → `BACKEND_URL` (default `http://localhost:8000`).
 
 ## Entry points
@@ -26,7 +26,9 @@ Screens (each is an optional catch-all `[[...id]]/page.tsx`, so `/feed/{uuid}` d
 - `app/accounts/page.tsx` — accounts + bundle upload (`AddAccountDialog`).
 - `app/sources/page.tsx` — RSS/web sources (server `?q=` search via `ExpandingSearch`, `InlineEdit`, Pagination).
 - `app/posts/[[...id]]/page.tsx` — publications tabs (`PostDialog`, `PostSources`, summary/topics).
-- `app/model/[[...id]]/page.tsx` — providers (route stays `/model`; `ProviderRow`/`ProviderDetailDialog`/`ProviderTest`).
+- `app/model/[[...id]]/page.tsx` — providers (route stays `/model`; Чат/Эмбеддинг tabs via `ui/tabs`,
+  active tab in URL `?tab=` through history; list filtered by `category`; `ProviderRow`/`ProviderDetailDialog`/
+  `ProviderTest`/`ProviderEditor`; `ImportFromCategoryDialog` = clone creds across categories).
 - `app/usage/[[...id]]/page.tsx` — token/request dashboard (shadcn Charts, `UsageDetailDialog`).
 - `app/chat/[[...id]]/page.tsx` — 2-pane Hermes admin-chat (sessions ↔ messages).
 - `app/cron/[[...id]]/page.tsx` — read-only schedule viewer (`CronDetailDialog`).
@@ -63,6 +65,11 @@ Screens (each is an optional catch-all `[[...id]]/page.tsx`, so `/feed/{uuid}` d
   `maxId()` gives the newest.
 - Feed status/source filters are SERVER-side (`?status=&channel=`, changing = reload); only live
   SSE inserts are gated by a client predicate.
+- Providers screen has `category` (chat|embedding) tabs; embedding providers show NO roles/reorder
+  and hide the Состояние/Тест sections (chat-only server-side). "Add" is category-aware; "Import"
+  (`ImportFromCategoryDialog` → `api.cloneProvider`) copies creds into the current category (arrives
+  disabled, no model). Provider models come from a DB cache: `GET .../models` is instant, a background
+  `POST .../models/refresh` ("обновляется…") re-fetches live.
 - Lists paginate CLIENT-side (`ui/Pagination`) except feed filters; usage recent-requests too.
 - Brand azure = `accent`; shadcn neutral "accent" (hover/highlight) is remapped to `muted` in
   components (else ghost/outline turn azure). New buttons go through `ui/button` `Button`.

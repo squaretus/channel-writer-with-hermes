@@ -30,9 +30,9 @@ def to_out(
 ) -> LlmProviderOut:
     return LlmProviderOut(
         id=p.id, label=p.label, base_url=p.base_url, model=p.model,
-        provider_type=p.provider_type, extra_params=p.extra_params or {},
+        provider_type=p.provider_type, category=(p.category or "chat"), extra_params=p.extra_params or {},
         max_tokens=p.max_tokens, position=p.position, enabled=p.enabled,
-        created_at=p.created_at,
+        created_at=p.created_at, models_fetched_at=p.models_fetched_at,
         api_key_set=bool(p.api_key),
         api_key_head=(p.api_key[:8] if p.api_key else ""),
         reasoning_effort=p.reasoning_effort,
@@ -72,12 +72,14 @@ async def seed_default_providers(session: AsyncSession) -> None:
 
 
 async def create_provider(session: AsyncSession, body: LlmProviderCreate) -> LlmProvider:
-    """Позицию назначает СЕРВЕР: новый провайдер — в конец цепочки (max+1). Клиент position не шлёт.
-    base_url уже отрезолвлен схемой по типу (fixed-тип игнорирует клиентское значение)."""
-    max_pos = (await session.execute(select(func.max(LlmProvider.position)))).scalar_one_or_none()
+    """Позицию назначает СЕРВЕР: новый провайдер — в конец цепочки СВОЕЙ категории (max+1). Клиент
+    position не шлёт. base_url уже отрезолвлен схемой по типу (fixed-тип игнорирует клиентское значение)."""
+    max_pos = (await session.execute(
+        select(func.max(LlmProvider.position)).where(LlmProvider.category == body.category)
+    )).scalar_one_or_none()
     p = LlmProvider(
-        label=body.label, provider_type=body.provider_type, base_url=body.base_url,
-        api_key=body.api_key, model=body.model, extra_params=body.extra_params,
+        label=body.label, provider_type=body.provider_type, category=body.category,
+        base_url=body.base_url, api_key=body.api_key, model=body.model, extra_params=body.extra_params,
         max_tokens=body.max_tokens, enabled=body.enabled,
         position=0 if max_pos is None else max_pos + 1,
     )
@@ -92,21 +94,51 @@ async def move_provider(
 ) -> list[LlmProvider] | None:
     """Атомарный сдвиг провайдера в цепочке на одну позицию (up/down) одним commit'ом.
 
-    Свапает с соседом и пересеквенирует позиции 0..n-1 (самолечение исторических дублей).
-    Край (первый вверх / последний вниз) — no-op. None — провайдер не найден.
+    Свап и пересеквенс позиций 0..n-1 идут ВНУТРИ КАТЕГОРИИ провайдера (чат-строка не свапается с
+    эмбеддинг-соседом по глобальной позиции). Позиции между категориями могут дублироваться — безопасно,
+    т.к. все потребители фильтруют по категории до сортировки. Край — no-op. None — не найден.
     Возвращает весь список в новом порядке.
     """
     providers = await list_providers(session)
-    idx = next((i for i, p in enumerate(providers) if p.id == provider_id), None)
-    if idx is None:
+    target = next((p for p in providers if p.id == provider_id), None)
+    if target is None:
         return None
+    same = sorted((p for p in providers if p.category == target.category), key=lambda p: p.position)
+    idx = same.index(target)
     j = idx + (-1 if direction == "up" else 1)
-    if 0 <= j < len(providers):
-        providers[idx], providers[j] = providers[j], providers[idx]
-    for pos, p in enumerate(providers):
+    if 0 <= j < len(same):
+        same[idx], same[j] = same[j], same[idx]
+    for pos, p in enumerate(same):
         p.position = pos
     await session.commit()
-    return providers
+    # Полный список в новом порядке: по категории, внутри — по (пересеквенированной) позиции.
+    return sorted(providers, key=lambda p: ((p.category or ""), p.position))
+
+
+async def clone_provider(
+    session: AsyncSession, provider_id: uuid.UUID, category: str
+) -> LlmProvider | None:
+    """«Импорт из категории»: копирует провайдера (со всеми кредами) в другую категорию новой строкой.
+    Модель НЕ переносится (у чата и эмбеддинга разные модели) → клон `model=""` и `enabled=False`
+    (включить нельзя, пока не выбрана модель). Позиция — хвост целевой категории. None — источник не найден.
+    """
+    src = await session.get(LlmProvider, provider_id)
+    if src is None:
+        return None
+    max_pos = (await session.execute(
+        select(func.max(LlmProvider.position)).where(LlmProvider.category == category)
+    )).scalar_one_or_none()
+    suffix = " · embedding" if category == "embedding" else " · chat"
+    p = LlmProvider(
+        label=(src.label + suffix)[:100], provider_type=src.provider_type, category=category,
+        base_url=src.base_url, api_key=src.api_key, model="", max_tokens=src.max_tokens,
+        extra_params=src.extra_params, reasoning_effort=src.reasoning_effort, enabled=False,
+        position=0 if max_pos is None else max_pos + 1,
+    )
+    session.add(p)
+    await session.commit()
+    await session.refresh(p)
+    return p
 
 
 async def update_provider(
@@ -125,6 +157,11 @@ async def update_provider(
         raise ValueError(f"base_url типа {p.provider_type} фиксирован и не редактируется")
     if data.get("extra_params") and not supports_extra_params(p.provider_type):
         raise ValueError("доп-параметры поддерживает только OpenAI-совместимый тип")
+    # Нельзя держать провайдера включённым без выбранной модели (актуально для клонов, model="").
+    eff_model = data.get("model", p.model)
+    eff_enabled = data.get("enabled", p.enabled)
+    if eff_enabled and not (eff_model or "").strip():
+        raise ValueError("нельзя включить провайдера без выбранной модели")
     for field, value in data.items():
         setattr(p, field, value)
     await session.commit()
@@ -177,7 +214,8 @@ def ordered_candidates(providers: list[LlmProvider], now: datetime | None = None
     """Порядок, в котором llm-прокси РЕАЛЬНО пробует провайдеров: годные (enabled+ключ+base_url+model)
     по position, доступные (не error/кулдаун) — вперёд, остальные — в хвост."""
     now = now or datetime.now(timezone.utc)
-    usable = [p for p in providers if p.enabled and _has_key(p) and p.base_url and p.model]
+    usable = [p for p in providers
+              if (p.category or "chat") == "chat" and p.enabled and _has_key(p) and p.base_url and p.model]
     usable.sort(key=lambda p: p.position)  # стабильная сортировка → равные position в порядке добавления
     avail = [p for p in usable if _available(p, now)]
     rest = [p for p in usable if not _available(p, now)]
@@ -191,11 +229,13 @@ def provider_roles(
     primary — первый в фактическом порядке; fallback + индекс — остальные кандидаты;
     disabled — выключен; no_key — включён, но не хватает ключа/base_url/model."""
     chain = ordered_candidates(providers, now)
-    roles: dict[uuid.UUID, tuple[str, int | None]] = {
+    roles: dict[uuid.UUID, tuple[str | None, int | None]] = {
         p.id: ("primary", None) if i == 0 else ("fallback", i) for i, p in enumerate(chain)
     }
     for p in providers:
-        if p.id not in roles:
+        if (p.category or "chat") != "chat":
+            roles[p.id] = (None, None)  # эмбеддинги вне чат-цепочки — роли нет
+        elif p.id not in roles:
             roles[p.id] = ("disabled", None) if not p.enabled else ("no_key", None)
     return roles
 
@@ -207,7 +247,8 @@ def build_agent_config(providers: list[LlmProvider], now: datetime | None = None
     → синк переключает primary автоматически.
     """
     now = now or datetime.now(timezone.utc)
-    usable = [p for p in providers if p.enabled and _has_key(p) and p.base_url and p.model]
+    usable = [p for p in providers
+              if (p.category or "chat") == "chat" and p.enabled and _has_key(p) and p.base_url and p.model]
     usable.sort(key=lambda p: p.position)  # стабильная сортировка → равные position в порядке добавления
     avail = [p for p in usable if _available(p, now)]
     chain = avail if avail else usable  # все недоступны → пробуем по позиции

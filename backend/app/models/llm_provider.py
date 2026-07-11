@@ -24,6 +24,10 @@ class LlmProvider(Base):
     # Тип из реестра services/provider_types.py (gemini|openrouter|groq|opencode|ollama|openai_compat):
     # определяет base_url, нужен ли ключ, token_param и способ листинга моделей. Immutable после создания.
     provider_type: Mapped[str] = mapped_column(String(20), default="openai_compat")
+    # Вкладка провайдера: chat | embedding. Один реальный провайдер (креды) может быть двумя строками
+    # (по одной на категорию). Immutable после создания (смена категории = clone). Чат-цепочка/agent-config
+    # и quota-пробы видят только chat; эмбеддинги пока нигде не используются — только управление.
+    category: Mapped[str] = mapped_column(String(20), default="chat", index=True)
     base_url: Mapped[str] = mapped_column(String(300))           # OpenAI-совместимый /v1
     api_key: Mapped[str] = mapped_column(String(400), default="")  # ключ (в БД; админка локальна)
     model: Mapped[str] = mapped_column(String(200))             # id модели у провайдера
@@ -46,5 +50,10 @@ class LlmProvider(Base):
     limit_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)        # Groq: лимит токенов
     checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     monitor_enabled: Mapped[bool] = mapped_column(Boolean, default=True)  # опрашивать ли этого провайдера
+
+    # Кэш листинга моделей (список {id, free}) в БД: модалка показывает его мгновенно, обновляет в фоне.
+    models_cache: Mapped[list] = mapped_column(JSONB, default=list)
+    models_fetched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    models_error: Mapped[str] = mapped_column(String(300), default="")
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

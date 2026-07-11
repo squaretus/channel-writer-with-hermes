@@ -44,7 +44,7 @@ export function ProviderDetailDialog({
         <Dialog.Overlay className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm" />
         <Dialog.Content className="fixed left-1/2 top-1/2 z-50 flex max-h-[85vh] w-[min(640px,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl border border-border-subtle bg-bg-secondary shadow-2xl shadow-black/50 outline-none">
           {/* key по id: смена провайдера сбрасывает черновики полей (поллинг их не перетирает) */}
-          {p && role && (
+          {p && (
             <Body
               key={p.id}
               p={p}
@@ -90,7 +90,7 @@ function Body({
   onDelete,
 }: {
   p: LlmProvider;
-  role: Role;
+  role: Role | null;
   typeInfo: ProviderTypeInfo | null;
   onPatch: (body: Record<string, unknown>) => void | Promise<void>;
   onModel: (v: string) => void | Promise<void>;
@@ -101,6 +101,7 @@ function Body({
   const needsKey = typeInfo ? typeInfo.needs_key : true;
   const urlEditable = typeInfo ? typeInfo.base_url_editable : true;
   const tokenParam = typeInfo?.token_param ?? "max_tokens";
+  const isChat = p.category === "chat"; // квота-проба и тест — только для чат-провайдеров
 
   const [key, setKey] = useState("");
   const [baseUrl, setBaseUrl] = useState(p.base_url);
@@ -109,12 +110,25 @@ function Body({
     Object.keys(p.extra_params ?? {}).length ? JSON.stringify(p.extra_params, null, 2) : "",
   );
   const [models, setModels] = useState<{ id: string; free: boolean }[]>([]);
+  const [modelsRefreshing, setModelsRefreshing] = useState(false);
   const [checking, setChecking] = useState(false);
   useCooldownTick(p); // живой счётчик кулдауна между поллингами
 
+  // Кэш моделей: мгновенно из БД (GET), затем освежаем в фоне (POST refresh — живой запрос).
   useEffect(() => {
-    if (p.api_key_set || !needsKey)
-      api.providerModels(p.id).then((r) => setModels(r.models)).catch(() => {});
+    let alive = true;
+    api.providerModels(p.id).then((r) => alive && setModels(r.models)).catch(() => {});
+    if (p.api_key_set || !needsKey) {
+      setModelsRefreshing(true);
+      api
+        .refreshProviderModels(p.id)
+        .then((r) => alive && setModels(r.models))
+        .catch(() => {})
+        .finally(() => alive && setModelsRefreshing(false));
+    }
+    return () => {
+      alive = false;
+    };
   }, [p.id, p.api_key_set, needsKey]);
 
   const extra = parseExtraParams(extraText);
@@ -157,9 +171,11 @@ function Body({
               />
             </span>
           </Dialog.Title>
-          <span className={`shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-medium ${role.cls}`}>
-            {role.text}
-          </span>
+          {role && (
+            <span className={`shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-medium ${role.cls}`}>
+              {role.text}
+            </span>
+          )}
           {typeInfo && (
             <span
               className="shrink-0 rounded-md bg-bg-tertiary px-1.5 py-0.5 text-[11px] text-text-tertiary"
@@ -186,7 +202,7 @@ function Body({
       </div>
 
       <div className="space-y-5 overflow-y-auto px-5 py-4">
-        <Section title="Модель">
+        <Section title={modelsRefreshing ? "Модель · обновляется…" : "Модель"}>
           <div className="grid gap-2.5 sm:grid-cols-[1fr_auto]">
             {models.length ? (
               <SearchSelect
@@ -299,26 +315,30 @@ function Body({
           </div>
         </Section>
 
-        <Section title="Состояние">
-          <div className="rounded-lg border border-border-subtle bg-bg px-3 py-2.5">
-            <QuotaRows p={p} />
-            <div className="mt-2 flex items-center justify-between gap-2">
-              <span className="text-[11px] text-text-tertiary">
-                {p.checked_at
-                  ? `проверен ${new Date(p.checked_at).toLocaleTimeString("ru")}`
-                  : "ещё не проверялся"}
-              </span>
-              <Button variant="ghost" size="sm" onClick={check} className="gap-1.5 text-xs">
-                <RefreshCw size={12} className={checking ? "animate-spin" : ""} />
-                Проверить лимит
-              </Button>
+        {isChat && (
+          <Section title="Состояние">
+            <div className="rounded-lg border border-border-subtle bg-bg px-3 py-2.5">
+              <QuotaRows p={p} />
+              <div className="mt-2 flex items-center justify-between gap-2">
+                <span className="text-[11px] text-text-tertiary">
+                  {p.checked_at
+                    ? `проверен ${new Date(p.checked_at).toLocaleTimeString("ru")}`
+                    : "ещё не проверялся"}
+                </span>
+                <Button variant="ghost" size="sm" onClick={check} className="gap-1.5 text-xs">
+                  <RefreshCw size={12} className={checking ? "animate-spin" : ""} />
+                  Проверить лимит
+                </Button>
+              </div>
             </div>
-          </div>
-        </Section>
+          </Section>
+        )}
 
-        <Section title="Тест">
-          <ProviderTest providerId={p.id} hasKey={p.api_key_set || !needsKey} />
-        </Section>
+        {isChat && (
+          <Section title="Тест">
+            <ProviderTest providerId={p.id} hasKey={p.api_key_set || !needsKey} />
+          </Section>
+        )}
       </div>
 
       <div className="flex items-center justify-start border-t border-border-subtle px-5 py-3">
