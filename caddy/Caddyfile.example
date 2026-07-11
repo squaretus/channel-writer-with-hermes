@@ -1,0 +1,24 @@
+# Шаблон Caddyfile. Скопируй в Caddyfile и подставь свои Basic-Auth креды.
+# Логин/пароль генерируй как UUID, пароль хэшируй bcrypt'ом средствами Caddy:
+#   LOGIN=$(cat /proc/sys/kernel/random/uuid)
+#   PASS=$(cat /proc/sys/kernel/random/uuid)
+#   HASH=$(docker compose exec -T caddy caddy hash-password --plaintext "$PASS")
+# Реальный Caddyfile — в .gitignore (креды не коммитим).
+{$CADDY_SITE_ADDRESS::80} {
+	encode zstd gzip
+
+	# Серверная аутентификация перед админкой (Basic Auth).
+	basic_auth {
+		CHANGE_ME_LOGIN_UUID CHANGE_ME_BCRYPT_HASH
+	}
+
+	# API (вкл. SSE) — на FastAPI.
+	handle /api/* {
+		reverse_proxy backend:8000
+	}
+
+	# Всё остальное — админка (Next.js).
+	handle {
+		reverse_proxy frontend:3000
+	}
+}
