@@ -128,6 +128,48 @@ async def post_source_ids(session: AsyncSession, post_id: uuid.UUID) -> list[uui
     return list((await session.execute(q)).scalars().all())
 
 
+def _norm_body(text: str) -> str:
+    """Нормализация текста поста для сравнения дублей: схлопнуть все пробелы/переводы строк."""
+    return " ".join((text or "").split())
+
+
+async def recent_drafts(
+    session: AsyncSession, *, minutes: int = 30, limit: int = 25
+) -> list[Post]:
+    """Черновики (status='draft') за последние N минут, свежие первыми — для дедупа save_draft."""
+    from datetime import datetime, timedelta, timezone
+
+    cutoff = datetime.now(timezone.utc) - timedelta(minutes=minutes)
+    q = (
+        select(Post)
+        .where(Post.status == "draft", Post.created_at >= cutoff)
+        .order_by(Post.id.desc())
+        .limit(limit)
+    )
+    return list((await session.execute(q)).scalars().all())
+
+
+async def find_recent_duplicate_draft(
+    session: AsyncSession,
+    *,
+    text: str,
+    message_ids: Sequence[uuid.UUID] | None,
+    minutes: int = 30,
+) -> Post | None:
+    """Свежий черновик-дубль в окне minutes: тот же НАБОР источников (set-equal) ИЛИ тот же
+    нормализованный текст. Идемпотентность save_draft: слабая модель в одном прогоне зовёт тул
+    дважды подряд (~10-40с) → без этого получалось два одинаковых черновика + два превью владельцу
+    (баг 11.07.2026 «как будто два процесса Гермеса»)."""
+    want_mids = frozenset(message_ids or [])
+    want_text = _norm_body(text)
+    for d in await recent_drafts(session, minutes=minutes):
+        if want_text and _norm_body(d.text) == want_text:
+            return d
+        if want_mids and frozenset(await post_source_ids(session, d.id)) == want_mids:
+            return d
+    return None
+
+
 async def sources_map(
     session: AsyncSession, post_ids: Sequence[uuid.UUID]
 ) -> dict[uuid.UUID, list[Message]]:

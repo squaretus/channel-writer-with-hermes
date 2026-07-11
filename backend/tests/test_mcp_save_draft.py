@@ -47,8 +47,12 @@ def _patch_db(monkeypatch, resolved_media_path, notified=True):
     async def fake_notify(*_a, **_k):
         return notified
 
+    async def fake_dup(*_a, **_k):
+        return None  # по умолчанию дублей нет
+
     monkeypatch.setattr(sd, "_resolve_media_path", fake_resolve)
     monkeypatch.setattr(sd, "SessionLocal", lambda: _FakeSession())
+    monkeypatch.setattr(sd.posts_svc, "find_recent_duplicate_draft", fake_dup)
     monkeypatch.setattr(sd.posts_svc, "create_post", fake_create_post)
     monkeypatch.setattr(sd, "_existing_message_ids", fake_existing)
     monkeypatch.setattr(sd, "_source_urls", fake_urls)

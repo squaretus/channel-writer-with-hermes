@@ -46,6 +46,18 @@ async def save_draft(
     media = [{"path": media_path}] if media_path else []
     async with SessionLocal() as session:
         mids = await _existing_message_ids(session, mids)  # мусорный id → не ронять запись FK-ошибкой
+        # Идемпотентность: слабая модель в одном прогоне зовёт save_draft дважды подряд → без этого
+        # два одинаковых черновика + два превью владельцу. Дубль по источникам/тексту → отдаём старый.
+        dup = await posts_svc.find_recent_duplicate_draft(session, text=text, message_ids=mids)
+        if dup is not None:
+            return {
+                "ok": True,
+                "duplicate": True,
+                "draft_id": str(dup.id),
+                "has_media": bool(posts_svc.draft_media_path(dup)),
+                "owner_notified": False,
+                "note": "идентичный черновик только что создан — не дублирую (владельцу уже отправлено)",
+            }
         urls = await _source_urls(session, mids)
         overlap = await posts_svc.overlapping_recent_post(session, topics=topics, hours=24)
         post = await posts_svc.create_post(

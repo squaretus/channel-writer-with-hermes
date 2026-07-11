@@ -185,8 +185,12 @@ async def test_save_draft_surfaces_overlap_warning(monkeypatch):
     async def fake_record(_n):
         return None
 
+    async def fake_dup(*_a, **_k):
+        return None
+
     monkeypatch.setattr(sd, "SessionLocal", lambda: _Ctx())
     monkeypatch.setattr(sd, "_resolve_media_path", fake_resolve)
+    monkeypatch.setattr(sd.posts_svc, "find_recent_duplicate_draft", fake_dup)
     monkeypatch.setattr(sd, "_existing_message_ids", fake_existing)
     monkeypatch.setattr(sd, "_source_urls", fake_urls)
     monkeypatch.setattr(sd, "_notify_owner_draft", fake_notify)
