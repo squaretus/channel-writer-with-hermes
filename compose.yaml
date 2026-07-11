@@ -106,7 +106,6 @@ services:
   caddy:
     build: ./caddy
     restart: unless-stopped
-    env_file: .env
     ports:
       - "127.0.0.1:${PORT_EXTERNAL}:80"
     volumes:

@@ -1,16 +1,10 @@
-# Маршрутизация ВНУТРИ приложения: админка (Next.js) на /, API + SSE-лента на FastAPI-бэке.
-# Caddy отвечает ТОЛЬКО за app-роутинг. Аутентификация и маршрутизация по поддоменам — на nginx перед ним.
-# Адрес из CADDY_SITE_ADDRESS: по умолчанию ":80" (nginx проксирует сюда как caddy:80 во внутренней сети).
-{$CADDY_SITE_ADDRESS::80} {
+:80 {
 	encode zstd gzip
 
-	# API (вкл. SSE-ленту /api/v1/.../stream) — на FastAPI. Префикс /api НЕ срезаем (бэк ждёт как есть).
-	# SSE не буферизуется: бэк отдаёт Cache-Control: no-transform → Caddy не жмёт event-stream и флашит его.
 	handle /api/* {
 		reverse_proxy backend:8000
 	}
 
-	# Всё остальное — админка (Next.js).
 	handle {
 		reverse_proxy frontend:3000
 	}
