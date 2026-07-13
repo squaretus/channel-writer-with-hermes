@@ -8,7 +8,7 @@ import asyncio
 import pytest
 
 from app.services.reconcile import backoff_cycles, tick_failed
-from app.supervisor import Supervisor
+from app.services.supervisor import Supervisor
 from app.telegram.listener import AccountListener
 
 

@@ -5,7 +5,7 @@
 Прокси добавляет короткий контракт в system, только когда мост tool_call реально в запросе. Pure —
 без сети.
 """
-from app.llm_proxy import _inject_routing_contract
+from app.services.llm_proxy import _inject_routing_contract
 
 
 def _tools(*names):

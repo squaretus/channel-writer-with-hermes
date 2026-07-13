@@ -59,7 +59,7 @@ async def update_provider(
     if {"model", "api_key", "base_url"} & data.keys():
         schedule_models_refresh(provider_id)
     if "model" in data and (p.category or "chat") == "chat":
-        from ...quota_monitor import schedule_provider_check
+        from ...services.quota_monitor import schedule_provider_check
 
         schedule_provider_check(provider_id)
     return svc.to_out(p)
@@ -87,7 +87,7 @@ async def test_provider(provider_id: uuid.UUID, session: AsyncSession = Depends(
     """ЕДИНАЯ проверка провайдера НАПРЯМУЮ (не через прокси-цепочку): chat → вопрос модели, embedding →
     вектор строки; latency + попутное обновление quota-статуса (заменяет отдельную проверку лимита).
     speech пока не поддержан (нужен аудио-вход)."""
-    from ...quota_monitor import test_provider as do_test
+    from ...services.quota_monitor import test_provider as do_test
 
     p = await session.get(LlmProvider, provider_id)
     if p is None:

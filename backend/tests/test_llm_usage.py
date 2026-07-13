@@ -116,7 +116,7 @@ async def test_record_usage_bg_survives_task_cancellation(monkeypatch):
 
     import pytest
 
-    from app import llm_proxy
+    from app.services import llm_proxy
 
     recorded = asyncio.Event()
 
@@ -160,7 +160,7 @@ def test_pick_bucket_short_periods_hourly():
 def test_inject_stream_usage_only_for_stream():
     """stream_options.include_usage добавляется ТОЛЬКО stream-запросам; явно заданный клиентом
     stream_options не перетирается; не-stream тело не трогается"""
-    from app.llm_proxy import _inject_stream_usage
+    from app.services.llm_proxy import _inject_stream_usage
 
     assert _inject_stream_usage({"stream": True})["stream_options"] == {"include_usage": True}
     custom = _inject_stream_usage({"stream": True, "stream_options": {"include_usage": False}})
@@ -303,7 +303,7 @@ class _FakeProxyClient:
 
 
 def _patch_proxy(monkeypatch, prov, client):
-    from app import llm_proxy
+    from app.services import llm_proxy
 
     recorded: dict = {}
 
@@ -329,7 +329,7 @@ def _patch_proxy(monkeypatch, prov, client):
 
 async def test_proxy_non200_records_bodies(monkeypatch):
     """Не-200 от провайдера → в учёте тело запроса (как ушёл) и тело ответа (ошибка)"""
-    from app import llm_proxy
+    from app.services import llm_proxy
 
     client = _FakeProxyClient(resp=_ProxyResp(429, body=b'{"error":"rate limit"}'))
     recorded = _patch_proxy(monkeypatch, _proxy_provider(), client)
@@ -341,7 +341,7 @@ async def test_proxy_non200_records_bodies(monkeypatch):
 
 async def test_proxy_network_error_records_request_body(monkeypatch):
     """Сетевая ошибка → тело запроса есть (что пытались отправить), ответа нет"""
-    from app import llm_proxy
+    from app.services import llm_proxy
 
     client = _FakeProxyClient(exc=RuntimeError("connection refused"))
     recorded = _patch_proxy(monkeypatch, _proxy_provider(), client)
@@ -352,7 +352,7 @@ async def test_proxy_network_error_records_request_body(monkeypatch):
 
 async def test_proxy_stream_error_records_bodies(monkeypatch):
     """Ошибка КАДРОМ в 200-стриме → тела пишутся: запрос + хвост потока с кадром ошибки"""
-    from app import llm_proxy
+    from app.services import llm_proxy
 
     chunks = [
         b'data: {"choices":[{"delta":{"content":"x"}}]}\n\n',
@@ -378,7 +378,7 @@ async def test_proxy_stream_error_records_bodies(monkeypatch):
 
 async def test_proxy_clean_stream_no_bodies(monkeypatch):
     """Чистый 200-стрим (usage-кадр, без ошибок) → тела НЕ пишутся (решение владельца)"""
-    from app import llm_proxy
+    from app.services import llm_proxy
 
     chunks = [
         b'data: {"choices":[{"delta":{"content":"ok"}}]}\n\n',

@@ -11,11 +11,11 @@ from fastapi.staticfiles import StaticFiles
 
 from .api.llm_proxy_router import router as llm_proxy_router
 from .api.v1.router import api_v1_router
-from .archiver import run_archiver
 from .config import settings
 from .database import SessionLocal
-from .rss_poller import run_poller
-from .supervisor import Supervisor
+from .services.supervisor import Supervisor
+from .tasks.archiver import run_archiver
+from .tasks.rss_poller import run_poller
 from .services.accounts import get_or_seed_default
 from .services.feeds import seed_default_feeds
 from .services.llm_providers import seed_default_providers

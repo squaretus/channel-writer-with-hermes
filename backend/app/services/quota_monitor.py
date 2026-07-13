@@ -14,18 +14,18 @@ from datetime import datetime, timezone
 
 import httpx
 
-from .database import SessionLocal
-from .models.llm_provider import LlmProvider
-from .services.llm_adapt import adapt_request
-from .services.llm_usage import extract_usage, record_usage
-from .services.net_guard import assert_public_url_async
-from .services.provider_types import (
+from ..database import SessionLocal
+from ..models.llm_provider import LlmProvider
+from .llm_adapt import adapt_request
+from .llm_usage import extract_usage, record_usage
+from .net_guard import assert_public_url_async
+from .provider_types import (
     needs_key,
     provider_endpoint,
     provider_headers,
     token_param,
 )
-from .services.quota import apply_probe_status, parse_chat_content, parse_probe
+from .quota import apply_probe_status, parse_chat_content, parse_probe
 
 
 async def _guard_base_url(provider: LlmProvider) -> None:
@@ -153,7 +153,7 @@ async def run_embedding_test(
     """Живой тест эмбеддинг-провайдера (та же кнопка «Проверить»): POST /embeddings со строкой →
     вектор (размерность + превью первых компонент) + latency, попутно quota-статус (parse_probe).
     Возвращает (результат для UI, probe_res для apply_probe_status)."""
-    from .services.embeddings import build_embedding_body
+    from .embeddings import build_embedding_body
 
     def build_body():
         return build_embedding_body(provider, _EMBED_TEST_INPUT)

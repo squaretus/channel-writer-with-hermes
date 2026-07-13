@@ -15,19 +15,19 @@ import httpx
 from fastapi import Response
 from fastapi.responses import JSONResponse, StreamingResponse
 
-from .database import SessionLocal
-from .models.llm_provider import LlmProvider
-from .services import llm_providers as prov_svc
-from .services.llm_adapt import adapt_request
-from .services.net_guard import UnsafeUrlError, assert_public_url_async
-from .services.provider_types import provider_endpoint, provider_headers
-from .services.llm_usage import (
+from ..database import SessionLocal
+from ..models.llm_provider import LlmProvider
+from . import llm_providers as prov_svc
+from .llm_adapt import adapt_request
+from .net_guard import UnsafeUrlError, assert_public_url_async
+from .provider_types import provider_endpoint, provider_headers
+from .llm_usage import (
     extract_stream_error,
     extract_stream_usage,
     extract_usage,
     record_usage,
 )
-from .services.quota import apply_probe_status, parse_probe
+from .quota import apply_probe_status, parse_probe
 
 _USAGE_TAIL_BYTES = 16384
 

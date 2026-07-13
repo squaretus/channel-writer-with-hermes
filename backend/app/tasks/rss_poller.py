@@ -13,12 +13,12 @@ from pathlib import Path
 import feedparser
 import httpx
 
-from .config import settings
-from .database import SessionLocal
-from .services import feeds as feeds_svc
-from .services import messages as messages_svc
-from .services import rss
-from .services.net_guard import assert_public_url_async
+from ..config import settings
+from ..database import SessionLocal
+from ..services import feeds as feeds_svc
+from ..services import messages as messages_svc
+from ..services import rss
+from ..services.net_guard import assert_public_url_async
 
 
 def _write_image(d: Path, content: bytes) -> None:
@@ -95,7 +95,7 @@ async def _poll_all_once() -> None:
 
 
 async def _mark(feed_id, *, ok: bool, error: str = "") -> None:
-    from .models.feed import Feed
+    from ..models.feed import Feed
 
     async with SessionLocal() as session:
         obj = await session.get(Feed, feed_id)

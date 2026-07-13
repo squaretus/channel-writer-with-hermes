@@ -3,7 +3,7 @@
 import types
 import uuid
 
-from app import rss_poller
+from app.tasks import rss_poller
 
 
 class _Resp:

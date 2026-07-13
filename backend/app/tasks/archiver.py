@@ -6,9 +6,9 @@ from __future__ import annotations
 
 import asyncio
 
-from .config import settings
-from .database import SessionLocal
-from .services import messages as messages_svc
+from ..config import settings
+from ..database import SessionLocal
+from ..services import messages as messages_svc
 
 _ARCHIVE_INTERVAL = 3600.0
 

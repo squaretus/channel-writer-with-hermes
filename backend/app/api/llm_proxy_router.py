@@ -6,7 +6,7 @@ import json
 from fastapi import APIRouter, HTTPException, Request
 
 from ..config import settings
-from ..llm_proxy import proxy_chat
+from ..services.llm_proxy import proxy_chat
 
 router = APIRouter(prefix="/llmproxy/v1", tags=["llm-proxy"])
 
