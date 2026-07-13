@@ -24,8 +24,8 @@ no embedding provider / it is in cooldown / Qdrant is off — the vector path is
   `count_posts_to_index`, `_posts_needs_index_clause`; `create_post` sets `title` from main source news
 - `backend/app/models/indexing_run.py` — `indexing_runs` run-history table (migration 0021)
 - `backend/app/models/message.py` / `post.py` — `indexed_by` (JSONB set), `embedded_at` (migration 0023)
-- `backend/app/api/v1/admin_indexing.py` — `GET /admin/indexing` + `POST /admin/indexing/run`
-- `backend/app/schemas/indexing.py` — `IndexingOverviewOut`, `IndexingRunTrigger`
+- `backend/app/api/v1/admin_indexing.py` — `GET /admin/indexing` + `POST /admin/indexing/run` + `POST /admin/indexing/backfill-titles`
+- `backend/app/schemas/indexing.py` — `IndexingOverviewOut`, `IndexingRunTrigger`, `BackfillResult`
 - compose services `worker` + `qdrant`, volume `tgchan_qdrant`
 
 ## Entry points
@@ -40,7 +40,7 @@ no embedding provider / it is in cooldown / Qdrant is off — the vector path is
 - `model_key(provider) → "<provider_type>:<model>"` — the `indexed_by` set key
 - `embed_texts(client, provider, texts)`, `build_embedding_body(provider, texts)`
 - `indexing_overview(session, *, runs_limit=50) → {status, runs}`
-- HTTP: `GET /admin/indexing` → `IndexingOverviewOut`; `POST /admin/indexing/run` → `IndexingRunTrigger`
+- HTTP: `GET /admin/indexing` → `IndexingOverviewOut`; `POST /admin/indexing/run` → `IndexingRunTrigger`; `POST /admin/indexing/backfill-titles` → `BackfillResult`
 
 ## Dependencies
 - Queue: Procrastinate over Postgres (`settings.procrastinate_dsn`). Schema now lives in **Alembic**

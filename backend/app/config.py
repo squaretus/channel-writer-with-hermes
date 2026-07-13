@@ -31,6 +31,11 @@ class Settings(BaseSettings):
     upload_max_bytes: int = 20_000_000
     proxy_max_body_bytes: int = 4_000_000
 
+    # Фоновый ретрай упавших LLM-провайдеров (tasks/provider_retry.py).
+    provider_retry_enabled: bool = True
+    provider_retry_interval: float = 600.0  # дефолт для провайдеров без timing-данных (10 мин)
+    provider_retry_tick: float = 60.0       # как часто воркер проверяет, кто «созрел»
+
     rss_poll_interval: float = 600.0
 
     index_batch_size: int = 50

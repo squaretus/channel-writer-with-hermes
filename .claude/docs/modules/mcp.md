@@ -11,7 +11,7 @@ feed collection, news status management, web research, post publishing, drafts/a
 - `backend/app/mcp/__init__.py` — raises registry + triggers tool auto-discovery
 - `backend/app/mcp/registry.py` — FastMCP instance + `@tool(category=...)` decorator (usage tracking)
 - `backend/app/mcp/tools/__init__.py` — auto-discovery (imports every non-`_` module in package)
-- `backend/app/mcp/tools/<name>.py` — one file per tool (~23 tools)
+- `backend/app/mcp/tools/<name>.py` — one file per tool (24 tools)
 - `backend/app/mcp/helpers.py` — shared helpers (media paths, source-id parsing, owner-notify, layout,
   `_draft_dict` — single draft response shape reused by `get_latest_draft`/`get_draft`)
 - `backend/app/api/v1/admin_mcp.py` — `GET /admin/mcp-tools` showcase (live registry + `last_used_at` + source)

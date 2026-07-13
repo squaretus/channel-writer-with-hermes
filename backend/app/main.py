@@ -15,6 +15,7 @@ from .config import settings
 from .database import SessionLocal
 from .services.supervisor import Supervisor
 from .tasks.archiver import run_archiver
+from .tasks.provider_retry import run_provider_retry
 from .tasks.rss_poller import run_poller
 from .services.accounts import get_or_seed_default
 from .services.feeds import seed_default_feeds
@@ -36,10 +37,11 @@ async def lifespan(app: FastAPI):
         await seed_default_feeds(session)
     poller = Supervisor(run_poller, "rss-poller")
     archiver = Supervisor(run_archiver, "archiver")
+    provider_retry = Supervisor(run_provider_retry, "provider-retry")
     try:
         yield
     finally:
-        await asyncio.gather(poller.stop(), archiver.stop())
+        await asyncio.gather(poller.stop(), archiver.stop(), provider_retry.stop())
 
 
 app = FastAPI(title="telegram-channel backend", version="0.1.0", lifespan=lifespan)

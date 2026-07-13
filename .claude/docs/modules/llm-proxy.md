@@ -9,7 +9,7 @@ updated passively from real provider responses (no active polling needed for the
 providers are managed from the admin UI (types, keys, order, reasoning, usage dashboard).
 
 ## Key files
-- `backend/app/llm_proxy.py` — proxy core: `proxy_chat`, failover loop, SSE streaming, usage accounting
+- `backend/app/services/llm_proxy.py` — proxy core: `proxy_chat`, failover loop, SSE streaming, usage accounting
 - `backend/app/api/llm_proxy_router.py` — `/llmproxy/v1/chat/completions` + `/models` stub
 - `backend/app/api/v1/admin_llm.py` — provider CRUD, move, unified test, model listing, agent-config
 - `backend/app/api/v1/admin_usage.py` — usage dashboard endpoints
@@ -20,7 +20,9 @@ providers are managed from the admin UI (types, keys, order, reasoning, usage da
 - `backend/app/services/llm_usage.py` — usage extraction (incl. stream tail) + record + aggregates
 - `backend/app/services/llm_models.py` — per-type model listing (chat|embedding|speech via `category`)
 - `backend/app/services/model_cache.py` — `refresh_provider_models` (own SessionLocal) + `schedule_models_refresh` (fire-and-forget)
-- `backend/app/quota_monitor.py` — background probe + live provider test
+- `backend/app/services/quota_monitor.py` — background probe + live provider test
+- `backend/app/services/quota.py` — passive quota parsing incl. `_retry_seconds` (retry-after-ms / OpenRouter `x-ratelimit-reset` epoch / Gemini `RetryInfo.retryDelay`)
+- `backend/app/tasks/provider_retry.py` — `run_provider_retry` background loop (in lifespan via `Supervisor`) that revives cooled-down providers; timing-aware via `due_for_retry`
 - `backend/app/models/llm_provider.py`, `backend/app/models/llm_usage.py`
 - migrations 0013 (llm_usage) · 0014 (error_detail) · 0015 (provider_type/extra_params) · 0016 (FK CASCADE) · 0017 (request_body/response_body) · 0020 (category + models_cache/models_fetched_at/models_error)
 
@@ -31,6 +33,8 @@ providers are managed from the admin UI (types, keys, order, reasoning, usage da
 - `provider_roles(providers, now) → {id: (role, index)}` — primary/fallback/no_key/disabled for UI, computed INDEPENDENTLY per category (every tab has its own primary→fallback chain)
 - `run_provider_test(client, provider, now)` / `run_embedding_test(client, provider, now)` — live chat / embedding probe behind the unified `/test`; both return `(ui_result, probe_res)`
 - `build_agent_config(providers, now) → AgentConfig` — resolved primary+fallbacks+revision (internal hermes sync)
+- `run_provider_retry()` — lifespan background loop (Supervisor); every `provider_retry_tick`s revives providers cooled-down long enough
+- `due_for_retry(providers, now, default_interval) → list[LlmProvider]` (pure) — which cooled-down providers are ripe to re-probe (uses provider timing / falls back to interval)
 - `parse_probe(status_code, headers, body_text, now) → dict` — response → status/cooldown/remaining
 - `extract_usage` / `extract_stream_usage(tail)` / `extract_stream_error(tail)` (pure)
 - `record_usage(**kw)` — fire-and-forget usage row (never raises)
@@ -48,6 +52,7 @@ providers are managed from the admin UI (types, keys, order, reasoning, usage da
 - DB: tables `llm_providers`, `llm_usage`
 - HTTP: shared `httpx.AsyncClient` in `llm_proxy` (connect 10s / read 300s — long streams)
 - Ollama reached via `host.docker.internal` (backend has `extra_hosts: host-gateway` in compose)
+- Config: `provider_retry_enabled` / `provider_retry_interval` (default cooldown) / `provider_retry_tick` (loop cadence) in `config.py`
 
 ## Side effects
 <!-- generated, verify -->

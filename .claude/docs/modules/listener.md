@@ -10,7 +10,7 @@ enters the system.
 ## Key files
 - `backend/listener_main.py` — process entry: advisory-lock, reconcile loop, media download, save handlers
 - `backend/app/telegram/listener.py` — `AccountListener` (Telethon boundary, one account)
-- `backend/app/telegram/telegram_reader.py` — `TelegramReader` (optional backfill/pull reader, not used in the main loop)
+- `backend/app/telegram/telegram_reader.py` <!-- removed --> — `TelegramReader` (was optional backfill/pull reader, not used in the main loop)
 - `backend/app/services/reconcile.py` — `plan_reconcile` (pure diff of active vs wanted accounts)
 - `backend/app/services/ingestion.py` — `should_ingest` / `ingest_fields` (pure event → row fields)
 
@@ -19,7 +19,7 @@ enters the system.
 - `AccountListener(account, on_message, on_album, wait_time).start() → me`
 - `AccountListener.stop()` — disconnect
 - `plan_reconcile(active_ids, db_ids) → (to_add, to_remove)`
-- `TelegramReader.fetch(hours, channels, max_per_channel) → {hours, channels, items}` — backfill only
+- `TelegramReader.fetch(hours, channels, max_per_channel) → {hours, channels, items}` — backfill only <!-- removed -->
 
 ## Dependencies
 - Service: `accounts` (`get_or_seed_default`, `list_accounts`, `set_status`), `messages` (`save_message`), `ingestion`, `reconcile`
@@ -54,7 +54,7 @@ enters the system.
 - **Telethon proxy staleness**: dead proxy with `use_proxy=true` fails the connect; no fallback by design.
 - **Telethon v1↔v2 incompatibility**: pinned `<2`; API changes break the boundary.
 - **Advisory-lock connection leak**: the lock connection must stay open for the whole process; if it drops, single-instance guarantee is lost.
-- **`telegram_reader.py` backfill path** is separate and not exercised by the main loop — drift risk.
+- **`telegram_reader.py` backfill path** <!-- removed --> was separate and not exercised by the main loop — the module has since been deleted.
 
 ## Related docs
 - modules/rss-sources.md (feeds into the same `messages` table)

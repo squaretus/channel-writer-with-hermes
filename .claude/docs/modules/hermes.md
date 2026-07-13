@@ -14,8 +14,8 @@ project behaviour lives in `entrypoint.sh` (config wiring) and the baked prompts
 - `hermes/SOUL.md` — persona/role template (`__TARGET_CHANNEL__` substituted at first-run render)
 - `hermes/pipeline-prompt.txt` — main cron job prompt (fresh news → one `save_draft` → stop)
 - `hermes/retro-prompt.txt` — retro cron job prompt (archive topic + fresh angle gate → `save_draft` or "nothing")
-- `hermes/skills/{news-post-writer,retro-post-writer,tech-article-writer,editorial-polisher}/SKILL.md` — editorial workflows (synced into `~/.hermes/skills`)
-- `hermes/sync-model.sh` — legacy per-provider model sync; **no longer invoked** (proxy owns routing), kept in image only
+- `hermes/skills/{news-post-writer,retro-post-writer,editorial-polisher}/SKILL.md` — editorial workflows (synced into `~/.hermes/skills`) <!-- tech-article-writer removed -->
+- `hermes/sync-model.sh` <!-- removed --> — legacy per-provider model sync; deleted from repo/image (proxy owns routing)
 
 ## Entry points
 - `hermes gateway run` — the foreground process (also ticks cron ~every 60s)

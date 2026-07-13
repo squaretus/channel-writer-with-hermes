@@ -17,7 +17,10 @@ the backend REST/SSE API — all business rules stay on the backend (server 409/
 - `frontend/src/lib/period.ts` — `periodParam()` (date-filter serialize), `maxId()` (UUIDv7 cursor).
 - `frontend/src/components/ui/*` — shadcn/OriginUI primitives (`button`, `dropdown-menu`, `Switch`,
   `Pagination`, `Toaster`, `chart`, `CodeBlock`, `ExpandingSearch`, `InlineEdit`, `SearchSelect`,
-  `MultiSearchSelect`, `Pill`, `tabs`, `scroll-area`, `separator`; radix-based, neutral accent→muted).
+  `MultiSearchSelect`, `Pill`, `tabs`, `scroll-area`, `Modal`, `ConfirmHost`; radix-based, neutral accent→muted).
+  <!-- `separator` removed: no such primitive -->
+- `frontend/src/lib/confirm.ts`, `format.ts`, `usedAgo.ts`, `use-paged-slice.ts`, `utils.ts` — small helpers
+  (confirm dialogs, formatting, relative time, client pagination slice, `cn`).
 - `frontend/next.config.js` — `rewrites`: `/api/*` → `BACKEND_URL` (default `http://localhost:8000`).
 
 ## Entry points

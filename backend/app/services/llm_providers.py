@@ -4,7 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -214,6 +214,28 @@ def ordered_candidates(
     avail = [p for p in usable if _available(p, now)]
     rest = [p for p in usable if not _available(p, now)]
     return avail + rest
+
+
+def due_for_retry(
+    providers: list[LlmProvider], now: datetime, interval: float
+) -> list[LlmProvider]:
+    """Упавшие chat-провайдеры, которым пора повторная проба (для фонового ретрай-воркера).
+    «Когда пора»: cooldown_until (данные провайдера — сброс лимита) если задан → по нему; иначе
+    checked_at + interval (нет тайминга → дефолтный интервал), впервые (checked_at=None) → сразу.
+    Здоровые (ok/unknown) не трогаем — квоту зря не жжём (см. quota_monitor docstring)."""
+    threshold = timedelta(seconds=interval)
+    out: list[LlmProvider] = []
+    for p in providers:
+        if not (p.monitor_enabled and p.enabled and _has_key(p) and p.base_url and p.model):
+            continue
+        if (p.category or "chat") != "chat" or p.status not in ("error", "limited"):
+            continue
+        if p.cooldown_until is not None:
+            if now >= p.cooldown_until:
+                out.append(p)
+        elif p.checked_at is None or now >= p.checked_at + threshold:
+            out.append(p)
+    return out
 
 
 def primary_provider(

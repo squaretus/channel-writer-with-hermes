@@ -7,7 +7,7 @@ pipeline only posts recent items, while stale news survives for retro-posts (`ge
 deletes rows.
 
 ## Key files
-- `backend/app/archiver.py`
+- `backend/app/tasks/archiver.py`
 - `backend/app/services/messages.py` (`archive_stale`)
 - `backend/app/main.py` (lifespan wiring)
 

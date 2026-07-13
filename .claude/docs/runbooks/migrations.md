@@ -1,7 +1,7 @@
 # Database migrations (Alembic, async)
 
 Alembic manages the PostgreSQL schema for `backend/`. Migrations are async (SQLAlchemy 2 + asyncpg),
-numbered `0001..NNNN`, linear chain. Current head: `0020` (provider category + model cache); previous `0019` (soul_versions).
+numbered `0001..NNNN`, linear chain. Current head: `0023` (title-only `indexed_by` + `posts.title`); previous `0022` (procrastinate queue schema).
 
 ## Steps
 
@@ -17,11 +17,12 @@ Requires a reachable Postgres. DB URL is NOT in `alembic.ini` — `alembic/env.p
 `docker compose up -d db` first.
 
 ### Docker (as on server)
-The `backend` service applies migrations automatically on boot — its compose command is
-`sh -c "alembic upgrade head && uvicorn ..."`. So `docker compose up -d --build` migrates on startup.
-Manual run inside the running container:
+A dedicated one-shot `migrate` service applies migrations before the app starts — its compose command is
+`alembic upgrade head` with `restart: "no"`. `backend`, `mcp`, `worker` all depend on it via
+`migrate: service_completed_successfully`, so `docker compose up -d --build` migrates once, then boots the app.
+The `backend` command itself is just `uvicorn ...` (no inline `alembic`). Manual run:
 ```bash
-docker compose exec backend alembic upgrade head
+docker compose run --rm migrate            # re-run migrations one-shot
 docker compose exec backend alembic current
 ```
 (Single compose file `compose.yaml`, no override; env via `env_file: .env`.)
@@ -46,21 +47,21 @@ docker compose exec backend alembic current
 
 ## Applying on prod (order)
 1. `git pull` on the server.
-2. `docker compose up -d --build backend` — new `backend` image runs `alembic upgrade head` before uvicorn.
-   `listener`, `mcp`, `hermes` share the same backend image but do NOT run migrations; they depend on
-   `backend: service_started`, so bring `backend` up first (or rely on `depends_on`).
-3. Verify: `docker compose exec backend alembic current` shows the expected head; check `docker compose logs backend`.
+2. `docker compose up -d --build` — the one-shot `migrate` service runs `alembic upgrade head` first;
+   `backend`, `mcp`, `worker` wait on `migrate: service_completed_successfully` before starting.
+   `listener` waits on `backend: service_healthy`. Migrations run exactly once via `migrate`, not per-service.
+3. Verify: `docker compose exec backend alembic current` shows the expected head; check `docker compose logs migrate`.
 
 ## Common issues
-- <!-- generated, verify --> Migration hangs / lock: another `backend` boot is mid-`upgrade head`. Only one
-  process should migrate at a time; avoid running manual `alembic upgrade` while the service is (re)starting.
+- <!-- generated, verify --> Migration hangs / lock: the `migrate` service is mid-`upgrade head`. Only one
+  process should migrate at a time; avoid running manual `alembic upgrade` while `migrate` is (re)starting.
 - Wrong/missing DB URL: env comes from `.env` (not `alembic.ini`); a missing `.env` or unreachable `db` fails at
   connect, not at Alembic parse time.
 - Downgrade of destructive migrations (e.g. `0011_drop_analyzed_status`, `0012_post_sources` which dropped
   `posts.message_id`) may not fully restore data — treat downgrades as schema-only.
 
 ## Where logs / metrics
-- `docker compose logs backend` (migration output at container start).
+- `docker compose logs migrate` (migration output from the one-shot migrate service).
 - `alembic/versions/` — full history; head tracked in `alembic_version` table.
 
 ## Related docs

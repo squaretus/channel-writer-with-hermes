@@ -1,8 +1,11 @@
 """Pure-логика quota-монитора: разбор ответа провайдера (заголовки/429) → статус/кулдаун/остаток.
 
-Без сети — сам probe (httpx) в quota_monitor.py. Универсально по трём провайдерам:
-- Groq отдаёт x-ratelimit-remaining-requests/tokens + reset (напр. "6s", "410ms") на любом ответе;
-- у всех на 429 есть retry-after (сек) или в теле «retry in Xs» → считаем cooldown_until.
+Без сети — сам probe (httpx) в quota_monitor.py. Тайминг сброса лимита читаем по данным КАЖДОГО
+провайдера (это же время фоновый ретрай-воркер использует как «когда перепробовать»):
+- Groq: x-ratelimit-remaining/limit-requests/tokens + reset-* (напр. "6s", "410ms"), retry-after (сек);
+- OpenAI-совместимые: retry-after-ms (мс);
+- OpenRouter: x-ratelimit-reset — unix-epoch в мс (не длительность);
+- Gemini: заголовков нет, тайминг в теле — «retry in Xs» или структурный RetryInfo retryDelay «Xs».
 """
 from __future__ import annotations
 
@@ -39,13 +42,46 @@ def _int(headers: dict, key: str) -> int | None:
         return None
 
 
-def _retry_seconds(headers: dict, body_text: str) -> float:
-    """Сколько ждать до сброса лимита: retry-after → Groq reset → «retry in Xs» в теле → дефолт 60."""
+def _float(v) -> float | None:
+    try:
+        return float(v)
+    except (ValueError, TypeError):
+        return None
+
+
+def _epoch_delay(val, now: datetime) -> float | None:
+    """OpenRouter x-ratelimit-reset — unix-epoch: >1e12 = мс, >1e9 = сек. Дельта до now (>0) или None.
+    Маленькое число — это не epoch, а длительность в секундах (трактуем как reset-*)."""
+    n = _float(val)
+    if n is None or n <= 0:
+        return None
+    if n > 1e12:
+        target = n / 1000
+    elif n > 1e9:
+        target = n
+    else:
+        return parse_duration(str(val))
+    delay = target - now.timestamp()
+    return delay if delay > 0 else None
+
+
+def _retry_seconds(headers: dict, body_text: str, now: datetime) -> float:
+    """Сколько ждать до сброса лимита по данным провайдера: retry-after-ms → retry-after → Groq reset-* →
+    OpenRouter reset(epoch) → «retry in Xs»/RetryInfo retryDelay в теле → дефолт 60."""
+    ms = _float(headers.get("retry-after-ms"))
+    if ms is not None and ms >= 0:
+        return ms / 1000
     for key in ("retry-after", "x-ratelimit-reset-requests", "x-ratelimit-reset-tokens"):
         sec = parse_duration(headers.get(key))
         if sec is not None:
             return sec
+    epoch = _epoch_delay(headers.get("x-ratelimit-reset"), now)
+    if epoch is not None:
+        return epoch
     m = re.search(r"retry in ([\d.]+)\s*s", body_text or "", re.IGNORECASE)
+    if m:
+        return float(m.group(1))
+    m = re.search(r'"retryDelay"\s*:\s*"([\d.]+)s"', body_text or "")
     if m:
         return float(m.group(1))
     return 60.0
@@ -70,7 +106,7 @@ def parse_probe(status_code: int, headers: dict, body_text: str, now: datetime) 
             "remaining_requests": rem_req, "remaining_tokens": rem_tok, **limits,
         }
     if status_code == 429:
-        sec = _retry_seconds(headers, body_text)
+        sec = _retry_seconds(headers, body_text, now)
         return {
             "status": "limited", "status_detail": f"rate limit, сброс через ~{int(sec)}с",
             "cooldown_until": now + timedelta(seconds=sec),
