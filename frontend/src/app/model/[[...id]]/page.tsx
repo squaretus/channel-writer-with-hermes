@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { AudioLines, Boxes, MessagesSquare, Plus, RefreshCw } from "lucide-react";
 
 import { api } from "@/lib/api";
+import { confirmAction } from "@/lib/confirm";
 import { toast } from "@/lib/toast";
 import type { LlmProvider, ProviderCategory, ProviderTypeInfo } from "@/lib/types";
 import { useDialogRoute } from "@/lib/use-dialog-route";
@@ -108,7 +109,7 @@ export default function ModelPage() {
   }
 
   async function remove(p: LlmProvider) {
-    if (!confirm(`Удалить провайдер «${p.label}»?`)) return;
+    if (!(await confirmAction({ title: "Удаление провайдера", message: `Удалить провайдер «${p.label}»?`, confirmLabel: "Удалить", variant: "destructive" }))) return;
     try {
       if (route.param === p.id) route.close(); // сначала URL, потом список
       await api.deleteProvider(p.id);

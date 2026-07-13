@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Plus, RefreshCw, Rss, Trash2 } from "lucide-react";
 
 import { api } from "@/lib/api";
+import { confirmAction } from "@/lib/confirm";
 import { toast } from "@/lib/toast";
 import type { Feed } from "@/lib/types";
 import { PageHeader } from "@/components/PageHeader";
@@ -76,7 +77,7 @@ export default function SourcesPage() {
   );
 
   async function remove(f: Feed) {
-    if (!confirm(`Удалить источник «${f.title || f.url}»?`)) return;
+    if (!(await confirmAction({ title: "Удаление источника", message: `Удалить источник «${f.title || f.url}»?`, confirmLabel: "Удалить", variant: "destructive" }))) return;
     try {
       await api.deleteFeed(f.id);
       await load();

@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import { Inter, JetBrains_Mono, Space_Grotesk } from "next/font/google";
 
 import { Sidebar } from "@/components/Sidebar";
+import { ConfirmHost } from "@/components/ui/ConfirmHost";
 import { Toaster } from "@/components/ui/Toaster";
 
 const inter = Inter({ subsets: ["latin", "cyrillic"], variable: "--font-inter", display: "swap" });
@@ -24,6 +25,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <main className="min-w-0 flex-1 px-5 md:px-8 py-6">{children}</main>
         </div>
         <Toaster />
+        <ConfirmHost />
       </body>
     </html>
   );

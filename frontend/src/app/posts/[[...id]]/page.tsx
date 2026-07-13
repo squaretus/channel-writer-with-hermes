@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ExternalLink, RefreshCw, Trash2 } from "lucide-react";
 
 import { api } from "@/lib/api";
+import { confirmAction } from "@/lib/confirm";
 import { toast } from "@/lib/toast";
 import type { Post } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -76,7 +77,7 @@ export default function PostsPage() {
         p.status === "posted"
           ? "Пост будет удалён из канала и из базы, новости вернутся в «Ожидает». Продолжить?"
           : "Удалить черновик?";
-      if (!confirm(q)) return;
+      if (!(await confirmAction({ title: "Удаление поста", message: q, confirmLabel: "Удалить", variant: "destructive" }))) return;
       try {
         const res = await api.deletePost(p.id);
         if (route.param === p.id) route.close(); // сначала URL, потом список

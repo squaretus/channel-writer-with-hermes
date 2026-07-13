@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { AlertTriangle, Boxes, ChevronRight, Database, Layers, Play, RefreshCw, Ruler, Tags } from "lucide-react";
 
 import { api } from "@/lib/api";
+import { confirmAction } from "@/lib/confirm";
 import { toast } from "@/lib/toast";
 import type { IndexingOverview, IndexingRun } from "@/lib/types";
 import { PageHeader } from "@/components/PageHeader";
@@ -80,7 +81,12 @@ export default function IndexingPage() {
   };
 
   const backfill = async () => {
-    if (!window.confirm("Проставить заголовки старым постам (из источника-новости) для дедупа? Затем их подхватит индексатор.")) return;
+    const ok = await confirmAction({
+      title: "Заголовки постов",
+      message: "Проставить заголовки старым постам (из источника-новости / summary / текста) для дедупа? Затем их подхватит индексатор.",
+      confirmLabel: "Проставить",
+    });
+    if (!ok) return;
     setBackfilling(true);
     try {
       const r = await api.backfillPostTitles();
