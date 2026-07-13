@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 import app.mcp.tools as _tools_pkg
 from app.mcp import mcp
+from app.mcp.registry import TOOL_CATEGORIES
 
 from ...database import get_session
 from ...models.mcp_tool_usage import McpToolUsage
@@ -45,16 +46,15 @@ async def list_mcp_tools(session: AsyncSession = Depends(get_session)):
     """Список тулов из живого реестра FastMCP + last_used_at из таблицы учёта, отсортированный
     по категориям, затем по имени.
 
-    Читаем синхронный ``mcp._tool_manager.list_tools()`` (у Tool: name/description/parameters/meta).
-    Если внутренний ``_tool_manager`` сломается при обновлении пакета — перейти на
-    ``await mcp.list_tools()`` и читать поле ``_meta`` вместо ``.meta``.
+    Читаем синхронный ``mcp._tool_manager.list_tools()`` (у Tool: name/description/parameters).
+    Категория берётся из нашего реестра ``TOOL_CATEGORIES`` (не из ``meta`` FastMCP — нестабилен).
     """
     used = {u.name: u.last_used_at for u in (await session.execute(select(McpToolUsage))).scalars()}
     order = {c: i for i, c in enumerate(_CATEGORY_ORDER)}
     tools = [
         McpToolOut(
             name=t.name,
-            category=(t.meta or {}).get("category", "Прочее"),
+            category=TOOL_CATEGORIES.get(t.name, "Прочее"),
             description=inspect.cleandoc(t.description) if t.description else "",
             parameters=t.parameters or {},
             last_used_at=used.get(t.name),
