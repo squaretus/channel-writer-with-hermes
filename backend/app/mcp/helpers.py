@@ -110,6 +110,35 @@ async def _resolve_draft(session, draft_id: str | None):
     return draft, None
 
 
+async def _draft_dict(session, draft) -> dict:
+    """Единая форма ответа по черновику (для get_latest_draft / get_draft):
+    draft_id, text, media_path, sources (message_id + url)."""
+    from sqlalchemy import select
+
+    from app.models.message import Message
+    from app.services import posts as posts_svc
+
+    mids = await posts_svc.post_source_ids(session, draft.id)
+    sources: list[dict] = []
+    if mids:
+        rows = (await session.execute(select(Message).where(Message.id.in_(mids)))).scalars()
+        by_id = {m.id: m for m in rows}
+        sources = [
+            {"message_id": str(mid), "url": by_id[mid].url if mid in by_id else None}
+            for mid in mids
+        ]
+    return {
+        "ok": True,
+        "draft_id": str(draft.id),
+        "text": draft.text,
+        "media_path": posts_svc.draft_media_path(draft),
+        "source_message_id": sources[0]["message_id"] if sources else None,
+        "source_url": sources[0]["url"] if sources else None,
+        "source_message_ids": [s["message_id"] for s in sources],
+        "sources": sources,
+    }
+
+
 async def _notify_owner_draft(
     draft_id,
     text: str,

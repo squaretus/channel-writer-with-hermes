@@ -20,6 +20,7 @@ _EXPECTED = {
     "latest_owner_image": "Публикация",
     "save_draft": "Черновики/одобрение",
     "get_latest_draft": "Черновики/одобрение",
+    "get_draft": "Черновики/одобрение",
     "edit_draft": "Черновики/одобрение",
     "approve_draft": "Черновики/одобрение",
     "reject_draft": "Черновики/одобрение",
@@ -34,7 +35,7 @@ def _tools():
 
 
 def test_registry_has_exactly_expected_tools():
-    """Ровно 23 тула, набор имён совпадает — ничего не потеряли и не добавили лишнего."""
+    """Ровно 24 тула, набор имён совпадает — ничего не потеряли и не добавили лишнего."""
     names = {t.name for t in _tools()}
     assert names == set(_EXPECTED)
 
