@@ -2,14 +2,14 @@
 
 import * as Popover from "@radix-ui/react-popover";
 import { Check, ChevronsUpDown, Search } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 
 import { cn } from "@/lib/utils";
 
 export interface SearchSelectOption {
   value: string;
   label: string;
-  badge?: string; // напр. "🆓" / "· платно ·"
+  group?: string; // подкатегория (напр. «Бесплатно» / «Платно») — заголовок над группой в списке
 }
 
 /** Красивый выпадающий список с поиском (Popover + фильтр + клавиши ↑↓/Enter/Esc, check у выбранного).
@@ -44,6 +44,14 @@ export function SearchSelect({
     const q = query.trim().toLowerCase();
     return q ? options.filter((o) => o.label.toLowerCase().includes(q)) : options;
   }, [options, query]);
+
+  // Заголовки подкатегорий показываем только если реально есть >1 группы среди видимых опций
+  // (иначе одинокий «Бесплатно» над списком, где всё бесплатно — лишний шум).
+  const hasGroups = useMemo(() => {
+    const g = new Set<string>();
+    for (const o of filtered) if (o.group) g.add(o.group);
+    return g.size > 1;
+  }, [filtered]);
 
   // Сброс поиска/подсветки — ТОЛЬКО на фронте открытия (false→true). Раньше зависели от `options`
   // (новая ссылка на каждый рендер) → тик кулдауна перерисовывал родителя, эффект перезапускался и
@@ -98,14 +106,7 @@ export function SearchSelect({
           )}
         >
           <span className={cn("truncate", !current && !value && "text-text-tertiary")}>
-            {current ? (
-              <>
-                {current.badge && <span className="mr-1 text-text-tertiary">{current.badge}</span>}
-                {current.label}
-              </>
-            ) : (
-              value || placeholder
-            )}
+            {current ? current.label : value || placeholder}
           </span>
           <ChevronsUpDown size={14} className="shrink-0 text-text-tertiary" />
         </button>
@@ -131,23 +132,33 @@ export function SearchSelect({
             {filtered.length === 0 ? (
               <div className="px-2 py-6 text-center text-xs text-text-tertiary">{empty}</div>
             ) : (
-              filtered.map((o, i) => (
-                <button
-                  key={o.value}
-                  type="button"
-                  data-idx={i}
-                  onMouseEnter={() => setHi(i)}
-                  onClick={() => commit(o.value)}
-                  className={cn(
-                    "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-text-primary transition-colors",
-                    i === hi ? "bg-bg-tertiary" : "hover:bg-bg-tertiary/60",
-                  )}
-                >
-                  {o.badge && <span className="shrink-0 text-xs text-text-tertiary">{o.badge}</span>}
-                  <span className="truncate">{o.label}</span>
-                  {o.value === value && <Check size={14} className="ml-auto shrink-0 text-accent" />}
-                </button>
-              ))
+              filtered.map((o, i) => {
+                // Заголовок группы — перед первой опцией новой подкатегории (опции родитель
+                // отдаёт уже сгруппированными: сначала «Бесплатно», затем «Платно»).
+                const showHeader = hasGroups && !!o.group && filtered[i - 1]?.group !== o.group;
+                return (
+                  <Fragment key={o.value}>
+                    {showHeader && (
+                      <div className="select-none px-2 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wider text-text-tertiary first:pt-1">
+                        {o.group}
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      data-idx={i}
+                      onMouseEnter={() => setHi(i)}
+                      onClick={() => commit(o.value)}
+                      className={cn(
+                        "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-text-primary transition-colors",
+                        i === hi ? "bg-bg-tertiary" : "hover:bg-bg-tertiary/60",
+                      )}
+                    >
+                      <span className="truncate">{o.label}</span>
+                      {o.value === value && <Check size={14} className="ml-auto shrink-0 text-accent" />}
+                    </button>
+                  </Fragment>
+                );
+              })
             )}
           </div>
         </Popover.Content>

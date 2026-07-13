@@ -170,11 +170,13 @@ export function ProviderEditor({
                     : "загрузка моделей…"
               }
               searchPlaceholder="Поиск модели…"
-              options={models.map((m) => ({
-                value: m.id,
-                label: m.id,
-                badge: m.free ? "🆓" : "· платно ·",
-              }))}
+              options={[...models]
+                .sort((a, b) => Number(b.free) - Number(a.free)) // бесплатные — сверху
+                .map((m) => ({
+                  value: m.id,
+                  label: m.id,
+                  group: m.free ? "Бесплатно" : "Платно",
+                }))}
             />
             {modelsError && <span className="mt-1 text-[11px] text-danger">{modelsError}</span>}
           </Field>
