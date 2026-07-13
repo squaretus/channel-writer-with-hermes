@@ -23,11 +23,13 @@ thinner than assumed:
 
 1. **Full auth (user login, sessions/tokens, per-route `require_admin` dependency) is a
    separate future slice.** We do not add route-level guards now.
-2. **Interim barrier at the edge:** Caddy enforces site-wide HTTP Basic auth (both `/` and
-   `/api/*`) via `basic_auth` using `CADDY_ADMIN_USER` / `CADDY_ADMIN_PASSWORD_HASH` from
-   `.env`. This closes external access to the whole admin surface until real auth lands.
-   Since the UI itself has no login, a single shared admin credential at the edge is the
-   coherent interim.
+2. **External barrier is the host reverse proxy (nginx), not the app stack.** The deployment
+   chain is `tunnel → host nginx (strong auth) → caddy → app`. The host nginx already
+   authenticates every external request, so Caddy does NOT add its own barrier: `caddy` only
+   reverse-proxies (`/api/*` → backend, `/` → frontend) and binds to `127.0.0.1`. An extra
+   `basic_auth` at Caddy was considered and rejected as redundant (double prompt) and risky
+   (an unset/`CHANGE_ME` hash fails closed and would take the site down). Do NOT expose Caddy
+   externally without an authenticating layer in front.
 3. **MCP stays unauthenticated but unpublished:** its port is never published in
    `compose.yaml`; only same-network containers reach it. MCP-level auth will arrive with
    the user-auth slice. The SSRF risk of `read_url` is mitigated independently (see
@@ -40,12 +42,11 @@ thinner than assumed:
 - Introduce `app/api/deps.py::require_admin` and attach it to the admin router
   (`dependencies=[Depends(require_admin)]`).
 - Add MCP bearer-token auth (shared secret known to Hermes) or mTLS on the compose network.
-- Replace the Caddy Basic-auth barrier with the real login flow.
 - Add rate limiting to `/llmproxy/*`.
 
 ## Consequences
 
-- Operators MUST set `CADDY_ADMIN_USER` and a valid bcrypt `CADDY_ADMIN_PASSWORD_HASH`
-  before exposing the stack; an unset/invalid hash fails closed (Caddy rejects requests).
-- The admin surface is no longer reachable from outside without the shared credential, but
+- External access control lives entirely at the host nginx (strong auth) in front of Caddy.
+  The stack itself has no auth; never expose Caddy/`/api` to the internet without that layer.
+- The admin surface is not reachable from outside without passing the host proxy, but
   inside the compose network there is still no per-service auth (accepted for Slice 1/2).
