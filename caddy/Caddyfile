@@ -1,6 +1,10 @@
 :80 {
 	encode zstd gzip
 
+	basic_auth {
+		{$CADDY_ADMIN_USER} {$CADDY_ADMIN_PASSWORD_HASH}
+	}
+
 	handle /api/* {
 		reverse_proxy backend:8000
 	}
