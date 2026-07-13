@@ -187,7 +187,16 @@ telegram-channel/
   берёт провайдеров из `llm_providers` (доступные по quota сначала), снимает reasoning-параметры Hermes и ставит
   правильную форму ПО ДОКЕ каждого (`services/llm_adapt.py`: Gemini top-level `reasoning_effort`; OpenRouter объект
   `reasoning`; Groq — только reasoning-моделям; не-reasoning → ничего), кап токенов, failover до первого 200,
-  SSE-стриминг (`aiter_bytes`). Статус/остаток/кулдаун — пассивно из ответов (`services/quota.parse_probe`).
+  SSE-стриминг (`aiter_bytes`). Статус/остаток/кулдаун — пассивно из ответов (`services/quota.parse_probe`;
+  тайминг сброса лимита читается по данным каждого типа: Groq reset-*/retry-after, OpenAI retry-after-ms,
+  OpenRouter x-ratelimit-reset epoch, Gemini RetryInfo retryDelay в теле).
+  **Авто-ретрай упавших провайдеров** — фоновый воркер `tasks/provider_retry.py` (в lifespan через
+  `Supervisor`, рядом с archiver/rss-poller): `llm_providers.due_for_retry` отбирает chat-провайдеров в
+  статусе error/limited, которым пора повторная проба (по `cooldown_until` из данных провайдера; без
+  тайминга — раз в `settings.provider_retry_interval`, 10 мин), и перепроверяет их лёгкой пробой
+  (`quota_monitor.check_provider`). Восстановился → status=ok, кулдаун снят → следующий запрос снова берёт
+  его как primary по `position` (порядок воркер НЕ меняет). Настройки — глобально в `config.py`
+  (`provider_retry_enabled|interval|tick`).
   **Провайдер = ВЫБОР ТИПА из реестра** (`services/provider_types.py`, single source of truth; миграция 0015:
   `provider_type` + `extra_params` JSONB): gemini | openrouter | groq | opencode | **ollama** (локальный,
   БЕЗ ключа, `host.docker.internal` — у backend в compose `extra_hosts: host-gateway`) | **ollama_cloud**

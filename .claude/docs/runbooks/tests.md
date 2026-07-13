@@ -27,14 +27,16 @@ How to run and reason about the test suite (backend pytest + frontend build).
 ## What needs a real service vs. what is pure
 
 <!-- generated, verify -->
-As of this suite (46 `test_*.py` files) **no test opens a real Postgres connection** —
+As of this suite (58 `test_*.py` files) **no test opens a real Postgres connection** —
 the whole backend suite runs with just the venv, no `docker compose up db` required.
 The DB layer is exercised through fake sessions, not a live engine.
 
 - **Pure logic, no I/O** — normalize/hashing/ad-filter (`test_normalize.py`), status matrix &
   delete guards (`test_messages.py`, fake session with `get/execute/delete/commit`), period parsing
   (`test_period.py`), LLM adapt/quota/usage extraction (`test_llm_adapt.py`, `test_quota.py`,
-  `test_llm_usage.py`), provider roles/positions/types, RSS normalization (`test_rss.py`),
+  `test_llm_usage.py`), provider roles/positions/types, provider retry selection
+  (`test_provider_retry.py` — pure `due_for_retry` + one worker cycle with mocked
+  `list_providers`/`check_provider`), RSS normalization (`test_rss.py`),
   post actions/memory/style-lint, SSE generator (`test_sse.py`, injected fakes).
 - **Telethon boundary mocked** — `test_listener.py`, `test_accounts.py`, `test_bundle.py`,
   `test_onboarding.py`, `test_normalize.py`. No network to Telegram; the reader/listener are driven

@@ -45,6 +45,29 @@ def test_probe_429_cooldown_from_body_retry_in():
     assert round((r["cooldown_until"] - NOW).total_seconds(), 1) == 20.6
 
 
+def test_probe_429_cooldown_from_retry_after_ms():
+    """OpenAI-совместимые: retry-after-ms (миллисекунды) → cooldown в секундах"""
+    r = parse_probe(429, {"retry-after-ms": "1500"}, "", NOW)
+    assert r["status"] == "limited"
+    assert (r["cooldown_until"] - NOW).total_seconds() == 1.5
+
+
+def test_probe_429_cooldown_from_openrouter_reset_epoch():
+    """OpenRouter: x-ratelimit-reset — unix-epoch в мс (не длительность) → cooldown ≈ reset - now"""
+    reset_ms = str(int((NOW.timestamp() + 45) * 1000))
+    r = parse_probe(429, {"x-ratelimit-reset": reset_ms}, "", NOW)
+    assert r["status"] == "limited"
+    assert round((r["cooldown_until"] - NOW).total_seconds()) == 45
+
+
+def test_probe_429_cooldown_from_gemini_retry_delay():
+    """Gemini RetryInfo: структурный retryDelay «17s» в теле → cooldown 17с"""
+    body = '{"error":{"details":[{"@type":"type.googleapis.com/google.rpc.RetryInfo","retryDelay":"17s"}]}}'
+    r = parse_probe(429, {}, body, NOW)
+    assert r["status"] == "limited"
+    assert (r["cooldown_until"] - NOW).total_seconds() == 17
+
+
 def test_probe_400_is_error_with_detail():
     r = parse_probe(400, {}, '{"error":{"message":"reasoning_effort is not supported"}}', NOW)
     assert r["status"] == "error"

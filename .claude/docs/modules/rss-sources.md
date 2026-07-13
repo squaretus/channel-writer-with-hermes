@@ -7,7 +7,7 @@ Feeds are managed from the admin "Источники" screen; a background polle
 lifespan fetches and ingests them.
 
 ## Key files
-- `backend/app/rss_poller.py` — background poll loop (I/O boundary: httpx fetch + feedparser parse)
+- `backend/app/tasks/rss_poller.py` — background poll loop (I/O boundary: httpx fetch + feedparser parse)
 - `backend/app/services/rss.py` — pure entry normalization (no network, unit-testable)
 - `backend/app/services/feeds.py` — feed CRUD + default-feed seeding
 - `backend/app/api/v1/admin_feeds.py` — admin CRUD router

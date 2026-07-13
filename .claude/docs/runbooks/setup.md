@@ -7,7 +7,7 @@ Two ways to run: full stack in Docker Compose (as on server), or local dev (Post
 1. Copy `.env.example` → `.env` and fill in secrets:
    - `POSTGRES_PASSWORD` — DB password (replace `CHANGE_ME`).
    - `DATABASE_URL` — must match `POSTGRES_*`; host is `db` inside compose (`postgresql+asyncpg://tgchan:...@db:5432/tgchan`). For native backend use `@localhost:5432`.
-   - `TELEGRAM_BOT_TOKEN` / `TG_TARGET_CHANNEL` — bot posting (Slice 2). Empty → `tg_post` is a safe no-op. Bot must be channel admin. (Token shares the name Hermes reads — `config.py` alias `TELEGRAM_BOT_TOKEN`; the `TG_BOT_TOKEN=` line in `.env.example` is stale and unused.)
+   - `TELEGRAM_BOT_TOKEN` / `TG_TARGET_CHANNEL` — bot posting (Slice 2). Empty → `tg_post` is a safe no-op. Bot must be channel admin. (Token shares the name Hermes reads — `config.py` field `tg_bot_token`, `validation_alias="TELEGRAM_BOT_TOKEN"`.)
    - `ACCOUNT_ID` / `ACCOUNT_LABEL` — Telegram account for listener. `USE_PROXY=false` by default (account proxy expired, risk accepted).
    - `TOOL_SEARCH_MODE=on` — Hermes native Tool Search (model sees 3 bridges, reads schemas on demand → saves context). `off` = full MCP tool schemas each request.
    - `HERMES_STATE_DB` / `HERMES_CRON_DIR` / `HERMES_SOUL_PATH` — paths on shared volume `tgchan_hermes_state` (state.db chat, cron jobs.json, SOUL.md persona).
@@ -19,13 +19,13 @@ Two ways to run: full stack in Docker Compose (as on server), or local dev (Post
 ## Full stack in Docker
 
 ```bash
-docker compose up -d --build      # db + backend + listener + mcp + hermes + frontend + caddy + searxng + cloak
+docker compose up -d --build      # db + migrate + backend + listener + mcp + worker + qdrant + hermes + frontend + caddy + searxng + cloak
 docker compose logs -f            # all services
 ```
 
-- `backend` runs `alembic upgrade head` then uvicorn on `:8000` (migrations applied automatically on start).
+- Migrations run in a dedicated one-shot `migrate` service (`alembic upgrade head`, `restart: "no"`); `backend`/`mcp`/`worker` wait on it via `service_completed_successfully`, then `backend` runs uvicorn on `:8000`.
 - Access via Caddy: `http://127.0.0.1:${PORT_EXTERNAL}` (`/` → frontend, `/api` → backend, SSE-aware).
-- `db` has a healthcheck (`pg_isready`); backend/listener/mcp wait for `service_healthy`.
+- `db` has a healthcheck (`pg_isready`); `backend` and `frontend` also have healthchecks; dependents wait for `service_healthy`.
 - `mcp` pins `api.telegram.org:149.154.167.220` (Bot API DNS-blocked in RU) for real posting from `publish`.
 
 ## Local dev (Postgres in Docker, backend/frontend native)
@@ -62,6 +62,6 @@ npm run build
 
 - Logs: `docker compose logs -f [service]`.
 - Env: single `.env` (`env_file` for every service; no inline `environment:` except searxng self-config).
-- Images: `backend/Dockerfile` (shared by backend/listener/mcp, deps pinned inline), `frontend/Dockerfile` (Next build-time `BACKEND_URL`), `hermes/Dockerfile`, `caddy/Dockerfile`.
+- Images: `backend/Dockerfile` (shared by migrate/backend/listener/mcp/worker, deps pinned inline), `frontend/Dockerfile` (Next build-time `BACKEND_URL`), `hermes/Dockerfile`, `caddy/Dockerfile`.
 </content>
 </invoke>

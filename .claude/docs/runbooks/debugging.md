@@ -1,13 +1,14 @@
 # Server debugging
 
 Common procedures for diagnosing the Docker Compose stack on the server (db, backend, listener,
-mcp, hermes, frontend, caddy, searxng, cloak). Run from the project root where `compose.yaml` lives.
+mcp, hermes, worker, qdrant, frontend, caddy, searxng, cloak). Run from the project root where
+`compose.yaml` lives.
 
 ## Steps
 
 ### 1. Read service logs
 ```bash
-docker compose logs -f <service>        # backend | listener | mcp | hermes | frontend | caddy | db | searxng | cloak
+docker compose logs -f <service>        # backend | listener | mcp | hermes | worker | qdrant | frontend | caddy | db | searxng | cloak
 docker compose logs -f                  # all services at once
 ```
 

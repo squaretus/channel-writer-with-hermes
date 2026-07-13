@@ -11,6 +11,7 @@ replace Hermes' native web toolset, which is deliberately disabled (see Invarian
 - `backend/app/mcp/tools/web_search.py`
 - `backend/app/mcp/tools/read_url.py`
 - `backend/app/telegram/normalize.py` (`is_ad`, `is_telegram_url`)
+- `backend/app/services/net_guard.py` (`assert_public_url_async`, `UnsafeUrlError`) — SSRF guard on `read_url`
 - `backend/app/config.py` (`searxng_url`, `cloak_cdp_url`)
 
 ## Entry points
@@ -23,7 +24,7 @@ replace Hermes' native web toolset, which is deliberately disabled (see Invarian
 ## Dependencies
 - Service: `searxng` (compose service, metasearch) via `SEARXNG_URL`.
 - Service: `cloak` / cloakserve (CloakBrowser CDP endpoint) via `CLOAK_CDP_URL`.
-- External API: arbitrary target websites (article pages).
+- External API: arbitrary target websites (article pages); `read_url` runs them through the SSRF guard (`net_guard.assert_public_url_async`) first — private/loopback targets are rejected with `{ok: False}`.
 - Libraries: `httpx`, `playwright.async_api` (connect_over_cdp), `trafilatura`.
 - No DB, no queue. Ad-filtering (`normalize.is_ad`) is applied by `get_pending`, not here.
 
