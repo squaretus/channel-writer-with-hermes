@@ -22,8 +22,7 @@ COPY SOUL.md /opt/hermes/SOUL.md
 COPY pipeline-prompt.txt /opt/hermes/pipeline-prompt.txt
 COPY retro-prompt.txt /opt/hermes/retro-prompt.txt
 COPY skills /opt/hermes/skills
-COPY sync-model.sh /opt/hermes/sync-model.sh
 COPY entrypoint.sh /entrypoint.sh
-RUN chmod +x /entrypoint.sh /opt/hermes/sync-model.sh
+RUN chmod +x /entrypoint.sh
 
 ENTRYPOINT ["/entrypoint.sh"]

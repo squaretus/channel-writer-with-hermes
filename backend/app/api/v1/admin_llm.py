@@ -1,4 +1,4 @@
-"""Админ-роутер LLM-провайдеров: CRUD + внутренний agent-config для синк-цикла hermes."""
+"""Админ-роутер LLM-провайдеров: CRUD."""
 from __future__ import annotations
 
 import uuid
@@ -10,7 +10,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ...database import get_session
 from ...models.llm_provider import LlmProvider
 from ...schemas.llm_provider import (
-    AgentConfig,
     LlmProviderCreate,
     LlmProviderOut,
     LlmProviderTestOut,
@@ -165,10 +164,3 @@ async def refresh_models(provider_id: uuid.UUID, session: AsyncSession = Depends
     await session.refresh(p)
     return {"models": p.models_cache or [], "error": (p.models_error or None),
             "fetched_at": p.models_fetched_at}
-
-
-@router.get("/agent-config", response_model=AgentConfig)
-async def agent_config(session: AsyncSession = Depends(get_session)):
-    """Внутренний контракт для синк-цикла hermes: resolved primary + фолбэки С КЛЮЧАМИ + revision.
-    Не для UI (отдаёт сырые ключи) — только backend↔hermes во внутренней сети compose."""
-    return svc.build_agent_config(await svc.list_providers(session))
