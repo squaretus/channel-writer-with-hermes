@@ -47,7 +47,7 @@ telegram-channel/
 ├── parse_tg/                 # бандлы аккаунтов (creds/session/tdata) — В GITIGNORE
 ├── backend/
 │   ├── app/                  # main, config, database, models, schemas, services, api/v1, telegram/, tasks/
-│   ├── alembic/              # async-миграции (head 0023 = title-only indexed_by + posts.title; 0022 = procrastinate schema; 0021 = vector-индексация)
+│   ├── alembic/              # async-миграции (head 0024 = accounts.reconnect_requested_at; 0023 = title-only indexed_by + posts.title; 0022 = procrastinate schema; 0021 = vector-индексация)
 │   ├── tests/                # pytest
 │   ├── listener_main.py      # процесс listener'ов (advisory-lock = single-instance)
 │   ├── mcp_main.py           # тонкий вход MCP-сервера (реестр+тулы в app/mcp/)
@@ -78,6 +78,13 @@ telegram-channel/
 - **listener** — `listener_main.py` + `app/telegram/listener.py`: персистентные Telethon-listener'ы
   (event-driven, read-only, прокси опционален), пишут входящие в Postgres (`status=pending`).
   Reconcile-цикл (`services/reconcile.py`) динамически подхватывает добавленные / снимает удалённые аккаунты.
+  **Ретрай упавшей сессии — плоский, раз в `reconnect_retry_interval` (30 мин)**: и health-drop живого
+  listener'а, и ошибка старта ставят в `failed` фиксированный cooldown (`retry_cooldown_cycles`), а не
+  экспоненту (реже долбёжка → меньше риск бана). **Ручной форс из админки** — кнопка «Переподключить»
+  (`POST /admin/accounts/{id}/reconnect` → `accounts_svc.request_reconnect` ставит `status=reconnecting` +
+  флаг `accounts.reconnect_requested_at`, миграция 0024); listener читает флаг (`select_reconnect_requests`),
+  сбрасывает cooldown, снимает живой listener и гасит флаг (`clear_reconnect_request`) → переподнятие в том
+  же цикле. Флаг — единственный канал API-процесс → listener (общая только Postgres).
 - **rss-sources** — RSS/веб-источники (Hacker News и т.п.), управляются из админки (экран «Источники»).
   Таблица `feeds`, CRUD `api/v1/admin_feeds.py`. Фоновый поллер `app/rss_poller.py` (в lifespan backend):
   fetch (httpx) → parse (feedparser) → чистая нормализация `app/services/rss.py` → та же таблица `messages`
@@ -307,7 +314,8 @@ telegram-channel/
   **Лайв-лента** (SSE + `period`; 4 статуса, inline-смена — `StatusSelect` (pill→dropdown, оптимистичный
   PATCH; меню = зеркало серверной `MANUAL_TRANSITIONS`); фильтры статус/источник — СЕРВЕРНЫЕ
   (`?status=&channel=`, смена = перезагрузка; опции каналов — `/admin/messages/channels`; live-вставки
-  гейтит клиентский предикат); «Открыть в источнике»), Аккаунты (+ бандл),
+  гейтит клиентский предикат); «Открыть в источнике»), Аккаунты (+ бандл, кнопка «Переподключить» =
+  `api.reconnectAccount` → статус-пилюля `reconnecting`),
   **Источники** (`ui/ExpandingSearch` → серверный `?q=`, inline-правка title/url — `ui/InlineEdit`, Pagination),
   **Публикации** (табы; `PostSources` — источники списком/dropdown; удаление (полное) и правка текста
   в `PostDialog`), **Модель** (компактный `model/ProviderRow` + деталка `model/ProviderDetailDialog`

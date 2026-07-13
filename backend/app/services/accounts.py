@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import shutil
 import uuid
+from datetime import datetime, timezone
 from pathlib import Path
 
 from sqlalchemy import select, update
@@ -84,6 +85,31 @@ async def set_status(
     if tg_username is not None:
         values["tg_username"] = tg_username
     await session.execute(update(Account).where(Account.id == account_id).values(**values))
+    await session.commit()
+
+
+async def request_reconnect(session: AsyncSession, account_id: uuid.UUID) -> Account | None:
+    """Ручной форс переподключения из админки: помечаем аккаунт и ставим флаг-сигнал listener'у.
+
+    API-процесс не держит живой Telethon-клиент, поэтому только пишет сигнал в БД; фактическое
+    переподнятие делает listener, считав reconnect_requested_at. None — если аккаунта нет.
+    """
+    acc = await session.get(Account, account_id)
+    if acc is None:
+        return None
+    acc.status = "reconnecting"
+    acc.last_error = None
+    acc.reconnect_requested_at = datetime.now(timezone.utc)
+    await session.commit()
+    await session.refresh(acc)
+    return acc
+
+
+async def clear_reconnect_request(session: AsyncSession, account_id: uuid.UUID) -> None:
+    """Снять флаг форса (listener зовёт после обработки, до переподнятия)."""
+    await session.execute(
+        update(Account).where(Account.id == account_id).values(reconnect_requested_at=None)
+    )
     await session.commit()
 
 

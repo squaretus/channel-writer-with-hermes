@@ -19,6 +19,7 @@ const PAGE_SIZES = [12, 24, 48];
 export default function AccountsPage() {
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [loading, setLoading] = useState(false);
+  const [reconnecting, setReconnecting] = useState<Set<string>>(new Set());
   const [addOpen, setAddOpen] = useState(false);
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(PAGE_SIZES[0]);
@@ -45,6 +46,23 @@ export default function AccountsPage() {
       await load();
     } catch (e) {
       toast.error(`Не удалось удалить аккаунт: ${e}`);
+    }
+  }
+
+  async function reconnect(id: string) {
+    setReconnecting((s) => new Set(s).add(id));
+    try {
+      await api.reconnectAccount(id);
+      toast.success("Переподключение запущено");
+      await load();
+    } catch (e) {
+      toast.error(`Не удалось переподключить аккаунт: ${e}`);
+    } finally {
+      setReconnecting((s) => {
+        const next = new Set(s);
+        next.delete(id);
+        return next;
+      });
     }
   }
 
@@ -106,7 +124,17 @@ export default function AccountsPage() {
               <div className="truncate rounded-md bg-danger/10 px-2 py-1 text-xs text-danger">{a.last_error}</div>
             )}
 
-            <div className="mt-auto flex justify-end pt-1">
+            <div className="mt-auto flex items-center justify-between pt-1">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => reconnect(a.id)}
+                disabled={reconnecting.has(a.id)}
+                className="gap-1.5"
+              >
+                <RefreshCw size={13} className={reconnecting.has(a.id) ? "animate-spin" : ""} />
+                Переподключить
+              </Button>
               <Button
                 variant="ghost"
                 size="sm"
