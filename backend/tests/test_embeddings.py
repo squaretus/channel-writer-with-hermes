@@ -26,11 +26,27 @@ class _Client:
         return _Resp(self._payload)
 
 
-def _provider():
+def _provider(extra_params=None):
     return types.SimpleNamespace(
         provider_type="openrouter", model="text-embedding-3-small",
         api_key="sk-x", base_url="https://openrouter.ai/api/v1",
+        extra_params=extra_params or {},
     )
+
+
+def test_build_embedding_body_merges_extra_params():
+    """extra_params провайдера (напр. encoding_format='float' для строгого vLLM за LiteLLM) попадают
+    в тело; model/input переопределить нельзя."""
+    p = _provider({"encoding_format": "float", "model": "HACK", "input": "HACK"})
+    body = embeddings.build_embedding_body(p, ["a", "b"])
+    assert body["model"] == "text-embedding-3-small"  # extra_params не переопределяет
+    assert body["input"] == ["a", "b"]
+    assert body["encoding_format"] == "float"
+
+
+def test_build_embedding_body_no_extra():
+    body = embeddings.build_embedding_body(_provider(), "строка")
+    assert body == {"model": "text-embedding-3-small", "input": "строка"}
 
 
 async def test_embed_texts_returns_vectors_in_order():

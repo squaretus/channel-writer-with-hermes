@@ -29,9 +29,11 @@ export function parseExtraParams(
 export function ExtraParamsField({
   text,
   onText,
+  onBlur,
 }: {
   text: string;
   onText: (v: string) => void;
+  onBlur?: () => void; // inline-сохранение по потере фокуса
 }) {
   const res = parseExtraParams(text);
   const error = "error" in res ? res.error : null;
@@ -40,6 +42,7 @@ export function ExtraParamsField({
       <textarea
         value={text}
         onChange={(e) => onText(e.target.value)}
+        onBlur={onBlur}
         rows={3}
         spellCheck={false}
         placeholder='{"temperature": 0.6, "top_p": 0.9}'

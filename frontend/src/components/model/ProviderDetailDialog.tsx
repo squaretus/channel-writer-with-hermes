@@ -6,7 +6,6 @@ import { Trash2, X } from "lucide-react";
 
 import { api } from "@/lib/api";
 import type { LlmProvider, ProviderTypeInfo } from "@/lib/types";
-import { Button } from "@/components/ui/button";
 import { InlineEdit } from "@/components/ui/InlineEdit";
 import { Pill } from "@/components/ui/Pill";
 import { SearchSelect } from "@/components/ui/SearchSelect";
@@ -138,17 +137,19 @@ function Body({
     ? JSON.stringify(p.extra_params, null, 2)
     : "";
   const extraDirty = typeInfo?.supports_extra_params && extraText !== savedExtra;
-  const fieldsDirty =
-    (urlEditable && baseUrl !== p.base_url) ||
-    (maxTokens || "") !== (p.max_tokens?.toString() ?? "") ||
-    extraDirty;
-  const fieldsValid = !extraDirty || "value" in extra;
 
-  function saveConnection() {
-    const body: Record<string, unknown> = { max_tokens: maxTokens ? Number(maxTokens) : null };
-    if (urlEditable) body.base_url = baseUrl;
-    if (extraDirty && "value" in extra) body.extra_params = extra.value;
-    onPatch(body);
+  // Все поля подключения — inline-сохранение по потере фокуса (кнопки «Сохранить» нет).
+  function saveBaseUrl() {
+    const v = baseUrl.trim();
+    if (urlEditable && v && v !== p.base_url) onPatch({ base_url: v });
+  }
+  function saveMaxTokens() {
+    if ((maxTokens || "") !== (p.max_tokens?.toString() ?? "")) {
+      onPatch({ max_tokens: maxTokens ? Number(maxTokens) : null });
+    }
+  }
+  function saveExtra() {
+    if (extraDirty && "value" in extra) onPatch({ extra_params: extra.value });
   }
 
   // Inline-сохранение ключа (по blur/Enter) — новый ключ применяется сразу, поле очищается.
@@ -159,6 +160,14 @@ function Body({
       setKey("");
     }
   }
+
+  // Enter в однострочном поле → снять фокус (триггерит inline-save по blur).
+  const blurOnEnter = (e: React.KeyboardEvent) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      (e.target as HTMLInputElement).blur();
+    }
+  };
 
   return (
     <>
@@ -263,6 +272,8 @@ function Body({
                   className={`${inputCls} font-mono text-xs`}
                   value={baseUrl}
                   onChange={(e) => setBaseUrl(e.target.value)}
+                  onBlur={saveBaseUrl}
+                  onKeyDown={blurOnEnter}
                 />
               </Field>
             ) : (
@@ -279,6 +290,8 @@ function Body({
                 inputMode="numeric"
                 placeholder="—"
                 onChange={(e) => setMaxTokens(e.target.value.replace(/[^0-9]/g, ""))}
+                onBlur={saveMaxTokens}
+                onKeyDown={blurOnEnter}
               />
             </Field>
             {needsKey && (
@@ -303,15 +316,8 @@ function Body({
             {typeInfo?.supports_extra_params && (
               <div className="sm:col-span-2">
                 <Field label="Доп-параметры запроса (JSON, опц.)">
-                  <ExtraParamsField text={extraText} onText={setExtraText} />
+                  <ExtraParamsField text={extraText} onText={setExtraText} onBlur={saveExtra} />
                 </Field>
-              </div>
-            )}
-            {fieldsDirty && (
-              <div className="flex items-end justify-end sm:col-span-2">
-                <Button size="sm" disabled={!fieldsValid} onClick={saveConnection}>
-                  Сохранить подключение
-                </Button>
               </div>
             )}
           </div>
