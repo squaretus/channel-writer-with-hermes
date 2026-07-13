@@ -39,7 +39,7 @@ def test_build_embedding_body_merges_extra_params():
     в тело; model/input переопределить нельзя."""
     p = _provider({"encoding_format": "float", "model": "HACK", "input": "HACK"})
     body = embeddings.build_embedding_body(p, ["a", "b"])
-    assert body["model"] == "text-embedding-3-small"  # extra_params не переопределяет
+    assert body["model"] == "text-embedding-3-small"
     assert body["input"] == ["a", "b"]
     assert body["encoding_format"] == "float"
 
@@ -50,7 +50,6 @@ def test_build_embedding_body_no_extra():
 
 
 async def test_embed_texts_returns_vectors_in_order():
-    # data специально не по порядку index → embed_texts должен упорядочить
     payload = {"data": [
         {"index": 1, "embedding": [0.4, 0.5]},
         {"index": 0, "embedding": [0.1, 0.2]},

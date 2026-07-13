@@ -85,7 +85,6 @@ async def test_send_photo_truncates_long_caption(monkeypatch, tmp_path):
     assert len(calls[0]["data"]["caption"]) == 1024
 
 
-# --- md_to_html: разметка модели → Telegram HTML ---
 
 def test_md_to_html_bold_and_italic():
     """**жирный** → <b>, *курсив* → <i> (двойные звёзды раньше одиночных)"""
@@ -115,7 +114,6 @@ def test_md_to_html_headings():
     assert bot.md_to_html("## Как это работает") == "<b>Как это работает</b>"
 
 
-# --- send_post: маршрутизация длина/картинка ---
 
 def _capture(monkeypatch, telegraph=None):
     """Мокает send_photo/send_message + upload_image_public. telegraph=None → фолбэк (два сообщения)."""
@@ -144,7 +142,7 @@ async def test_send_post_short_with_media_single_photo(monkeypatch, tmp_path):
     img = tmp_path / "0.jpg"
     img.write_bytes(b"x")
     ext = await bot.send_post("t", "-100", "**Привет** канал", media_path=str(img))
-    assert ext.main_id == "photo_id" and ext.photo_id == "photo_id"  # фото+подпись = одно сообщение
+    assert ext.main_id == "photo_id" and ext.photo_id == "photo_id"
     assert [c[0] for c in calls] == ["photo"]
     assert calls[0][1] == "<b>Привет</b> канал" and calls[0][2] == "HTML"
 
@@ -158,9 +156,9 @@ async def test_send_post_long_with_media_uses_telegraph_preview(monkeypatch, tmp
     ext = await bot.send_post("t", "-100", long_text, media_path=str(img))
     assert ext.main_id == "msg_id" and ext.photo_id is None
     assert ext.preview_url == "https://telegra.ph/file/abc.jpg"
-    assert [c[0] for c in calls] == ["message"]  # ровно одно сообщение
-    assert calls[0][3] == "https://telegra.ph/file/abc.jpg"  # link_preview_url проставлен
-    assert "<b>Заголовок</b>" in calls[0][1] and len(calls[0][1]) > 1024  # полный текст, не обрезан
+    assert [c[0] for c in calls] == ["message"]
+    assert calls[0][3] == "https://telegra.ph/file/abc.jpg"
+    assert "<b>Заголовок</b>" in calls[0][1] and len(calls[0][1]) > 1024
 
 
 async def test_send_post_long_with_media_fallback_two_messages(monkeypatch, tmp_path):
@@ -170,9 +168,9 @@ async def test_send_post_long_with_media_fallback_two_messages(monkeypatch, tmp_
     img.write_bytes(b"x")
     long_text = "**Заголовок**\n\n" + "а" * 1200
     ext = await bot.send_post("t", "-100", long_text, media_path=str(img))
-    assert ext.main_id == "msg_id" and ext.photo_id == "photo_id"  # два разных сообщения
+    assert ext.main_id == "msg_id" and ext.photo_id == "photo_id"
     assert [c[0] for c in calls] == ["photo", "message"]
-    assert calls[0][1] == ""  # фото без подписи
+    assert calls[0][1] == ""
     assert "<b>Заголовок</b>" in calls[1][1] and len(calls[1][1]) > 1024
 
 
@@ -180,7 +178,7 @@ async def test_send_post_no_media_sends_message(monkeypatch):
     """Без картинки → просто текстом с HTML"""
     calls = _capture(monkeypatch)
     ext = await bot.send_post("t", "-100", "*важно*", media_path=None)
-    assert ext.main_id == "msg_id" and ext.photo_id is None  # без картинки
+    assert ext.main_id == "msg_id" and ext.photo_id is None
     assert [c[0] for c in calls] == ["message"]
     assert calls[0][1] == "<i>важно</i>" and calls[0][2] == "HTML"
 
@@ -284,4 +282,4 @@ async def test_send_post_html_failure_falls_back_to_plain(monkeypatch):
     monkeypatch.setattr(bot, "send_message", fake_message)
     ext = await bot.send_post("t", "-100", "**битая", media_path=None)
     assert ext.main_id == "plain_id" and ext.photo_id is None
-    assert calls[-1][1] is None  # финальная отправка — чистый текст
+    assert calls[-1][1] is None

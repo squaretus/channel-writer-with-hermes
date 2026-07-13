@@ -1,6 +1,5 @@
 import { formatDateTime } from "./format";
 
-// Относительное «использован N назад» для витрины тулов. null → «не использовался».
 export function usedAgo(iso: string | null): string {
   if (!iso) return "не использовался";
   const sec = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
@@ -14,7 +13,6 @@ export function usedAgo(iso: string | null): string {
   return `${Math.floor(day / 30)} мес назад`;
 }
 
-// Точная дата/время для диалога. null → «ещё не вызывался».
 export function usedExact(iso: string | null): string {
   return iso ? formatDateTime(iso) : "ещё не вызывался";
 }

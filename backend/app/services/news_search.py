@@ -17,7 +17,6 @@ from . import embeddings, vector_store
 from . import messages as messages_svc
 from . import posts as posts_svc
 
-# ranker: (query, limit) -> [(obj_id, score)] — вектор-кандидаты, лучшие первыми.
 Ranker = Callable[[str, int], Awaitable[list[tuple[uuid.UUID, float]]]]
 
 

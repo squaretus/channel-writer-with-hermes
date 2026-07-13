@@ -45,7 +45,6 @@ def _post(summary="Про X", topics=("openai",), external_id="5"):
     )
 
 
-# --- create_post: summary/topics ---
 
 
 async def test_create_post_stores_summary_and_normalizes_topics():
@@ -71,7 +70,6 @@ def test_summary_from_text_truncates_long_by_word():
     assert len(s) <= 51 and s.endswith("…") and " " in s
 
 
-# --- _post_meta_dict: компактная карточка без полного текста ---
 
 
 def test_post_meta_dict_compact_shape():
@@ -83,7 +81,6 @@ def test_post_meta_dict_compact_shape():
     assert "text" not in d and "post_id" in d
 
 
-# --- overlapping_recent_post: мягкий дедуп-нудж ---
 
 
 async def test_overlapping_recent_post_flags_shared_topic(monkeypatch):
@@ -104,7 +101,6 @@ async def test_overlapping_recent_post_empty_topics_short_circuits():
     assert await posts_svc.overlapping_recent_post(_Fake(), topics=[]) is None
 
 
-# --- MCP-тулы recent_posts / find_posts ---
 
 
 async def test_recent_posts_tool_returns_compact(monkeypatch):
@@ -147,12 +143,11 @@ async def test_find_posts_tool_searches_and_empty_query_is_empty(monkeypatch):
     monkeypatch.setattr(fp.news_search, "search_posts_live", fake_find)
     monkeypatch.setattr(registry, "_record_usage", fake_record)
 
-    assert await fp.find_posts("   ") == [] and called["q"] is None  # пусто → без поиска
+    assert await fp.find_posts("   ") == [] and called["q"] is None
     out = await fp.find_posts("Илон Маск")
     assert called["q"] == "Илон Маск" and out[0]["post_url"] == "https://t.me/ch/5"
 
 
-# --- save_draft прокидывает дедуп-нудж в ответ ---
 
 
 async def test_save_draft_surfaces_overlap_warning(monkeypatch):

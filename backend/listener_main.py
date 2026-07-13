@@ -18,7 +18,6 @@ from app.services.ingestion import ingest_fields
 from app.services.reconcile import backoff_cycles, plan_reconcile, tick_failed
 from app.telegram.listener import AccountListener
 
-# Advisory-lock: гарантия single-instance даже вне Docker. Второй процесс не возьмёт лок и выйдет.
 _LISTENER_LOCK_KEY = 20260702
 
 
@@ -104,7 +103,6 @@ async def _on_album(account, event, chat) -> None:
     if not msgs:
         return
     username, title = _chat_meta(chat)
-    # сообщение с подписью (непустой текст) — иначе первое
     cap = next((m for m in msgs if (m.message or "").strip()), msgs[0])
     media: list = []
     for m in msgs:
@@ -148,7 +146,6 @@ async def main() -> None:
     if lock_conn is None:
         print("[listener] другой listener уже держит advisory-lock — выхожу")
         return
-    # lock_conn держим открытым весь процесс (лок снимется при выходе)
 
     async with SessionLocal() as session:
         await accounts_svc.get_or_seed_default(
@@ -160,22 +157,16 @@ async def main() -> None:
             proxy_type=settings.proxy_type,
         )
 
-    # Пул listener'ов; reconcile-цикл подхватывает добавленные аккаунты и снимает удалённые.
-    # Коннекченные Telethon-клиенты диспетчят события в фоне, пока цикл живёт (advisory-lock держит процесс).
-    active: dict = {}  # account_id -> AccountListener (успешно поднятые)
-    # account_id -> {"attempts": int, "cooldown": int}: упавшие при старте — ретраим с backoff,
-    # а не выкидываем навсегда. Готовые (cooldown=0) снова попадают в to_add.
+    active: dict = {}
     failed: dict = {}
     print(f"[listener] reconcile-цикл каждые {settings.reconcile_interval}s")
     while True:
-        tick_failed(failed)  # декремент cooldown; отслужившие уходят из failed → станут to_add
+        tick_failed(failed)
 
         async with SessionLocal() as session:
             accounts = await accounts_svc.list_accounts(session)
         by_id = {a.id: a for a in accounts}
 
-        # Health-recovery: снимаем «мёртвые» коннекты (деавторизация/необратимый disconnect) —
-        # следующий цикл переподнимет их как to_add. Без этого ингест молча вставал.
         for acc_id, listener in list(active.items()):
             if acc_id not in by_id:
                 continue

@@ -12,9 +12,6 @@ import {
   ChartTooltipContent,
 } from "@/components/ui/chart";
 
-/** «Токены по времени»: stacked area с градиентом (shadcn Charts / Recharts) — плавная кривая с
- * заливкой в прозрачность читается на 2-7 точках, где бары выглядели пусто (стиль Monthly Earnings
- * из Modernize; решение владельца 09.07.2026). */
 export function TokensChart({
   data,
   colorOf,
@@ -27,7 +24,7 @@ export function TokensChart({
   const { rows, keys, config } = useMemo(() => {
     const buckets = [...new Set(data.timeline.map((p) => p.ts))].sort();
     const labels = [...new Set(data.timeline.map((p) => p.label))];
-    // Ключи серий — санитизированные (label провайдера идёт в имя CSS-переменной --color-<key>).
+
     const keyOf = new Map(labels.map((label, i) => [label, `p${i}`]));
     const byKey = new Map(data.timeline.map((p) => [`${p.label}|${p.ts}`, p.total_tokens]));
     return {
@@ -103,7 +100,7 @@ export function TokensChart({
                   stroke={`var(--color-${k})`}
                   strokeWidth={2}
                   fill={`url(#fill-${k})`}
-                  // Единственный бакет: линию из одной точки не нарисовать — показываем точки явно.
+
                   dot={rows.length === 1 ? { r: 4, strokeWidth: 0, fill: `var(--color-${k})` } : false}
                   isAnimationActive={!reducedMotion}
                 />

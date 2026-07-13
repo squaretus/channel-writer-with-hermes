@@ -20,11 +20,11 @@ def _extract_article(html: str, url: str) -> dict:
         md = trafilatura.extract_metadata(html)
         if md:
             title = md.title or ""
-            date = md.date or None  # дата публикации статьи (YYYY-MM-DD) — для проверки свежести
+            date = md.date or None
     except Exception:  # noqa: BLE001
         pass
     text = text.strip()
-    truncated = len(text) > 6000  # обрезаем — не раздувать контекст модели
+    truncated = len(text) > 6000
     text = text[:6000]
     if not text:
         return {"ok": False, "error": "не удалось извлечь читаемый текст со страницы"}

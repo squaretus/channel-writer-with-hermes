@@ -15,9 +15,6 @@ const ACC: Record<string, { label: string; color: string }> = {
   error: { label: "ошибка", color: "var(--color-danger)" },
 };
 
-// Общая разметка color-driven пилюли статуса (граница/фон/точка по одному CSS-цвету). Переиспользуют
-// и статичные бейджи (MessageStatus/AccountStatus), и интерактивный триггер StatusSelect — чтобы вид
-// был из одного места, а не копировался.
 export const STATUS_PILL_CLASS =
   "inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-medium whitespace-nowrap";
 

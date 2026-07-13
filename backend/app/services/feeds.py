@@ -9,7 +9,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..models.feed import Feed
 from ..schemas.feed import FeedCreate, FeedUpdate
 
-# Пресеты лент — заводятся при первом старте (включены). Hacker News заведён как RSS.
 _SEED = [
     ("https://hnrss.org/frontpage", "Hacker News"),
     ("https://feeds.arstechnica.com/arstechnica/technology-lab", "Ars Technica"),
@@ -34,7 +33,7 @@ async def enabled_feeds(session: AsyncSession) -> list[Feed]:
 
 
 async def create_feed(session: AsyncSession, body: FeedCreate) -> Feed:
-    f = Feed(url=body.url, title=body.title, enabled=body.enabled)  # strip/формат — в схеме
+    f = Feed(url=body.url, title=body.title, enabled=body.enabled)
     session.add(f)
     await session.commit()
     await session.refresh(f)

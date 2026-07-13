@@ -10,12 +10,9 @@ import { Button } from "@/components/ui/button";
 export interface MultiSearchSelectOption {
   value: string;
   label: string;
-  hint?: string; // приглушённая подпись справа (напр. channel_key)
+  hint?: string; 
 }
 
-/** МУЛЬТИселект с поиском — осознанный форк SearchSelect (single): чекбоксы, toggle без закрытия
- * попапа, выбранные сверху (порядок фиксируется на момент открытия, чтобы список не прыгал под
- * курсором), футер «Сбросить». Клавиатура: ↑↓ — навигация, Enter — toggle, Esc — закрыть. */
 export function MultiSearchSelect({
   values,
   onChange,
@@ -29,7 +26,7 @@ export function MultiSearchSelect({
   values: string[];
   onChange: (v: string[]) => void;
   options: MultiSearchSelectOption[];
-  label: string; // «Источники» → триггер: «Источники · N»
+  label: string; 
   placeholder?: string;
   searchPlaceholder?: string;
   empty?: string;
@@ -38,7 +35,7 @@ export function MultiSearchSelect({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [hi, setHi] = useState(0);
-  // selected-first фиксируется на момент открытия попапа
+
   const [ordered, setOrdered] = useState<MultiSearchSelectOption[]>(options);
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -85,7 +82,7 @@ export function MultiSearchSelect({
   }
 
   return (
-    // modal — как в SearchSelect: внутри Radix Dialog scroll-lock глушит wheel у portal-списка.
+
     <Popover.Root open={open} onOpenChange={setOpen} modal>
       <Popover.Trigger asChild>
         <Button variant="outline" size="sm" className={cn("gap-1.5", className)}>

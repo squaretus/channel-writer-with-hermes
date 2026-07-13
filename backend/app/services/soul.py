@@ -21,10 +21,8 @@ from uuid6 import uuid7
 
 from ..models.soul_version import SoulVersion
 
-MAX_SOUL_CHARS = 20000  # лимит Hermes: длиннее — обрезается при сборке системного промпта
+MAX_SOUL_CHARS = 20000
 
-# Грубый гард против инъекций в персону (попытка перехватить системную роль). Не «блок-лист на всё» —
-# best-effort, как инъекц-скан самого Hermes; при срабатывании запись отклоняется (SoulError → 422).
 _INJECTION_MARKERS = (
     "ignore previous instructions",
     "ignore all previous",

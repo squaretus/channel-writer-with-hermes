@@ -1,10 +1,7 @@
 import { useMemo } from "react";
 
-// Порог показа пагинатора по умолчанию: элементов больше минимальной страницы (правило проекта).
 export const PAGINATION_THRESHOLD = 10;
 
-/** Клиентская пагинация поверх уже загруженного массива: считает число страниц, зажимает page в
- * допустимый диапазон и режет окно. Ленты в проекте фильтрует сервер — здесь только срез. */
 export function usePagedSlice<T>(items: T[], pageSize: number, page: number) {
   return useMemo(() => {
     const pageCount = Math.max(1, Math.ceil(items.length / pageSize));

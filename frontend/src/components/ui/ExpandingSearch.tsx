@@ -5,9 +5,6 @@ import { useEffect, useRef, useState } from "react";
 
 import { cn } from "@/lib/utils";
 
-/** Раскрывающийся поиск (expanding search dock): иконка-кнопка разворачивается в инпут.
- * Без framer-motion — CSS-транзишен ширины. Дебаунс onChange — внутри компонента.
- * Escape — очистить и свернуть; blur сворачивает только пустой; при непустом значении — кнопка X. */
 export function ExpandingSearch({
   value,
   onChange,

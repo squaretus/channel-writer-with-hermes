@@ -12,7 +12,6 @@ from .llm_providers import list_providers, primary_provider
 from .provider_types import auth_headers
 
 
-# extra_params (openai_compat) не может переопределить сам контент запроса.
 _EMBED_PROTECTED = frozenset({"model", "input"})
 
 
@@ -52,6 +51,5 @@ async def embed_texts(
     r = await client.post(url, json=body, headers=headers, timeout=60)
     r.raise_for_status()
     data = r.json().get("data") or []
-    # порядок гарантируем по полю index (провайдеры обычно и так по порядку, но не полагаемся)
     ordered = sorted(data, key=lambda d: d.get("index", 0))
     return [d.get("embedding") or [] for d in ordered]

@@ -25,7 +25,7 @@ async def test_search_filters_by_url_and_title_ilike():
     sql = str(session.stmt)
     assert "LIKE" in sql
     assert "feeds.url" in sql and "feeds.title" in sql
-    assert "lower" in sql  # icontains = ILIKE-семантика через lower()
+    assert "lower" in sql
 
 
 async def test_no_query_no_filter():

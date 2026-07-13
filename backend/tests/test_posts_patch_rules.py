@@ -36,7 +36,7 @@ def test_caption_limit_for_photo_caption_layout():
     p = _post(external_id="7", photo_external_id="7")
     with pytest.raises(ValueError):
         validate_post_text(p, "x" * 1500)
-    validate_post_text(p, "x" * 900)  # в лимите — ок
+    validate_post_text(p, "x" * 900)
 
 
 def test_photo_text_layout_allows_long_text():
@@ -51,7 +51,6 @@ def test_draft_allows_long_text_within_4096():
         validate_post_text(_post(status="draft", external_id=None), "x" * (TG_TEXT_LIMIT + 1))
 
 
-# --- PATCH-роут: статус-правило (409) и маппинг ValueError → 422 ---
 
 
 class _RouteSession:

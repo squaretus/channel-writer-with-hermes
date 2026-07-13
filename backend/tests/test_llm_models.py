@@ -32,7 +32,7 @@ async def test_ollama_lists_without_authorization():
     client = _FakeClient({"data": [{"id": "qwen3:8b"}, {"id": "nomic-embed-text"}]})
     out = await list_models(client, kind="ollama",
                             base_url="http://host.docker.internal:11434/v1", api_key="")
-    assert out == [{"id": "qwen3:8b", "free": True}]  # embed отсеян фильтром не-чата
+    assert out == [{"id": "qwen3:8b", "free": True}]
     assert "Authorization" not in client.calls[0]["headers"]
     assert client.calls[0]["url"].endswith("/v1/models")
 
@@ -51,12 +51,12 @@ async def test_openrouter_filters_still_apply():
         {"id": "a:free", "supported_parameters": ["tools"],
          "architecture": {"output_modalities": ["text"]}},
         {"id": "b", "supported_parameters": [],
-         "architecture": {"output_modalities": ["text"]}},          # без tools
+         "architecture": {"output_modalities": ["text"]}},
         {"id": "c", "supported_parameters": ["tools"], "expiration_date": "2026-01-01",
-         "architecture": {"output_modalities": ["text"]}},          # истёкшая
+         "architecture": {"output_modalities": ["text"]}},
         {"id": "d", "supported_parameters": ["tools"],
          "architecture": {"output_modalities": ["text"]},
-         "pricing": {"prompt": "0.01", "completion": "0.02"}},      # платная
+         "pricing": {"prompt": "0.01", "completion": "0.02"}},
     ]})
     out = await list_models(client, kind="openrouter", base_url="https://openrouter.ai/api/v1", api_key="k")
     assert out == [{"id": "a:free", "free": True}, {"id": "d", "free": False}]
@@ -66,9 +66,9 @@ async def test_ollama_cloud_free_from_manual_list():
     """Ollama Cloud: /v1/models с Bearer; API признака free/paid не даёт → free по ручному списку
     (_OLLAMA_CLOUD_FREE), остальные платные"""
     client = _FakeClient({"data": [
-        {"id": "gpt-oss:120b"},      # в списке → free
-        {"id": "deepseek-v3.1:671b"},  # не в списке → paid
-        {"id": "nomic-embed-text"},  # не чат → отсеян
+        {"id": "gpt-oss:120b"},
+        {"id": "deepseek-v3.1:671b"},
+        {"id": "nomic-embed-text"},
     ]})
     out = await list_models(client, kind="ollama_cloud", base_url="https://ollama.com/v1", api_key="k")
     assert out == [
@@ -89,9 +89,9 @@ async def test_kilocode_free_flag_from_pricing_and_suffix():
     out = await list_models(client, kind="kilocode",
                             base_url="https://api.kilo.ai/api/gateway", api_key="k")
     assert out == [
-        {"id": "stepfun/step-3.7-flash:free", "free": True},   # по суффиксу, несмотря на цену
-        {"id": "poolside/laguna-m.1", "free": True},           # по нулевой цене
-        {"id": "anthropic/claude-sonnet-4.5", "free": False},  # платная
+        {"id": "stepfun/step-3.7-flash:free", "free": True},
+        {"id": "poolside/laguna-m.1", "free": True},
+        {"id": "anthropic/claude-sonnet-4.5", "free": False},
     ]
     assert client.calls[0]["url"] == "https://api.kilo.ai/api/gateway/models"
 
@@ -111,7 +111,7 @@ async def test_embedding_listing_gemini_and_generic():
 
     client = _FakeClient({"data": [{"id": "nomic-embed-text"}, {"id": "bge-m3"}, {"id": "llama-4-scout"}]})
     out2 = await list_models(client, kind="ollama", base_url="http://u/v1", api_key="", category="embedding")
-    assert out2 == [{"id": "nomic-embed-text", "free": True}, {"id": "bge-m3", "free": True}]  # чат отсеян
+    assert out2 == [{"id": "nomic-embed-text", "free": True}, {"id": "bge-m3", "free": True}]
 
 
 async def test_embedding_openrouter_uses_modality_endpoint():
@@ -127,8 +127,8 @@ async def test_embedding_openrouter_uses_modality_endpoint():
     assert client.calls[0]["params"] == {"output_modalities": "embeddings"}
     assert out == [
         {"id": "openai/text-embedding-3-large", "free": False},
-        {"id": "sentence-transformers/all-minilm-l12-v2", "free": True},   # без substring — взят эндпоинтом
-        {"id": "nvidia/llama-nemotron-embed-vl-1b-v2:free", "free": True}, # :free суффикс
+        {"id": "sentence-transformers/all-minilm-l12-v2", "free": True},
+        {"id": "nvidia/llama-nemotron-embed-vl-1b-v2:free", "free": True},
     ]
 
 
@@ -139,7 +139,7 @@ async def test_speech_listing_groq_and_gemini_guard():
         {"id": "whisper-large-v3"},
         {"id": "whisper-large-v3-turbo"},
         {"id": "distil-whisper-large-v3-en"},
-        {"id": "llama-4-scout"},  # чат — отсеян
+        {"id": "llama-4-scout"},
     ]})
     out = await list_models(client, kind="groq", base_url="https://api.groq.com/openai/v1",
                             api_key="k", category="speech")
@@ -155,7 +155,7 @@ async def test_speech_listing_groq_and_gemini_guard():
     out2 = await list_models(gclient, kind="gemini",
                              base_url="https://generativelanguage.googleapis.com/v1beta/openai",
                              api_key="g", category="speech")
-    assert out2 == []  # gemini не speech-провайдер
+    assert out2 == []
 
 
 async def test_gemini_native_endpoint_and_filter():
@@ -174,7 +174,6 @@ async def test_gemini_native_endpoint_and_filter():
     assert call["headers"]["x-goog-api-key"] == "g"
 
 
-# --- роут POST /admin/llm-provider-types/{type}/models ---
 
 
 async def test_models_by_type_unknown_type_404():

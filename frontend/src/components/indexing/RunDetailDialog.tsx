@@ -11,8 +11,6 @@ import { runDuration, runStatus } from "@/components/indexing/status";
 
 const fmt = (iso: string | null): string => (iso ? formatDateTimeSec(iso) : "—");
 
-/** Деталка одного прогона индексатора: полный error (не обрезанный) + метрики. Данные — из списка
- *  (доп. запрос не нужен), поэтому просто принимаем объект run. */
 export function RunDetailDialog({ run, onClose }: { run: IndexingRun | null; onClose: () => void }) {
   const st = run ? runStatus(run.status) : null;
   return (
@@ -66,7 +64,6 @@ export function RunDetailDialog({ run, onClose }: { run: IndexingRun | null; onC
   );
 }
 
-// Строка «метка — значение» одна под другой (по просьбе владельца: сетка была нечитаемой).
 function Row({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
   return (
     <div className="flex items-center justify-between gap-4 px-3 py-2">

@@ -23,7 +23,6 @@ from .services.llm_providers import seed_default_providers
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Идемпотентный сид дефолтного аккаунта (Срез 1 — один аккаунт), чтобы он был в админке.
     async with SessionLocal() as session:
         await get_or_seed_default(
             session,
@@ -33,12 +32,8 @@ async def lifespan(app: FastAPI):
             use_proxy=settings.use_proxy,
             proxy_type=settings.proxy_type,
         )
-        # Пресеты LLM-провайдеров (без ключей) — чтобы в админке было что включить и куда вставить ключ.
         await seed_default_providers(session)
-        # Пресеты RSS-лент (Hacker News и т.п.) — единая лента источников с TG.
         await seed_default_feeds(session)
-    # Фоновый RSS-поллер (ленты → messages) и архиватор под надзором Supervisor: падение корутины
-    # логируется и перезапускается, а не глотается молча. На shutdown — корректная отмена с ожиданием.
     poller = Supervisor(run_poller, "rss-poller")
     archiver = Supervisor(run_archiver, "archiver")
     try:
@@ -56,11 +51,9 @@ app.add_middleware(
     allow_headers=["*"],
 )
 app.include_router(api_v1_router)
-app.include_router(llm_proxy_router)  # OpenAI-совместимый прокси для Hermes (/llmproxy/v1)
+app.include_router(llm_proxy_router)
 
-# Каталог загруженных бандлов (общий volume с listener) — backend пишет, listener читает.
 os.makedirs(settings.bundles_dir, exist_ok=True)
 
-# Скачанные медиа — статикой (общий volume с listener). Каталог должен существовать до mount.
 os.makedirs(settings.media_dir, exist_ok=True)
 app.mount("/api/v1/media", StaticFiles(directory=settings.media_dir), name="media")

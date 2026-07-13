@@ -11,8 +11,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal
 
-# Служебные ключи тела chat/completions — extra_params их переопределять НЕ может
-# (защита и на валидации схем, и при мердже в adapt_request).
 PROTECTED_BODY_KEYS = frozenset({"model", "messages", "stream", "tools", "tool_choice", "stream_options"})
 
 TokenParam = Literal["max_tokens", "max_completion_tokens"]
@@ -22,16 +20,14 @@ TokenParam = Literal["max_tokens", "max_completion_tokens"]
 class ProviderType:
     id: str
     title: str
-    base_url: str | None        # None — обязателен от клиента (openai_compat)
-    base_url_editable: bool     # False — фиксирован реестром, клиентское значение игнорируется
-    needs_key: bool             # False — работает без API-ключа (Ollama его игнорирует)
-    token_param: TokenParam     # каким ключом слать output-cap
-    supports_extra_params: bool  # JSON доп-параметров тела (только generic)
-    categories: frozenset[str]   # вкладки, для которых тип годится: chat | embedding | speech
+    base_url: str | None
+    base_url_editable: bool
+    needs_key: bool
+    token_param: TokenParam
+    supports_extra_params: bool
+    categories: frozenset[str]
 
 
-# Порядок словаря = порядок в UI формы добавления. categories — какие категории (вкладки) поддержаны:
-# chat есть у всех; embedding — у кого есть эмбеддинг-модели; speech — распознавание речи (whisper).
 REGISTRY: dict[str, ProviderType] = {
     t.id: t
     for t in (

@@ -12,8 +12,6 @@ import { ConnectionSection, ModelSection, TestSection } from "./ProviderSections
 import { useProviderModels } from "./useProviderModels";
 import { type Role, StatusChip, useCooldownTick } from "./status";
 
-/** Деталка провайдера (/model/{uuid}): всё редактирование и «большие данные» — здесь,
- * список остаётся компактным. Провайдер деривируется из поллящегося списка → квоты/кулдаун живые. */
 export function ProviderDetailDialog({
   p,
   role,
@@ -69,14 +67,14 @@ function Body({
   onTested: () => void | Promise<void>;
   onDelete: () => void | Promise<void>;
 }) {
-  // Правила типа (реестр с сервера); нет данных о типе → консервативно как раньше (ключ нужен).
+
   const needsKey = typeInfo ? typeInfo.needs_key : true;
-  const isChat = p.category === "chat"; // reasoning-режим — только у чат-моделей
-  // ЕДИНАЯ проверка (запрос модели + лимиты) — для chat и embedding; speech пока нет (нужен аудио-вход).
+  const isChat = p.category === "chat"; 
+
   const isTestable = p.category !== "speech";
 
   const { models, refreshing } = useProviderModels(p.id, p.api_key_set, needsKey);
-  useCooldownTick(p); // живой счётчик кулдауна между поллингами
+  useCooldownTick(p); 
 
   return (
     <>

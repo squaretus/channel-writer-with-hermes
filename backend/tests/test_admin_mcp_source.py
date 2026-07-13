@@ -6,7 +6,7 @@ def test_tool_source_reads_tool_file():
     """Для реального тула отдаётся содержимое его файла (видна сигнатура функции)"""
     src = _tool_source("get_pending")
     assert "async def get_pending" in src
-    assert "@tool(" in src  # файл целиком, с декоратором регистрации
+    assert "@tool(" in src
 
 
 def test_tool_source_missing_tool_is_empty():
@@ -35,4 +35,4 @@ async def test_route_descriptions_are_cleandoced():
     multiline = [t.description for t in tools if "\n" in t.description]
     assert multiline, "ожидались многострочные docstring'и тулов"
     for d in multiline:
-        assert inspect.cleandoc(d) == d  # уже чистые: повторный cleandoc ничего не меняет
+        assert inspect.cleandoc(d) == d

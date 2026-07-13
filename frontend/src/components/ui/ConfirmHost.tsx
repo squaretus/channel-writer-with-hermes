@@ -14,9 +14,6 @@ import {
 } from "@/lib/confirm";
 import { Button } from "@/components/ui/button";
 
-/** Единая модалка подтверждения. Монтируется ОДИН раз в корневом layout; открывается императивно
- * через `confirmAction()`/`openConfirm()` из lib/confirm (как toast). Кнопки — {текст, тон, действие,
- * куда ведёт}. Закрытие overlay/Esc/крестиком = dismiss (для confirmAction → false). */
 export function ConfirmHost() {
   const state = useSyncExternalStore(subscribeConfirm, getConfirm, getServerConfirm);
   const router = useRouter();
@@ -24,7 +21,7 @@ export function ConfirmHost() {
 
   async function click(b: ConfirmButton) {
     await b.onClick?.();
-    closeConfirm(false); // обработано кнопкой → не dismiss
+    closeConfirm(false); 
     if (b.href) router.push(b.href);
   }
 

@@ -30,7 +30,6 @@ async def get_pending(limit: int = 5, offset: int = 0, query: str | None = None)
         news = [m for m in rows if not is_ad(m.title, m.text)]
         return {"news": [_msg_dict(m) for m in news], "showing": len(news),
                 "total_pending": total, "has_more": False}
-    # Фильтруем рекламу/промо ДО агента: тянем с запасом (окно покрывает и offset), отсеиваем is_ad.
     async with SessionLocal() as session:
         rows = await messages_svc.list_pending(session, limit=(offset + limit) * 6)
         total = await messages_svc.count_pending(session)
@@ -38,6 +37,6 @@ async def get_pending(limit: int = 5, offset: int = 0, query: str | None = None)
     return {
         "news": [_msg_dict(m) for m in news],
         "showing": len(news),
-        "total_pending": total,  # всего неразобранных (до фильтра рекламы) — есть куда листать
+        "total_pending": total,
         "has_more": offset + len(news) < total,
     }

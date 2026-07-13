@@ -18,7 +18,6 @@ from ..models.llm_provider import LlmProvider
 from .llm_models import list_models
 from .provider_types import needs_key
 
-# Ссылки на фоновые таски — иначе GC соберёт create_task до выполнения.
 _bg_tasks: set[asyncio.Task] = set()
 
 
@@ -39,10 +38,10 @@ async def refresh_provider_models(provider_id: uuid.UUID) -> None:
                 models = await list_models(
                     client, kind=kind, base_url=base_url, api_key=api_key, category=category
                 )
-            models.sort(key=lambda x: (not x["free"], x["id"]))  # бесплатные — сверху
+            models.sort(key=lambda x: (not x["free"], x["id"]))
             error = ""
         except Exception as e:  # noqa: BLE001 — сеть/парсинг
-            models, error = None, str(e)[:200]  # None → сохранить прежний кэш
+            models, error = None, str(e)[:200]
 
     async with SessionLocal() as session:
         p = await session.get(LlmProvider, provider_id)

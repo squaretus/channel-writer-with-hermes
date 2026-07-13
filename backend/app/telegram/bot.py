@@ -13,12 +13,7 @@ from typing import NamedTuple
 
 import httpx
 
-# Лимиты Telegram Bot API: подпись у sendPhoto ≤1024 симв., текст у sendMessage ≤4096.
 TG_CAPTION_LIMIT = 1024
-# Публичный хост картинок для link-preview: даёт URL, который скачивает Telegram (его серверы вне РФ) и
-# рисует картинку СВЕРХУ — так «картинка + длинный текст» влезают в ОДНО сообщение (обход лимита подписи 1024).
-# telegra.ph заблокирован DPI по SNI (даже с пином IP), поэтому uguu.se: доступен, без ключа. Файл временный
-# (~часы), но Telegram кэширует превью при отправке → в посте картинка сохраняется.
 UGUU_UPLOAD = "https://uguu.se/upload.php"
 
 
@@ -195,10 +190,10 @@ async def edit_post(bot_token: str, chat_id: str, message_id: int, text: str,
         return await edit_message_text(bot_token, chat_id, message_id, html_text,
                                        parse_mode="HTML", link_preview_url=link_preview_url)
     except RuntimeError:
-        pass  # вероятно это фото+подпись — правим подпись
+        pass
     try:
         return await edit_message_caption(bot_token, chat_id, message_id, html_text, parse_mode="HTML")
-    except RuntimeError:  # HTML не распарсился — чистым текстом
+    except RuntimeError:
         try:
             return await edit_message_text(bot_token, chat_id, message_id, text, parse_mode=None,
                                            link_preview_url=link_preview_url)
@@ -237,28 +232,28 @@ async def send_post(
     html_text = md_to_html(text)
     has_media = bool(media_path) and Path(media_path).is_file()
 
-    if has_media and len(text) <= TG_CAPTION_LIMIT:  # фото+подпись одним сообщением
+    if has_media and len(text) <= TG_CAPTION_LIMIT:
         try:
             mid = await send_photo(bot_token, chat_id, media_path, caption=html_text, parse_mode="HTML")
         except RuntimeError:
             mid = await send_photo(bot_token, chat_id, media_path, caption=text[:TG_CAPTION_LIMIT])
         return SentPost(main_id=mid, photo_id=mid)
 
-    if has_media:  # длинный пост с картинкой — пробуем ОДИН пост: картинка сверху через публичный хост+превью
+    if has_media:
         preview = await upload_image_public(media_path)
         if preview:
             try:
                 mid = await send_message(bot_token, chat_id, html_text, parse_mode="HTML", link_preview_url=preview)
                 return SentPost(main_id=mid, photo_id=None, preview_url=preview)
             except RuntimeError:
-                pass  # превью не прошло — падаем в двухсообщенный фолбэк
+                pass
 
     photo_id: str | None = None
-    if has_media:  # фолбэк: картинка отдельным сообщением, полный текст ниже
+    if has_media:
         try:
             photo_id = await send_photo(bot_token, chat_id, media_path, caption="")
         except RuntimeError:
-            photo_id = None  # без картинки, но с полным текстом — лучше, чем обрезанный пост
+            photo_id = None
 
     try:
         main_id = await send_message(bot_token, chat_id, html_text, parse_mode="HTML")

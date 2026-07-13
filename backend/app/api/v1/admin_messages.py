@@ -15,7 +15,6 @@ from ...services.sse import message_event_stream, sse_headers
 
 router = APIRouter(prefix="/admin", tags=["messages"])
 
-# Простой cap одновременных SSE-стримов (как в blik).
 _active_streams = 0
 
 
@@ -60,7 +59,7 @@ async def update_message_status(
 async def delete_message(message_id: uuid.UUID, session: AsyncSession = Depends(get_session)):
     try:
         ok = await messages_svc.delete_message(session, message_id)
-    except ValueError as e:  # новость привязана к посту — конфликт, не удаляем
+    except ValueError as e:
         raise HTTPException(status_code=409, detail=str(e))
     if not ok:
         raise HTTPException(status_code=404, detail="message not found")

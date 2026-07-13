@@ -53,15 +53,15 @@ def test_backoff_cycles_growth_and_cap():
     assert backoff_cycles(1) == 1
     assert backoff_cycles(2) == 2
     assert backoff_cycles(3) == 4
-    assert backoff_cycles(100) == 30  # потолок
+    assert backoff_cycles(100) == 30
 
 
 def test_tick_failed_decrements_and_releases_ready():
     failed = {"a": {"attempts": 1, "cooldown": 1}, "b": {"attempts": 2, "cooldown": 3}}
     ready = tick_failed(failed)
-    assert ready == {"a"}  # cooldown 1→0 → готов к ретраю, ушёл из failed
+    assert ready == {"a"}
     assert "a" not in failed
-    assert failed["b"]["cooldown"] == 2  # ещё ждёт
+    assert failed["b"]["cooldown"] == 2
 
 
 async def test_supervisor_restarts_on_crash():

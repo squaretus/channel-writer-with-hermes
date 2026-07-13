@@ -17,7 +17,6 @@ export default function CronPage() {
   const [unavailable, setUnavailable] = useState(false);
   const [loading, setLoading] = useState(true);
 
-  // деталка ↔ URL /cron/{name}: задача деривируется из списка (без ремоунта)
   const route = useDialogRoute("/cron");
   const selected = route.param ? (jobs.find((j) => j.name === route.param) ?? null) : null;
   const notFound = Boolean(route.param) && !loading && jobs.length > 0 && !selected;
@@ -100,7 +99,6 @@ export default function CronPage() {
   );
 }
 
-/* ── Строка списка ── */
 function CronRow({ job, onClick }: { job: CronJob; onClick: () => void }) {
   const paused = isPaused(job);
   return (

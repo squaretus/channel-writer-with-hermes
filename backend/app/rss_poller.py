@@ -65,11 +65,10 @@ async def poll_feed(client: httpx.AsyncClient, feed) -> int:
             new_id = await messages_svc.save_message(session, None, fields, commit=False)
             if new_id is not None:
                 added += 1
-        await session.commit()  # один commit на ленту (было — на каждую запись)
+        await session.commit()
     return added
 
 
-# Сколько лент опрашиваем параллельно (fetch/parse/download — I/O-bound; не долбим сеть без предела).
 _FEED_CONCURRENCY = 5
 
 

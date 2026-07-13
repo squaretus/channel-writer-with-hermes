@@ -60,10 +60,10 @@ function Body({
     setSaving(true);
     setSaveError(null);
     try {
-      await onSave(post.id, draft.trim()); // dirty сравнивается по trim — шлём то же самое
+      await onSave(post.id, draft.trim()); 
       setEditing(false);
     } catch (e) {
-      setSaveError(String(e)); // текст не теряем — остаёмся в режиме редактирования
+      setSaveError(String(e)); 
     } finally {
       setSaving(false);
     }

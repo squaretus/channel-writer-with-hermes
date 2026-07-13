@@ -6,7 +6,6 @@ from __future__ import annotations
 
 from app.mcp import mcp
 
-# Ре-экспорт чистых хелперов для тестов (tests/test_mcp_media.py импортирует их отсюда).
 from app.mcp.helpers import _channel_post_url, _media_path, _newest_image  # noqa: F401
 
 if __name__ == "__main__":

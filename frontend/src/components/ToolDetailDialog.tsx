@@ -7,7 +7,6 @@ import type { McpTool } from "@/lib/types";
 import { usedExact } from "@/lib/usedAgo";
 import { CodeBlock } from "@/components/ui/CodeBlock";
 
-// Читаемый тип параметра из JSON-schema: прямой type, либо не-null варианты anyOf, иначе any.
 function paramType(p: { type?: string; anyOf?: { type?: string }[] }): string {
   if (p.type) return p.type;
   const ts = (p.anyOf ?? []).map((a) => a.type).filter((t): t is string => !!t && t !== "null");

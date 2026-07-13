@@ -65,7 +65,7 @@ async def delete_account(session: AsyncSession, account_id: uuid.UUID) -> bool:
     bundle_dir = acc.bundle_dir
     await session.delete(acc)
     await session.commit()
-    _cleanup_bundle(bundle_dir)  # снести загруженный бандл (секреты), если он в BUNDLES_DIR
+    _cleanup_bundle(bundle_dir)
     return True
 
 

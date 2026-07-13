@@ -26,7 +26,7 @@ def test_friendly_ru_schedule_kinds():
     assert _friendly_ru({"kind": "interval", "minutes": 30}) == "каждые 30 мин"
     assert _friendly_ru({"kind": "cron", "expr": "0 9 * * *"}) == "cron: 0 9 * * *"
     assert _friendly_ru({"kind": "once", "run_at": "2026-07-10T09:00:00+00:00"}).startswith("однократно")
-    assert _friendly_ru({"display": "every 3h"}) == "every 3h"  # фолбэк
+    assert _friendly_ru({"display": "every 3h"}) == "every 3h"
 
 
 def test_list_jobs_normalizes_fields(tmp_path):
@@ -51,7 +51,7 @@ def test_list_jobs_normalizes_fields(tmp_path):
 
 def test_list_jobs_unavailable_on_missing_or_broken(tmp_path):
     """Нет файла / битый JSON / пустой путь → мягкий unavailable (заглушка), не исключение"""
-    assert list_jobs(str(tmp_path))["unavailable"] is True  # jobs.json нет
+    assert list_jobs(str(tmp_path))["unavailable"] is True
     assert list_jobs("")["unavailable"] is True
     (tmp_path / "jobs.json").write_text("{битый", encoding="utf-8")
     assert list_jobs(str(tmp_path))["unavailable"] is True
@@ -87,10 +87,10 @@ def state_db(tmp_path):
 def test_job_runs_filters_by_name_prefix(state_db):
     """История прогонов: только cron-сессии этой задачи (title-префикс), свежие сверху"""
     runs = job_runs(state_db, "tgchan-pipeline")
-    assert [r["session_id"] for r in runs] == ["cron_h_1", "cron_h_2"]  # retro и telegram отсеяны
+    assert [r["session_id"] for r in runs] == ["cron_h_1", "cron_h_2"]
     assert runs[0]["started_at"].tzinfo is not None
     assert job_runs(state_db, "tgchan-retro")[0]["session_id"] == "cron_h_3"
-    assert job_runs("", "tgchan-pipeline") == []  # нет пути → пусто
+    assert job_runs("", "tgchan-pipeline") == []
 
 
 def test_job_runs_limit(state_db):

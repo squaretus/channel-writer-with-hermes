@@ -16,7 +16,6 @@ from __future__ import annotations
 
 from .provider_types import PROTECTED_BODY_KEYS, token_param
 
-# Ключи, которыми Hermes управляет reasoning — снимаем их все, потом ставим свою правильную форму.
 _STRIP_TOP = ("reasoning_effort", "reasoning", "think", "thinking", "thinking_config",
              "include_reasoning", "chat_template_kwargs")
 _STRIP_EXTRA = ("google", "reasoning", "thinking", "thinking_config")
@@ -38,17 +37,16 @@ def strip_reasoning(body: dict) -> dict:
 def _apply_reasoning(body: dict, kind: str, effort: str, has_tools: bool, model: str) -> None:
     effort = (effort or "off").strip().lower()
     if kind == "gemini":
-        # Gemini 2.5 думает по умолчанию; "off"/"none" гасят thinking, иначе — уровень.
         body["reasoning_effort"] = "none" if effort in ("off", "none") else effort
         return
     if effort == "off":
-        return  # не-reasoning модель (Groq llama / OpenRouter instruct) — не слать ничего
+        return
     if kind == "openrouter":
         body["reasoning"] = {"effort": effort}
     elif kind == "groq":
         body["reasoning_effort"] = effort
         if has_tools and "gpt-oss" not in (model or ""):
-            body["reasoning_format"] = "hidden"  # Groq требует parsed/hidden при tools (кроме gpt-oss)
+            body["reasoning_format"] = "hidden"
     else:
         body["reasoning_effort"] = effort
 

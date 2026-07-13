@@ -43,7 +43,6 @@ async def test_poll_feed_commits_once_per_feed_and_counts_new(monkeypatch):
     added считает только новые."""
     session = _Session()
     save_calls: list = []
-    # parse_entry отдаёт по одной записи из очереди; 'dup' → save_message вернёт None (дубль).
     entries_fields = [({"hash": "a"}, None), ({"hash": "dup"}, None), ({"hash": "b"}, None)]
 
     monkeypatch.setattr(rss_poller, "assert_public_url_async", _noop)
@@ -66,6 +65,6 @@ async def test_poll_feed_commits_once_per_feed_and_counts_new(monkeypatch):
     feed = types.SimpleNamespace(id=uuid.uuid4(), url="https://ex.com/feed", title="Лента")
     added = await rss_poller.poll_feed(_Client(), feed)
 
-    assert added == 2  # дубль не считаем
-    assert session.commits == 1  # один commit на ленту (не на запись)
-    assert save_calls == [False, False, False]  # запись в батче, без промежуточных коммитов
+    assert added == 2
+    assert session.commits == 1
+    assert save_calls == [False, False, False]

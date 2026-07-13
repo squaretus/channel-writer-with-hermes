@@ -1,4 +1,4 @@
-/** Skeleton первой загрузки: размеры совпадают с контентом (без CLS). */
+
 export function UsageSkeleton() {
   return (
     <div className="space-y-5" aria-hidden>

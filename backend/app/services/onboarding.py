@@ -9,9 +9,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-# Заголовок файла SQLite: Telethon хранит сессию именно в SQLite.
 _SQLITE_MAGIC = b"SQLite format 3\x00"
-# Конвенция PySocks (как в bundle.parse_proxy): числовой тип прокси → строка.
 _PROXY_TYPES = {1: "socks4", 2: "socks5", 3: "http"}
 
 
@@ -75,7 +73,7 @@ def store_bundle(
     (d / f"{ref}.json").write_bytes(creds_raw)
     (d / f"{ref}_telethon.session").write_bytes(session_raw)
     for name, blob in (extras or {}).items():
-        safe = Path(name).name  # только имя файла — без обхода каталога
+        safe = Path(name).name
         if safe:
             (d / safe).write_bytes(blob)
     return str(d)

@@ -33,7 +33,7 @@ async def web_search(query: str, limit: int = 5, time_range: str = "year") -> di
             "title": (x.get("title") or "").strip(),
             "url": x.get("url") or "",
             "snippet": (x.get("content") or "").strip()[:300],
-            "date": x.get("publishedDate"),  # дата публикации, если SearXNG её отдал (для проверки свежести)
+            "date": x.get("publishedDate"),
         }
         for x in rows[: max(1, min(limit, 15))]
         if x.get("url")

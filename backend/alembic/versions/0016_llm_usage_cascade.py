@@ -17,7 +17,7 @@ _FK = "llm_usage_provider_id_fkey"
 
 
 def upgrade() -> None:
-    op.execute("DELETE FROM llm_usage WHERE provider_id IS NULL")  # сироты прежних удалений
+    op.execute("DELETE FROM llm_usage WHERE provider_id IS NULL")
     op.drop_constraint(_FK, "llm_usage", type_="foreignkey")
     op.create_foreign_key(
         _FK, "llm_usage", "llm_providers", ["provider_id"], ["id"], ondelete="CASCADE"

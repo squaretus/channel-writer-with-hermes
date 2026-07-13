@@ -10,8 +10,6 @@ NOW = datetime(2026, 7, 6, 12, 0, tzinfo=timezone.utc)
 def test_strip_html_removes_tags_and_entities():
     assert strip_html("<p>Привет <b>мир</b> и друзья</p>") == "Привет мир и друзья"
     assert strip_html(None) == ""
-    # HTML-сущности декодируются полностью (не только &amp;/&lt;): числовые (&#8230; = …) и именованные.
-    # Иначе в plain-тексте диалога торчит сырое «[&#8230;]» (хвост тизера The Verge).
     assert strip_html("including a [&#8230;]") == "including a […]"
     assert strip_html("R&amp;D &laquo;тест&raquo;") == "R&D «тест»"
 
@@ -49,7 +47,7 @@ def test_parse_entry_builds_message_fields_with_rss_source():
     entry = {"title": "GPT-6 вышла", "link": "https://news/1", "summary": "<p>Кратко</p>"}
     fields, image = parse_entry(entry, feed_title="Hacker News", host="hnrss.org", now=NOW)
     assert fields["source_type"] == "rss"
-    assert fields["account_id"] if fields.get("account_id") else True  # account_id не задаётся тут
+    assert fields["account_id"] if fields.get("account_id") else True
     assert fields["channel_key"] == "rss:hnrss.org"
     assert fields["channel_title"] == "Hacker News"
     assert fields["title"] == "GPT-6 вышла"

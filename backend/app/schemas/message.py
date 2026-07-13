@@ -27,7 +27,6 @@ class MessageOut(BaseModel):
     @field_validator("media", mode="before")
     @classmethod
     def _coerce_media(cls, v):
-        # Старые строки могли хранить {} (dict) — приводим к списку.
         return v if isinstance(v, list) else []
 
 

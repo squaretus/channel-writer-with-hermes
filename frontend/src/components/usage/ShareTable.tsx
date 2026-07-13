@@ -1,8 +1,6 @@
 import { NUM } from "@/lib/format";
 import type { UsageSummaryItem } from "@/lib/types";
 
-/** «Доля за период»: простой табличный формат провайдер → токены (решение владельца 09.07.2026:
- * донат и бары дублировали таймлайн; проценты — текстом, не только цветом). */
 export function ShareTable({
   summary,
   colorOf,
@@ -10,7 +8,7 @@ export function ShareTable({
   summary: UsageSummaryItem[];
   colorOf: (label: string) => string;
 }) {
-  const parts = summary.filter((s) => s.total_tokens > 0); // summary уже отсортирован по токенам
+  const parts = summary.filter((s) => s.total_tokens > 0); 
   const total = parts.reduce((a, s) => a + s.total_tokens, 0);
   return (
     <div className="rounded-xl border border-border-subtle bg-bg-secondary p-4">

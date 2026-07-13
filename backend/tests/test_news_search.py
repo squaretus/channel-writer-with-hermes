@@ -15,7 +15,6 @@ def _post(status="draft"):
     return types.SimpleNamespace(id=uuid.uuid4(), status=status, title="t")
 
 
-# --- новости ---
 
 def _patch_msgs(monkeypatch, *, ilike=None, by_ids=None):
     async def fake_search_by_text(_s, *, query, statuses, limit):
@@ -53,7 +52,7 @@ async def test_vector_first_then_ilike_deduped(monkeypatch):
 
 
 async def test_vector_wrong_status_dropped(monkeypatch):
-    posted = _msg(status="posted")  # вернул вектор, но ищем pending → отсеять
+    posted = _msg(status="posted")
     ilike_hit = _msg()
     _patch_msgs(monkeypatch, ilike=[ilike_hit], by_ids=[posted])
 
@@ -79,7 +78,6 @@ async def test_ranker_error_falls_back_to_ilike(monkeypatch):
     assert res == [ilike_hit]
 
 
-# --- посты (дедуп) ---
 
 async def test_search_posts_hybrid(monkeypatch):
     vp, ilike_post = _post(), _post(status="posted")
@@ -99,4 +97,4 @@ async def test_search_posts_hybrid(monkeypatch):
     res = await news_search.search_posts(
         object(), query="тема", statuses=["draft", "posted"], limit=10, ranker=ranker
     )
-    assert res == [vp, ilike_post]  # вектор-пост первым, затем ilike-only
+    assert res == [vp, ilike_post]

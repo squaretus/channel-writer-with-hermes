@@ -81,7 +81,6 @@ async def hard_delete_post(session: AsyncSession, post: Post) -> list[str]:
     return warnings
 
 
-# Лимит обычного текстового сообщения Telegram (caption-лимит — tg_bot.TG_CAPTION_LIMIT = 1024).
 TG_TEXT_LIMIT = 4096
 
 
@@ -99,7 +98,6 @@ def validate_post_text(post: Post, text: str) -> None:
 
     Пустой текст запрещён; длину проверяем по тому, что РЕАЛЬНО уйдёт в канал
     (strip_for_channel), т.к. bot.py молча режет caption до 1024 — отказываем ДО бота."""
-    # Локальный импорт: app.mcp.helpers на уровне модуля затянул бы app.mcp → tools → цикл.
     from app.mcp.helpers import _post_layout
     from app.telegram.normalize import strip_for_channel
 
@@ -138,7 +136,6 @@ async def edit_posted_text(session: AsyncSession, post: Post, text: str) -> None
     БД не трогаем). Переиспользует bot.edit_post (text → caption → plain; у фото+подпись caption
     режется до 1024). Для поста-с-превью перезаливаем локальную картинку (uguu-ссылка протухает),
     чтобы правка текста не сбросила картинку сверху — как в MCP edit_post."""
-    # Локальный импорт: app.mcp.helpers на уровне модуля затянул бы app.mcp → tools → циклический импорт.
     from app.mcp.helpers import _post_preview_url
     from app.telegram.normalize import strip_for_channel
 

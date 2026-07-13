@@ -54,8 +54,8 @@ async def test_header_message_has_draft_id_and_topic(_capture):
     )
     header = _capture[0][0]
     assert "Предложение нового поста" in header
-    assert "019f4d31-14d2-7e0c-8dda-ed4643330622" in header  # полный draft_id, не обрезок
-    assert "Про важную тему X" in header  # Тема = summary
+    assert "019f4d31-14d2-7e0c-8dda-ed4643330622" in header
+    assert "Про важную тему X" in header
 
 
 @pytest.mark.asyncio
@@ -69,7 +69,7 @@ async def test_post_message_carries_body_and_sources(_capture):
     )
     body = _capture[1][0]
     assert "тело поста" in body
-    assert "https://example.com/a" in body  # источник в конце ТОГО ЖЕ сообщения
+    assert "https://example.com/a" in body
 
 
 @pytest.mark.asyncio

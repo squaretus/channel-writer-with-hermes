@@ -21,7 +21,6 @@ depends_on = None
 
 
 def upgrade() -> None:
-    # существующие новости остаются с embedded_at=NULL → фоновый индексатор подхватит их (бэкфилл)
     op.add_column("messages", sa.Column("embedded_at", sa.DateTime(timezone=True), nullable=True))
     op.add_column("messages", sa.Column("embedded_status", sa.String(20), nullable=True))
     op.add_column("messages", sa.Column("embed_model", sa.String(120), nullable=True))

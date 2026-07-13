@@ -18,9 +18,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
-// Пункты меню ручных переходов. ИСТОЧНИК ИСТИНЫ — MANUAL_TRANSITIONS на сервере
-// (backend/app/services/messages.py): PATCH проверяет переход и отдаёт 422 на запрещённый;
-// здесь только зеркало для отрисовки меню. В posted вручную нельзя — его ставит система.
 const TRANSITIONS: Record<string, string[]> = {
   pending: ["rejected", "archived"],
   rejected: ["pending", "archived"],
@@ -28,8 +25,6 @@ const TRANSITIONS: Record<string, string[]> = {
   posted: ["pending"],
 };
 
-/** Inline-смена статуса новости: пилюля-триггер → dropdown целевых статусов, PATCH без кнопок
- * сохранения (оптимистику делает страница). stopPropagation — чтобы клик не открывал строку. */
 export function StatusSelect({
   status,
   onChange,

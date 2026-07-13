@@ -27,9 +27,6 @@ def upgrade() -> None:
     from sqlalchemy.util import await_only
 
     bind = op.get_bind()
-    # Идемпотентность: если старая версия воркера уже накатила схему (`procrastinate schema --apply`),
-    # объекты procrastinate_* уже есть, а schema.sql создаёт их БЕЗ IF NOT EXISTS → повторное применение
-    # упало бы. В этом случае пропускаем (схема уже стоит).
     if "procrastinate_jobs" in sa.inspect(bind).get_table_names():
         return
 

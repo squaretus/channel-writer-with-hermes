@@ -18,7 +18,6 @@ import { ProviderEditor } from "@/components/model/ProviderEditor";
 import { ProviderRow } from "@/components/model/ProviderRow";
 import type { Role } from "@/components/model/status";
 
-// Rounded-with-icons (originui): пилюли, активная — бренд-азур (bg-primary = accent).
 const triggerCls =
   "rounded-full data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-none";
 
@@ -29,7 +28,6 @@ export default function ModelPage() {
   const [adding, setAdding] = useState(false);
   const [tab, setTabState] = useState<ProviderCategory>("chat");
 
-  // Реестр типов статичен — грузим один раз (форма добавления и деталка строятся по нему).
   useEffect(() => {
     api
       .listProviderTypes()
@@ -37,7 +35,6 @@ export default function ModelPage() {
       .catch((e) => toast.error(`Не удалось загрузить типы провайдеров: ${e}`));
   }, []);
 
-  // Активная вкладка ↔ URL (?tab=) через history (как useDialogRoute) — deep-link/refresh сохраняют её.
   useEffect(() => {
     const t = new URLSearchParams(window.location.search).get("tab");
     if (t === "embedding" || t === "speech") setTabState(t);
@@ -48,18 +45,17 @@ export default function ModelPage() {
     window.history.replaceState(null, "", t === "chat" ? "/model" : `/model?tab=${t}`);
   }
 
-  // деталка ↔ URL /model/{uuid}: провайдер деривируется из поллящегося списка → живые квоты в деталке
   const route = useDialogRoute("/model");
   const selected = route.param ? (providers.find((p) => p.id === route.param) ?? null) : null;
   const notFound = Boolean(route.param) && !loading && providers.length > 0 && !selected;
-  // Открытый провайдер задаёт вкладку (его категория), иначе — выбранная владельцем.
+
   const activeTab: ProviderCategory = selected ? selected.category : tab;
   const visible = providers.filter((p) => p.category === activeTab);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      setProviders(await api.listProviders()); // порядок и роли — с сервера
+      setProviders(await api.listProviders());
     } catch (e) {
       toast.error(`Не удалось загрузить провайдеров: ${e}`);
     } finally {
@@ -69,12 +65,10 @@ export default function ModelPage() {
 
   useEffect(() => {
     load();
-    const t = setInterval(load, 30000); // автообновление статусов квоты
+    const t = setInterval(load, 30000);
     return () => clearInterval(t);
   }, [load]);
 
-  // Роль считает СЕРВЕР (quota-aware), НЕЗАВИСИМО по каждой категории (у каждой вкладки своя цепочка
-  // основной→фолбэки). Единый бейдж — Pill, тон = семантика роли.
   const roleOf = useCallback((p: LlmProvider): Role | null => {
     if (p.role === "primary") return { text: "основной", tone: "accent" };
     if (p.role === "fallback") return { text: `фолбэк ${p.role_index}`, tone: "neutral" };
@@ -92,7 +86,6 @@ export default function ModelPage() {
     }
   }
 
-  // Смена модели: сервер сам проверяет лимит новой модели после PATCH (для чата).
   async function changeModel(id: string, model: string) {
     try {
       await api.updateProvider(id, { model } as never);
@@ -102,7 +95,6 @@ export default function ModelPage() {
     }
   }
 
-  // Атомарный реордеринг на сервере (один запрос вместо двух PATCH); ответ = новый список с ролями.
   async function move(p: LlmProvider, dir: -1 | 1) {
     try {
       setProviders(await api.moveProvider(p.id, dir === -1 ? "up" : "down"));
@@ -114,7 +106,7 @@ export default function ModelPage() {
   async function remove(p: LlmProvider) {
     if (!(await confirmAction({ title: "Удаление провайдера", message: `Удалить провайдер «${p.label}»?`, confirmLabel: "Удалить", variant: "destructive" }))) return;
     try {
-      if (route.param === p.id) route.close(); // сначала URL, потом список
+      if (route.param === p.id) route.close();
       await api.deleteProvider(p.id);
       await load();
     } catch (e) {
@@ -180,7 +172,7 @@ export default function ModelPage() {
             onCancel={() => setAdding(false)}
             onSave={async (body) => {
               try {
-                await api.createProvider(body); // позицию (конец цепочки) назначает сервер
+                await api.createProvider(body);
                 setAdding(false);
                 await load();
               } catch (e) {

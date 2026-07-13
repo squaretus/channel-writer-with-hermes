@@ -14,6 +14,6 @@ async def delete_draft(draft_id: str | None = None) -> dict:
         if draft is None:
             return {"ok": False, "error": err}
         draft_id = str(draft.id)
-        await session.delete(draft)  # post_sources уйдут каскадом; статусы новостей не трогаем
+        await session.delete(draft)
         await session.commit()
     return {"ok": True, "draft_id": draft_id}

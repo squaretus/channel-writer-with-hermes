@@ -9,13 +9,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/* \
     && pip install --no-cache-dir uv pyyaml
 
-# Установка Hermes Agent (не интерактивно — stdin не tty; без Playwright-браузера).
 RUN curl -fsSL https://hermes-agent.nousresearch.com/install.sh -o /tmp/install.sh \
     && bash /tmp/install.sh --skip-setup --skip-browser \
     && rm -f /tmp/install.sh
 
-# Бесплатный веб-поиск (DuckDuckGo, без ключа) — пакет ddgs в venv Hermes (на uv, без pip внутри).
-# Агент ищет первоисточник и контекст под богатый пост (web.search_backend=ddgs — в entrypoint).
 RUN uv pip install --python /usr/local/lib/hermes-agent/venv/bin/python ddgs
 
 COPY SOUL.md /opt/hermes/SOUL.md

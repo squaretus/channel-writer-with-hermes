@@ -11,7 +11,7 @@ import pytest
 
 from app.mcp.helpers import _msg_dict
 
-LONG_TEXT = "Очень длинный текст новости. " * 30  # ~870 символов
+LONG_TEXT = "Очень длинный текст новости. " * 30
 
 
 def _msg(text=LONG_TEXT):

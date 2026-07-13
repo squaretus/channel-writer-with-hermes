@@ -41,7 +41,7 @@ async def list_providers(session: AsyncSession = Depends(get_session)):
 @router.post("/llm-providers", response_model=LlmProviderOut, status_code=201)
 async def create_provider(body: LlmProviderCreate, session: AsyncSession = Depends(get_session)):
     p = await svc.create_provider(session, body)
-    schedule_models_refresh(p.id)  # прогреть кэш моделей в фоне
+    schedule_models_refresh(p.id)
     return svc.to_out(p)
 
 
@@ -51,16 +51,14 @@ async def update_provider(
 ):
     try:
         p = await svc.update_provider(session, provider_id, body)
-    except ValueError as e:  # запрет типа / включение без модели
+    except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e))
     if p is None:
         raise HTTPException(status_code=404, detail="провайдер не найден")
     data = body.model_dump(exclude_unset=True)
     if {"model", "api_key", "base_url"} & data.keys():
-        schedule_models_refresh(provider_id)  # состав моделей мог измениться → обновить кэш
+        schedule_models_refresh(provider_id)
     if "model" in data and (p.category or "chat") == "chat":
-        # Смена модели → проверить лимит ИМЕННО этой модели (chat-only проба). Живой запрос уводим
-        # в фон (до ~20с) — PATCH не ждёт его, отвечает сразу.
         from ...quota_monitor import schedule_provider_check
 
         schedule_provider_check(provider_id)
@@ -120,7 +118,7 @@ async def _models_response(kind: str, base_url: str, api_key: str, category: str
     try:
         async with httpx.AsyncClient(timeout=15) as client:
             out = await list_models(client, kind=kind, base_url=base_url, api_key=api_key, category=category)
-        out.sort(key=lambda x: (not x["free"], x["id"]))  # бесплатные — сверху
+        out.sort(key=lambda x: (not x["free"], x["id"]))
         return {"models": out}
     except Exception as e:  # noqa: BLE001
         return {"models": [], "error": str(e)[:200]}

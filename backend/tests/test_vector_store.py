@@ -11,7 +11,6 @@ def test_collection_name_is_deterministic_and_slugged():
     n2 = vector_store.collection_name("openai_compat", "text-embedding-3-small", 1536)
     assert n1 == n2
     assert n1 == "news__openai_compat__text_embedding_3_small__1536"
-    # разная размерность/модель → разная коллекция
     assert vector_store.collection_name("gemini", "gemini-embedding-001", 3072) != n1
 
 

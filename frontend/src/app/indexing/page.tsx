@@ -58,7 +58,7 @@ export default function IndexingPage() {
     try {
       const r = await api.runIndexing();
       r.queued ? toast.success(r.detail) : toast.info(r.detail);
-      // прогон уходит в очередь воркеру — подтянем историю чуть позже
+
       setTimeout(load, 2000);
     } catch (e) {
       toast.error(`${e}`);
@@ -88,7 +88,7 @@ export default function IndexingPage() {
 
   const s = data?.status;
   const qdrant = s?.qdrant_ok ? "online" : "offline";
-  // размерность вектора зашита в хвост имени коллекции (news__provider__model__DIMS)
+
   const dimsRaw = s?.collection?.split("__").pop();
   const dims = dimsRaw && /^\d+$/.test(dimsRaw) ? dimsRaw : null;
   const runs = data?.runs ?? [];

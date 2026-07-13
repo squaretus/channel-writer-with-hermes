@@ -23,17 +23,17 @@ export default function SourcesPage() {
   const [loading, setLoading] = useState(false);
   const [url, setUrl] = useState("");
   const [title, setTitle] = useState("");
-  const [query, setQuery] = useState(""); // серверный ?q= (ilike по url/названию)
+  const [query, setQuery] = useState(""); 
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(10);
-  const seqRef = useRef(0); // гонкозащита: отбрасываем устаревшие ответы поиска
+  const seqRef = useRef(0); 
 
   const load = useCallback(async () => {
     const seq = ++seqRef.current;
     setLoading(true);
     try {
       const rows = await api.listFeeds(query);
-      if (seq !== seqRef.current) return; // пришёл более свежий запрос — этот ответ устарел
+      if (seq !== seqRef.current) return; 
       setFeeds(rows);
     } catch (e) {
       if (seq === seqRef.current) toast.error(`Не удалось загрузить источники: ${e}`);
@@ -59,7 +59,6 @@ export default function SourcesPage() {
     }
   }
 
-  // Оптимистичный PATCH (title/url/enabled): мгновенно в UI → запрос → реконсиляция/откат.
   const patchFeed = useCallback(
     async (id: string, body: { title?: string; url?: string; enabled?: boolean }) => {
       let prev: Feed[] = [];
@@ -88,7 +87,6 @@ export default function SourcesPage() {
     }
   }
 
-  // Клиентская пагинация (сервер уже отдал отфильтрованное по q).
   const { pageRows, safePage } = usePagedSlice(feeds, pageSize, page);
 
   return (

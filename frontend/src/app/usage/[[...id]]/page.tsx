@@ -24,20 +24,18 @@ import { Switch } from "@/components/ui/Switch";
 
 export default function UsagePage() {
   const [range, setRange] = useState<string | [string, string]>("6h");
-  const [withService, setWithService] = useState(false); // + тест/проба (служебный трафик)
+  const [withService, setWithService] = useState(false); 
   const [data, setData] = useState<LlmUsageResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [reducedMotion, setReducedMotion] = useState(false);
-  // Пагинация «Последних запросов» — клиентская (паттерн ленты): срез уже загруженных строк.
+
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(10);
-  const seqRef = useRef(0); // гонкозащита: поздний старый ответ не перетирает свежий
+  const seqRef = useRef(0); 
 
-  // деталка ↔ URL /usage/{id}: строка запроса открывается диалогом, фетчится по id.
   const route = useDialogRoute("/usage");
   const knownIds = useMemo(() => new Set((data?.recent ?? []).map((r) => r.id)), [data]);
-  // «Не найдено» — только если список загружен и id в текущей выборке периода отсутствует;
-  // если строка в выборке есть, диалог сам догрузит деталь (она может быть на другой странице).
+
   const notFound = Boolean(route.param) && data !== null && !knownIds.has(route.param!);
 
   useEffect(() => {
@@ -54,7 +52,7 @@ export default function UsagePage() {
       );
       if (seq === seqRef.current) {
         setData(res);
-        setPage(0); // смена периода/фильтра — с первой страницы
+        setPage(0); 
       }
     } catch (e) {
       if (seq === seqRef.current) toast.error(`Не удалось загрузить статистику: ${e}`);

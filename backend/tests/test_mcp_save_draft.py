@@ -39,7 +39,7 @@ def _patch_db(monkeypatch, resolved_media_path, notified=True):
         return None
 
     async def fake_existing(_s, mids):
-        return mids  # в юнитах все источники «существуют»
+        return mids
 
     async def fake_urls(_s, _mids):
         return []
@@ -48,7 +48,7 @@ def _patch_db(monkeypatch, resolved_media_path, notified=True):
         return notified
 
     async def fake_dup(*_a, **_k):
-        return None  # по умолчанию дублей нет
+        return None
 
     monkeypatch.setattr(sd, "_resolve_media_path", fake_resolve)
     monkeypatch.setattr(sd, "SessionLocal", lambda: _FakeSession())

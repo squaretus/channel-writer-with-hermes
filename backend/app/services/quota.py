@@ -17,7 +17,6 @@ def parse_duration(s: str | None) -> float | None:
     if not s:
         return None
     s = s.strip()
-    # чистое число секунд
     try:
         return float(s)
     except ValueError:
@@ -77,7 +76,6 @@ def parse_probe(status_code: int, headers: dict, body_text: str, now: datetime) 
             "cooldown_until": now + timedelta(seconds=sec),
             "remaining_requests": rem_req if rem_req is not None else 0, "remaining_tokens": rem_tok, **limits,
         }
-    # 400/401/403/5xx и прочее — ошибка конфигурации/ключа/модели
     detail = (body_text or "")[:200].replace("\n", " ").strip() or f"HTTP {status_code}"
     return {
         "status": "error", "status_detail": detail,

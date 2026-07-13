@@ -23,7 +23,7 @@ def test_strip_reasoning_removes_hermes_keys():
             "extra_body": {"google": {"thinking_config": {}}, "keep": 1}, "messages": []}
     strip_reasoning(body)
     assert "reasoning_effort" not in body and "think" not in body and "reasoning" not in body
-    assert body["extra_body"] == {"keep": 1}  # google снят, остальное цело
+    assert body["extra_body"] == {"keep": 1}
     assert body["messages"] == []
 
 
@@ -78,7 +78,7 @@ def test_model_and_max_tokens_cap():
     assert b["model"] == "m" and b["max_tokens"] == 2048
     b2 = adapt_request({"max_tokens": 500}, model="m", max_tokens=2048,
                        provider_type="ollama", reasoning_effort="off")
-    assert b2["max_tokens"] == 500  # не задираем выше запрошенного
+    assert b2["max_tokens"] == 500
 
 
 def test_opencode_and_groq_rename_to_max_completion_tokens():
@@ -104,7 +104,7 @@ def test_extra_params_merge_skips_protected_keys():
         extra_params={"temperature": 0.6, "top_p": 0.9, "model": "ХАКНУТО", "stream": False},
     )
     assert b["temperature"] == 0.6 and b["top_p"] == 0.9
-    assert b["model"] == "m" and b["stream"] is True  # служебные не перетёрты
+    assert b["model"] == "m" and b["stream"] is True
     без = adapt_request({}, model="m", max_tokens=None,
                         provider_type="openai_compat", reasoning_effort="off", extra_params=None)
     assert "temperature" not in без

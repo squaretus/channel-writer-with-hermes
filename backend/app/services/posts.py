@@ -105,7 +105,6 @@ async def create_post(
     summary/topics — память агента (дедуп + нарратив): summary авто-заполняется из текста, если пуст;
     topics нормализуются в lower-case."""
     sm = (summary or "").strip() or _summary_from_text(text)
-    # Заголовок для дедуп-индекса: берём у главного источника-новости; нет источника → саммари.
     mids = list(message_ids or [])
     title: str | None = None
     if mids:
@@ -149,8 +148,6 @@ async def post_sources_map(
     return out
 
 
-# Индексация заголовков постов (дедуп): черновики + опубликованные с заголовком, у которых нет индекса
-# под текущий ключ коллекции. key=None → ещё-не-индексированные (пустой набор).
 def _posts_needs_index_clause(key: str | None):
     if key is None:
         cond = func.coalesce(func.jsonb_array_length(Post.indexed_by), 0) == 0
@@ -277,7 +274,7 @@ async def posts_by_message_ids(
     )
     out: dict[uuid.UUID, Post] = {}
     for mid, post in (await session.execute(q)).all():
-        out[mid] = post  # asc-порядок → последним останется самый новый
+        out[mid] = post
     return out
 
 

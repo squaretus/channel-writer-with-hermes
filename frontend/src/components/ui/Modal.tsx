@@ -5,8 +5,6 @@ import { X } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 
-/** Крестик закрытия — Radix Dialog.Close с единым видом. Для диалогов с собственной «шапкой»
- * (статус-пилюли, inline-правка заголовка): вставляется в их разметку вместо копии Close-X. */
 export function ModalClose() {
   return (
     <Dialog.Close
@@ -18,10 +16,6 @@ export function ModalClose() {
   );
 }
 
-/** Общий шелл модалки: Radix Dialog (Overlay + центрированный Content со скруглением и тенью).
- * `title` — левая часть шапки (может нести Dialog.Title, пилюли, подзаголовок); при наличии Modal
- * сам добавляет Close-X. Без `title` разметку шапки полностью задаёт `children` (тогда крестик —
- * через <ModalClose/>). `footer` рисуется в подвале с бордюром. `width` — max-ширина в px. */
 export function Modal({
   open,
   onClose,

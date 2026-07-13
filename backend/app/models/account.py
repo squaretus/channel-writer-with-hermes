@@ -16,13 +16,12 @@ class Account(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid7)
     label: Mapped[str] = mapped_column(String(200))
-    # Ссылка на бандл в parse_tg: каталог + id аккаунта в бандле.
     bundle_dir: Mapped[str] = mapped_column(String(500))
-    account_ref: Mapped[str] = mapped_column(String(100))  # <id> из <id>.json
+    account_ref: Mapped[str] = mapped_column(String(100))
     use_proxy: Mapped[bool] = mapped_column(Boolean, default=False)
     proxy_type: Mapped[str] = mapped_column(String(20), default="")
 
-    status: Mapped[str] = mapped_column(String(20), default="offline")  # online|offline|error
+    status: Mapped[str] = mapped_column(String(20), default="offline")
     last_error: Mapped[str | None] = mapped_column(String(1000), nullable=True)
     tg_user_id: Mapped[str | None] = mapped_column(String(50), nullable=True)
     tg_username: Mapped[str | None] = mapped_column(String(100), nullable=True)

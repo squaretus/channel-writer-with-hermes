@@ -20,12 +20,10 @@ _JSONB = postgresql.JSONB(astext_type=sa.Text())
 
 
 def upgrade() -> None:
-    # messages: embedded_status/embed_model → indexed_by (набор ключей коллекций)
     op.add_column("messages", sa.Column("indexed_by", _JSONB, server_default="[]", nullable=False))
     op.drop_column("messages", "embedded_status")
     op.drop_column("messages", "embed_model")
 
-    # posts: заголовок для дедупа + состояние индексации
     op.add_column("posts", sa.Column("title", sa.String(300), nullable=True))
     op.add_column("posts", sa.Column("embedded_at", sa.DateTime(timezone=True), nullable=True))
     op.add_column("posts", sa.Column("indexed_by", _JSONB, server_default="[]", nullable=False))

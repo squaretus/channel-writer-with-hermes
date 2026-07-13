@@ -14,7 +14,6 @@ import { Modal } from "@/components/ui/Modal";
 
 export const fmtAbs = (iso: string | null): string => (iso ? formatDateTime(iso) : "—");
 
-// «через 47 мин» / «через 2 ч 10 мин» / «скоро» для next_run_at.
 export function fmtUntil(iso: string | null): string | null {
   if (!iso) return null;
   const ms = new Date(iso).getTime() - Date.now();
@@ -34,7 +33,6 @@ const DELIVER_LABEL: Record<string, string> = {
   telegram: "Telegram (личка)", local: "локально", origin: "в источник", discord: "Discord",
 };
 
-/** Деталка cron-задачи: карточка с полностью раскрытым промптом. */
 export function CronDetailDialog({ job, onClose }: { job: CronJob | null; onClose: () => void }) {
   const paused = job ? isPaused(job) : false;
   const until = job ? fmtUntil(job.next_run_at) : null;
@@ -95,7 +93,6 @@ export function CronDetailDialog({ job, onClose }: { job: CronJob | null; onClos
   );
 }
 
-/* Промпт целиком — <pre> во всю высоту текста (без сворачивания), с кнопкой копирования. */
 function PromptBlock({ text }: { text: string }) {
   const [copied, setCopied] = useState(false);
   if (!text) return <div className="text-sm text-text-tertiary">— пусто —</div>;

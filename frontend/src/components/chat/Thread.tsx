@@ -8,14 +8,12 @@ import { cn } from "@/lib/utils";
 import type { ChatMessage } from "@/lib/types";
 import { CodeBlock } from "@/components/ui/CodeBlock";
 
-const LONG = 600; // символов: длиннее — сворачиваем бабл (cron-преамбулы огромны)
+const LONG = 600; 
 
-// Ключ группировки по дню (только для разделителей — не отображается).
 function dayKey(iso: string): string {
   return new Date(iso).toLocaleDateString("ru-RU", { timeZone: DISPLAY_TZ });
 }
 
-/* Лента сообщений с разделителями дней. Служебные (tool-вызовы/результаты, reasoning) — по тумблеру. */
 export function Thread({ messages, service }: { messages: ChatMessage[]; service: boolean }) {
   let lastDay = "";
   return (
@@ -57,7 +55,6 @@ function MessageItem({ m, service }: { m: ChatMessage; service: boolean }) {
     return <Bubble side="owner" text={m.content} time={formatTime(m.timestamp)} id={m.id} />;
   }
 
-  // assistant: сам ответ + (по тумблеру) его tool-вызовы и reasoning
   return (
     <div className="space-y-1">
       {m.content && <Bubble side="hermes" text={m.content} time={formatTime(m.timestamp)} id={m.id} />}
@@ -128,7 +125,6 @@ function Bubble({ side, text, time, id }: { side: "owner" | "hermes"; text: stri
   );
 }
 
-/* Служебная центр-вставка (tool-вызов/результат/reasoning) — компактная, тело в CodeBlock. */
 function ServiceInsert({
   icon,
   title,

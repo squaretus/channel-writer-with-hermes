@@ -21,7 +21,7 @@ class SoulVersion(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid7)
     content: Mapped[str] = mapped_column(Text)
-    author: Mapped[str] = mapped_column(String(16))  # owner | agent
-    note: Mapped[str | None] = mapped_column(String(300), nullable=True)  # напр. «откат к <id>»
+    author: Mapped[str] = mapped_column(String(16))
+    note: Mapped[str | None] = mapped_column(String(300), nullable=True)
     char_count: Mapped[int] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

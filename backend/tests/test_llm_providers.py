@@ -24,16 +24,15 @@ def test_primary_is_lowest_position_rest_are_fallbacks_in_order():
     assert cfg.primary.base_url == "http://u/v1" and cfg.primary.model == "m"
     labels_order = [cfg.primary] + cfg.fallbacks
     assert len(labels_order) == 3
-    # порядок фолбэков — по возрастанию position (после gemini идут openrouter, groq)
     assert len(cfg.fallbacks) == 2
 
 
 def test_disabled_and_keyless_excluded():
     """Выключенные и без ключа не попадают ни в primary, ни в фолбэки"""
     cfg = build_agent_config([
-        _p("gemini", 0, enabled=False),      # выключен
-        _p("openrouter", 1, api_key=""),     # нет ключа
-        _p("groq", 2),                       # ок → единственный usable
+        _p("gemini", 0, enabled=False),
+        _p("openrouter", 1, api_key=""),
+        _p("groq", 2),
     ])
     assert cfg.primary is not None
     assert cfg.fallbacks == []
@@ -52,7 +51,7 @@ def test_embedding_excluded_from_agent_config_and_revision_stable():
     emb = _p("emb", 0)
     emb.category = "embedding"
     cfg2 = build_agent_config(base + [emb])
-    assert len(cfg2.fallbacks) == 1  # только groq; эмбеддинг не добавлен
+    assert len(cfg2.fallbacks) == 1
     assert cfg1.revision == cfg2.revision
 
 
@@ -61,8 +60,8 @@ def test_revision_changes_with_config_and_ignores_label():
     a = build_agent_config([_p("gemini", 0, model="m1")])
     b = build_agent_config([_p("ДРУГОЙ ЛЕЙБЛ", 0, model="m1")])
     c = build_agent_config([_p("gemini", 0, model="m2")])
-    assert a.revision == b.revision  # лейбл не влияет
-    assert a.revision != c.revision  # модель влияет
+    assert a.revision == b.revision
+    assert a.revision != c.revision
 
 
 def test_base_url_normalized_from_full_endpoint():
@@ -77,7 +76,7 @@ def test_base_url_normalized_from_full_endpoint():
                           base_url="https://my-litellm.local/v1/chat/completions", model="m")
     assert c.base_url == "https://my-litellm.local/v1"
     assert LlmProviderUpdate(base_url=" https://opencode.ai/zen/v1/ ").base_url == "https://opencode.ai/zen/v1"
-    assert LlmProviderUpdate().base_url is None  # незаданное поле не трогаем
+    assert LlmProviderUpdate().base_url is None
     with pytest.raises(ValidationError):
         LlmProviderCreate(label="z", provider_type="openai_compat",
-                          base_url="my-litellm.local/v1", model="m")  # без схемы — отказ
+                          base_url="my-litellm.local/v1", model="m")

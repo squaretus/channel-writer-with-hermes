@@ -24,7 +24,6 @@ def _draft(status="draft"):
     return types.SimpleNamespace(id=uuid.uuid4(), status=status, text="т", media=[])
 
 
-# --- _resolve_draft: адресация по draft_id или последний ---
 
 
 async def test_resolve_draft_by_id():
@@ -61,12 +60,11 @@ async def test_resolve_draft_falls_back_to_latest(monkeypatch):
     assert draft is None and "нет черновика" in err
 
 
-# --- _notify_owner_draft: РОВНО два сообщения владельцу (шапка + пост с источниками) ---
 
 
 class _FakeBot:
     def __init__(self, fail_html=False):
-        self.sent: list[tuple[str, str | None]] = []  # (text, parse_mode)
+        self.sent: list[tuple[str, str | None]] = []
         self.fail_html = fail_html
 
     async def send_message(self, _token, _chat, text, *, disable_preview=False,
@@ -97,7 +95,7 @@ async def test_notify_sends_two_messages_head_and_post(monkeypatch):
     head, post = bot.sent
     assert "Предложение нового поста" in head[0]
     assert str(did) in head[0] and "Тема поста" in head[0] and "Картинка:" in head[0]
-    assert "Пост" in post[0] and "Источник: https://src.io/a" in post[0]  # источник в том же сообщении
+    assert "Пост" in post[0] and "Источник: https://src.io/a" in post[0]
 
 
 async def test_notify_falls_back_to_plain_on_broken_html(monkeypatch):
@@ -111,7 +109,7 @@ async def test_notify_falls_back_to_plain_on_broken_html(monkeypatch):
 
     assert await _notify_owner_draft(uuid.uuid4(), "Пост", False, [], summary="t") is True
     kinds = [pm for _, pm in bot.sent]
-    assert kinds == [None, None]  # оба plain: HTML-попытка упала → фолбэк на обоих сообщениях
+    assert kinds == [None, None]
 
 
 async def test_notify_without_home_channel_returns_false(monkeypatch):
@@ -120,7 +118,6 @@ async def test_notify_without_home_channel_returns_false(monkeypatch):
     assert await _notify_owner_draft(uuid.uuid4(), "Пост", False, []) is False
 
 
-# --- publish: пост-сирота (БД упала ПОСЛЕ отправки в канал) не теряется ---
 
 
 class _CtxSession:

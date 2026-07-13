@@ -12,7 +12,6 @@ import { CodeBlock } from "@/components/ui/CodeBlock";
 import { Modal } from "@/components/ui/Modal";
 import { SOURCE_LABEL } from "@/components/usage/labels";
 
-// pretty-print JSON, если тело парсится; иначе — как есть (текст ошибки провайдера).
 function pretty(body: string): string {
   if (!body) return "";
   try {
@@ -22,8 +21,6 @@ function pretty(body: string): string {
   }
 }
 
-/** Деталка запроса: грузится по id при открытии. `id` в URL → строку в списке может быть не видно
- *  (другая страница пагинации), поэтому фетчим полную запись, а не берём из списка. */
 export function UsageDetailDialog({ id, onClose }: { id: string | null; onClose: () => void }) {
   const open = Boolean(id);
   const [detail, setDetail] = useState<UsageDetail | null>(null);

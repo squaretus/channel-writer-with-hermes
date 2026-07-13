@@ -14,7 +14,7 @@ import sqlite3
 from datetime import datetime, timezone
 from typing import Any
 
-from .hermes_chat import _connect  # общий read-only sqlite-коннект (file:…?mode=ro + query_only)
+from .hermes_chat import _connect
 
 
 def _ts(value: Any) -> datetime | None:
@@ -74,7 +74,7 @@ def list_jobs(cron_dir: str) -> dict[str, Any]:
             return {"jobs": [], "unavailable": True}
         except (json.JSONDecodeError, OSError):
             if attempt == 0:
-                continue  # редкий момент между temp+rename gateway — перечитать
+                continue
             return {"jobs": [], "unavailable": True}
     raw = data.get("jobs", []) if isinstance(data, dict) else []
     return {

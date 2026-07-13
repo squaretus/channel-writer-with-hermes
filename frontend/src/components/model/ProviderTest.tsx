@@ -8,9 +8,6 @@ import { toast } from "@/lib/toast";
 import type { ProviderTestResult } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 
-/** Единая проверка провайдера: живой запрос НАПРЯМУЮ провайдеру + обновление лимитов одной кнопкой.
- * chat → тестовый вопрос и ответ модели; embedding → эмбеддинг строки и его вектор (размерность +
- * первые компоненты). onTested → родитель перечитывает провайдера (в блоке выше обновятся квота/статус). */
 export function ProviderTest({
   providerId,
   hasKey,
@@ -28,18 +25,17 @@ export function ProviderTest({
     try {
       const r = await api.testProvider(providerId);
       setResult(r);
-      // Ошибки — единой системой тостов (правый нижний угол), НЕ инлайн-баннером.
+
       if (!r.ok) toast.error(r.error || "Проверка не удалась");
     } catch (e) {
       setResult(null);
       toast.error(`Проверка не удалась: ${e}`);
     } finally {
       setRunning(false);
-      onTested?.(); // подтянуть свежий quota-статус (тест его тоже пишет)
+      onTested?.();
     }
   }
 
-  // Инлайн показываем ТОЛЬКО успешный результат (ответ модели / вектор); ошибки уходят в тост.
   const ok = result?.ok;
   const isEmbedding = result?.kind === "embedding";
 

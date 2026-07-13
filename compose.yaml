@@ -1,6 +1,3 @@
-# DEV-стек (bind-mount исходников, hot-reload). Запуск: docker compose up -d --build
-# PROD — самодостаточный файл: docker compose -f compose.override.production.yaml up -d --build
-# (dev-restart = дефолтный "no": контейнеры не поднимаются сами после сбоя/перезагрузки — это делает prod).
 services:
   db:
     image: postgres:16
@@ -13,7 +10,6 @@ services:
       timeout: 3s
       retries: 20
 
-  # One-shot: накатывает миграции и выходит. Backend/worker/mcp ждут его успешного завершения.
   migrate:
     build: ./backend
     env_file: .env
@@ -30,19 +26,13 @@ services:
     env_file: .env
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
     volumes:
-      # DEV: живой код с хоста (hot-reload). Зависимости — в системном site-packages образа,
-      # bind /app их не скрывает (в /app.venv ничего нет).
       - ./backend:/app:cached
       - tgchan_media:/media
       - tgchan_bundles:/bundles
-      # rw (не ro!): читателю SQLite-WAL нужен write на -shm; сам файл открывается mode=ro.
-      # Админ-чат читает переписку Hermes напрямую из state.db (services/hermes_chat.py).
       - tgchan_hermes_state:/hermes-state
     extra_hosts:
-      # Ollama-провайдер: llm-прокси/probe ходят из контейнера на Ollama хоста (host.docker.internal).
       - "host.docker.internal:host-gateway"
     healthcheck:
-      # /llmproxy/v1/models — статическая заглушка без БД (см. app/llm_proxy.py).
       test: ["CMD", "curl", "-f", "http://localhost:8000/llmproxy/v1/models"]
       interval: 10s
       timeout: 3s
@@ -81,10 +71,7 @@ services:
       - tgchan_owner_images:/owner_images:ro
       - tgchan_hermes_state:/hermes-state
     extra_hosts:
-      # Bot API: api.telegram.org заблокирован по DNS в РФ, но IP живой — пиним (у mcp нет приёмного
-      # адаптера, конфликта #14520 нет). Нужен для реального постинга из тула publish.
       - "api.telegram.org:149.154.167.220"
-      # Поиск новостей эмбедит запрос текущим embedding-провайдером; если это Ollama на хосте — нужен gateway.
       - "host.docker.internal:host-gateway"
     depends_on:
       db:
@@ -108,20 +95,14 @@ services:
     image: qdrant/qdrant:latest
     volumes:
       - tgchan_qdrant:/qdrant/storage
-    # Порт наружу не нужен — backend/mcp/worker ходят по compose-сети (qdrant:6333).
 
-  # Воркер векторизации новостей: Procrastinate-очередь (Postgres), тот же образ, что backend.
-  # Периодический скан индексирует непроиндексированные messages в Qdrant (см. app/tasks/indexing.py).
   worker:
     build: ./backend
     env_file: .env
-    # Схему очереди накатывает Alembic (миграция 0022, сервис migrate) — воркер только слушает.
-    # python -m (не console-script) — чтобы cwd /app попал в sys.path и импортировался app.tasks.
     command: python -m procrastinate --app=app.tasks.task_app worker
     volumes:
       - ./backend:/app:cached
     extra_hosts:
-      # Ollama-эмбеддинг на хосте (если выбран embedding-провайдер ollama).
       - "host.docker.internal:host-gateway"
     depends_on:
       db:
@@ -143,8 +124,6 @@ services:
     build: ./hermes
     env_file: .env
     volumes:
-      # DEV: живые навыки и промпты агента (правки без пересборки образа). entrypoint лежит вне
-      # /opt/hermes (в /entrypoint.sh) — маунты /opt/hermes/* его не затрагивают.
       - ./hermes/skills:/opt/hermes/skills
       - ./hermes/pipeline-prompt.txt:/opt/hermes/pipeline-prompt.txt
       - ./hermes/retro-prompt.txt:/opt/hermes/retro-prompt.txt
@@ -161,14 +140,12 @@ services:
         condition: service_started
 
   frontend:
-    # DEV собирает стадию builder (полные node_modules + next dev), prod — минимальный runner.
     build:
       context: ./frontend
       target: builder
     env_file: .env
     command: npm run dev
     volumes:
-      # Живой код фронта; именованные тома сохраняют образные node_modules/.next поверх bind.
       - ./frontend:/app:cached
       - frontend_node_modules:/app/node_modules
       - frontend_next:/app/.next

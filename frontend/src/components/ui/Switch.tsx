@@ -4,10 +4,6 @@ import { Switch as AriaSwitch, type SwitchProps } from "react-aria-components";
 
 import { cn } from "@/lib/utils";
 
-/**
- * Доступный свитч на react-aria-components (как jolly-ui / 21st.dev),
- * стилизован под тему проекта. Состояние — через data-атрибуты react-aria.
- */
 export function Switch({ className, ...props }: SwitchProps) {
   return (
     <AriaSwitch

@@ -9,5 +9,4 @@ from app.config import settings
 
 task_app = App(connector=PsycopgConnector(conninfo=settings.procrastinate_dsn))
 
-# Регистрация задач при импорте приложения (иначе воркер их не увидит).
 from app.tasks import indexing  # noqa: E402,F401

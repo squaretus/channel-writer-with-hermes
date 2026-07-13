@@ -27,12 +27,11 @@ export default function ChatPage() {
   const [hasMore, setHasMore] = useState(false);
   const [loadingSessions, setLoadingSessions] = useState(true);
   const [loadingMsgs, setLoadingMsgs] = useState(false);
-  const [service, setService] = useState(false); // тула-вызовы + reasoning
+  const [service, setService] = useState(false); 
   const scrollRef = useRef<HTMLDivElement>(null);
 
-  // выбранная сессия ↔ URL /chat/{sid} (shallow, без ремоунта)
   const route = useDialogRoute("/chat");
-  // дефолт: первая telegram-сессия, иначе первая в списке (самая свежая)
+
   const defaultSid = useMemo(() => {
     if (!sessions.length) return null;
     return (sessions.find((s) => s.source === "telegram") ?? sessions[0]).id;
@@ -57,7 +56,6 @@ export default function ChatPage() {
     loadSessions();
   }, [loadSessions]);
 
-  // Загрузка хвоста выбранной сессии + автоскролл вниз.
   const loadMessages = useCallback(async (sid: string) => {
     setLoadingMsgs(true);
     try {
@@ -81,7 +79,6 @@ export default function ChatPage() {
     if (activeSid) loadMessages(activeSid);
   }, [activeSid, loadMessages]);
 
-  // «Показать раньше»: подгрузка более старых, курсор — id первого сообщения.
   const loadEarlier = useCallback(async () => {
     if (!activeSid || !messages.length) return;
     const el = scrollRef.current;
@@ -91,7 +88,7 @@ export default function ChatPage() {
       setMessages((cur) => [...res.messages, ...cur]);
       setHasMore(res.has_more);
       requestAnimationFrame(() => {
-        // сохраняем позицию: не прыгаем к началу после вставки сверху
+
         if (el) el.scrollTop = el.scrollHeight - prevHeight;
       });
     } catch (e) {

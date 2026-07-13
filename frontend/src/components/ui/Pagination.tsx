@@ -4,7 +4,6 @@ import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from "lucide-r
 
 import { Button } from "@/components/ui/button";
 
-// Клиентский пагинатор в стиле OriginUI: контролируемый (page/pageSize снаружи).
 export function Pagination({
   page,
   pageSize,

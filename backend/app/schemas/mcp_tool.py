@@ -10,6 +10,6 @@ class McpToolOut(BaseModel):
     name: str
     category: str
     description: str
-    parameters: dict  # JSON-schema входных аргументов тула (properties + required)
-    last_used_at: datetime | None = None  # когда тул последний раз звали (None — ни разу)
-    source: str = ""  # исходник файла тула (app/mcp/tools/<имя>.py); "" — не нашли
+    parameters: dict
+    last_used_at: datetime | None = None
+    source: str = ""

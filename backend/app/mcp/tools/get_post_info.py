@@ -19,7 +19,7 @@ async def get_post_info(post: str) -> dict:
     async with SessionLocal() as session:
         row = await posts_svc.post_by_any_message_id(session, str(given_id))
     layout = _post_layout(row)
-    has_image = bool(row and (row.photo_external_id or _post_preview_url(row)))  # фото-сообщение ИЛИ картинка-превью
+    has_image = bool(row and (row.photo_external_id or _post_preview_url(row)))
     return {
         "ok": True,
         "known": row is not None,
@@ -27,7 +27,7 @@ async def get_post_info(post: str) -> dict:
         "photo_external_id": (row.photo_external_id if row else None),
         "layout": layout,
         "has_photo": has_image if row else None,
-        "can_edit_image": has_image if row else None,  # у поста-с-превью картинку тоже можно заменить (edit_post)
+        "can_edit_image": has_image if row else None,
         "status": (row.status if row else None),
         "text": (row.text if row else None),
     }

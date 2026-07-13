@@ -19,13 +19,12 @@ from ...schemas.mcp_tool import McpToolOut
 
 router = APIRouter(prefix="/admin", tags=["mcp"])
 
-# Порядок категорий на странице; неизвестные/без категории — в конец.
 _CATEGORY_ORDER = ["Сбор/лента", "Публикация", "Черновики/одобрение", "Прочее"]
 
 _TOOLS_DIR = Path(_tools_pkg.__path__[0])
 
 
-@functools.lru_cache(maxsize=None)  # файлы тулов статичны в рамках процесса
+@functools.lru_cache(maxsize=None)
 def _tool_source(name: str) -> str:
     """Исходник тула для витрины: по конвенции имя тула == имя файла app/mcp/tools/<имя>.py.
     Файла нет (тул объявлен не по конвенции) → fallback inspect.getsource оригинальной функции
@@ -56,8 +55,6 @@ async def list_mcp_tools(session: AsyncSession = Depends(get_session)):
         McpToolOut(
             name=t.name,
             category=(t.meta or {}).get("category", "Прочее"),
-            # cleandoc — на СЕРВЕРЕ (снять общий отступ docstring): фронт рендерит как есть,
-            # не воспроизводя питоновскую логику.
             description=inspect.cleandoc(t.description) if t.description else "",
             parameters=t.parameters or {},
             last_used_at=used.get(t.name),

@@ -7,8 +7,6 @@ import type { UsageRecentItem } from "@/lib/types";
 import { Pagination } from "@/components/ui/Pagination";
 import { SOURCE_LABEL } from "@/components/usage/labels";
 
-/** Таблица последних запросов (табличный фолбэк данных чартов); пагинация клиентская — срез уже
- * загруженных строк (бэк отдаёт recent_limit=200). Клик по строке → деталка (тела). */
 export function RecentTable({
   rows,
   withService,
@@ -73,7 +71,7 @@ export function RecentTable({
                   <td className="max-w-72 px-3 py-2 align-top">
                     <div className="truncate font-mono text-xs text-text-secondary">{r.model}</div>
                     {r.error_detail && (
-                      /* текст ошибки — прямо в строке (механизм видимости ошибок Hermes) */
+
                       <div className="mt-1 max-w-72 text-xs leading-snug break-words text-danger">
                         {r.error_detail}
                       </div>

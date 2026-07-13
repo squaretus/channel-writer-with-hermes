@@ -3,7 +3,6 @@ import { AlertCircle } from "lucide-react";
 import { NUM } from "@/lib/format";
 import type { UsageSummaryItem } from "@/lib/types";
 
-/** Stat-карточка провайдера (Modernize-стиль на токенах проекта). */
 export function StatCard({ s, color }: { s: UsageSummaryItem; color: string }) {
   return (
     <div className="rounded-xl border border-border-subtle bg-bg-secondary p-4">

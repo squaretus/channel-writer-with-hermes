@@ -28,7 +28,6 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
   );
 }
 
-// Enter в однострочном поле → снять фокус (триггерит inline-save по blur).
 const blurOnEnter = (e: React.KeyboardEvent) => {
   if (e.key === "Enter") {
     e.preventDefault();
@@ -36,7 +35,6 @@ const blurOnEnter = (e: React.KeyboardEvent) => {
   }
 };
 
-/** Секция «Модель»: только выбор из подтянутого списка (без свободного ввода) + reasoning у чата. */
 export function ModelSection({
   p,
   models,
@@ -72,13 +70,12 @@ export function ModelSection({
           }
           searchPlaceholder="Поиск модели…"
           options={[
-            // Текущая модель, если её нет в подтянутом списке (free неизвестен → без группы,
-            // рендерится сверху без заголовка).
+
             ...(models.some((m) => m.id === p.model) || !p.model
               ? []
               : [{ value: p.model, label: p.model }]),
             ...[...models]
-              .sort((a, b) => Number(b.free) - Number(a.free)) // бесплатные — сверху
+              .sort((a, b) => Number(b.free) - Number(a.free)) 
               .map((m) => ({
                 value: m.id,
                 label: m.id,
@@ -111,8 +108,6 @@ export function ModelSection({
   );
 }
 
-/** Секция «Подключение»: base_url / кап токенов / ключ / доп-параметры. Черновики полей живут
- * здесь (inline-сохранение по blur/Enter); Body сбрасывает их через key={p.id}. */
 export function ConnectionSection({
   p,
   typeInfo,
@@ -216,7 +211,6 @@ export function ConnectionSection({
   );
 }
 
-/** Секция «Проверка»: единый живой тест (chat → вопрос модели, embedding → вектор) + блок квоты. */
 export function TestSection({
   p,
   hasKey,
@@ -243,7 +237,7 @@ export function TestSection({
 
 function QuotaRows({ p }: { p: LlmProvider }) {
   const rows: { k: string; v: string }[] = [];
-  // «сделано/лимит» — только когда провайдер отдаёт и лимит, и остаток (Groq). Иначе не выдумываем цифры.
+
   if (p.limit_requests != null && p.remaining_requests != null) {
     rows.push({ k: "запросы", v: `${p.limit_requests - p.remaining_requests} / ${p.limit_requests}` });
   }

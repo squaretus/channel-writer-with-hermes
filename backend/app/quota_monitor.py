@@ -39,7 +39,6 @@ async def probe_provider(client: httpx.AsyncClient, provider: LlmProvider, now: 
     payload = {
         "model": provider.model,
         "messages": [{"role": "user", "content": "ping"}],
-        # Ключ капа — по типу провайдера: opencode/groq на `max_tokens` падают/deprecated.
         token_param(provider.provider_type): 1,
     }
     headers = provider_headers(provider)
@@ -52,21 +51,16 @@ async def probe_provider(client: httpx.AsyncClient, provider: LlmProvider, now: 
                 "_bodies": (json.dumps(payload, ensure_ascii=False), "")}
     lc_headers = {k.lower(): v for k, v in r.headers.items()}
     res = parse_probe(r.status_code, lc_headers, r.text, now)
-    # Служебный ключ для учёта (probe жжёт копейки, но запросы должны быть видны): usage из тела.
     try:
         res["_usage"] = (r.status_code, extract_usage(r.json()))
     except Exception:  # noqa: BLE001
         res["_usage"] = (r.status_code, (None, None, None))
-    if r.status_code != 200:  # тела для деталки на /usage — только при ошибке
+    if r.status_code != 200:
         res["_bodies"] = (json.dumps(payload, ensure_ascii=False), r.text)
     return res
 
 
 _TEST_PROMPT = "Ответь одним коротким предложением: какая ты модель?"
-# 1024, а не 1-128: reasoning-модель сначала «думает» в reasoning_content и только потом пишет ответ —
-# deepseek-v4-flash-free (OpenCode Zen) на 128 и даже 512 токенах возвращал ПУСТОЙ content
-# (finish_reason=length), на 1024 успевает ответить. Если всё же не успел — parse_chat_content
-# показывает reasoning с пометкой.
 _TEST_MAX_TOKENS = 1024
 
 
@@ -134,7 +128,6 @@ async def run_provider_test(
                            build_body=build_body, parse_ok=_parse_chat_ok)
 
 
-# Эмбеддинг-тест: шлём строку в /embeddings и показываем реальный вектор (размерность + первые компоненты).
 _EMBED_TEST_INPUT = "Проверка связи: получить эмбеддинг этой строки."
 
 
@@ -163,7 +156,7 @@ async def run_embedding_test(
     from .services.embeddings import build_embedding_body
 
     def build_body():
-        return build_embedding_body(provider, _EMBED_TEST_INPUT)  # + extra_params (encoding_format и т.п.)
+        return build_embedding_body(provider, _EMBED_TEST_INPUT)
 
     return await _run_test(client, provider, now, path="/embeddings",
                            build_body=build_body, parse_ok=_parse_embedding_ok,
@@ -178,7 +171,7 @@ async def test_provider(provider_id) -> dict:
         p = await session.get(LlmProvider, provider_id)
     if p is None:
         return {"ok": False, "error": "провайдер не найден"}
-    if needs_key(p.provider_type) and not p.api_key:  # Ollama тестируется без ключа
+    if needs_key(p.provider_type) and not p.api_key:
         return {"ok": False, "error": "нет ключа"}
     now = datetime.now(timezone.utc)
     is_embedding = (p.category or "chat") == "embedding"
@@ -189,7 +182,6 @@ async def test_provider(provider_id) -> dict:
             result, probe_res = await run_provider_test(client, p, now)
     if probe_res is not None:
         await apply_probe_status(provider_id, probe_res, now)
-    # Учёт: кнопка «Тест» — source=test (служебные ключи из result наружу не отдаём).
     pt, ct, tt = result.pop("usage_tokens", (None, None, None))
     req_body, resp_body = result.pop("_bodies", ("", ""))
     await record_usage(
@@ -215,7 +207,7 @@ async def check_provider(provider_id) -> None:
     status_code, (pt, ct, tt) = res.pop("_usage", (0, (None, None, None)))
     req_body, resp_body = res.pop("_bodies", ("", ""))
     await apply_probe_status(provider_id, res, now)
-    await record_usage(  # учёт: quota-проба — source=probe
+    await record_usage(
         provider_id=p.id, provider_label=p.label, model=p.model, source="probe",
         status_code=status_code, prompt_tokens=pt, completion_tokens=ct, total_tokens=tt,
         error_detail=("" if status_code == 200 else (res.get("status_detail") or "")),
@@ -224,7 +216,6 @@ async def check_provider(provider_id) -> None:
     print(f"[quota] check {p.label} ({p.model}): {res['status']} {res['status_detail']}")
 
 
-# Ссылки на фоновые пробы — иначе GC соберёт create_task до выполнения.
 _check_tasks: set[asyncio.Task] = set()
 
 
