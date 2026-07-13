@@ -1,7 +1,7 @@
 # Database migrations (Alembic, async)
 
 Alembic manages the PostgreSQL schema for `backend/`. Migrations are async (SQLAlchemy 2 + asyncpg),
-numbered `0001..NNNN`, linear chain. Current head: `0019` (soul_versions); previous `0018` (posts.summary/topics).
+numbered `0001..NNNN`, linear chain. Current head: `0020` (provider category + model cache); previous `0019` (soul_versions).
 
 ## Steps
 

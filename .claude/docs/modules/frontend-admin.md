@@ -10,7 +10,7 @@ the backend REST/SSE API — all business rules stay on the backend (server 409/
 - `frontend/src/app/layout.tsx` — root layout: sidebar + `<main>` + `<Toaster />`, fonts, `lang="ru"`.
 - `frontend/src/components/Sidebar.tsx` — `NAV` array = single source of nav routes/labels/icons.
 - `frontend/src/lib/api.ts` — the whole typed REST client (`api.*`), `BASE = "/api/v1"`.
-- `frontend/src/lib/types.ts` — all API DTO types (~324 lines; mirror of backend schemas).
+- `frontend/src/lib/types.ts` — all API DTO types (~341 lines; mirror of backend schemas).
 - `frontend/src/lib/use-dialog-route.ts` — `useDialogRoute(base)`: URL ↔ detail-dialog via history API.
 - `frontend/src/lib/use-message-stream.ts` — `useMessageStream(enabled, afterId, onMessage)`: SSE live feed.
 - `frontend/src/lib/toast.ts` — module-store toast system (`toast.error/warning/success/info`).

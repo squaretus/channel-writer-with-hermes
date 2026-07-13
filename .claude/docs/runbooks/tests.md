@@ -15,7 +15,7 @@ How to run and reason about the test suite (backend pytest + frontend build).
 2. Run a single file / test:
    ```bash
    cd backend && .venv/bin/python -m pytest tests/test_normalize.py -q
-   cd backend && .venv/bin/python -m pytest tests/test_messages.py::_msg -q
+   cd backend && .venv/bin/python -m pytest tests/test_messages.py::test_manual_transitions_never_target_posted -q
    ```
 
 3. Frontend has no test suite; the compile-time gate is the build (from `frontend/`):
@@ -27,7 +27,7 @@ How to run and reason about the test suite (backend pytest + frontend build).
 ## What needs a real service vs. what is pure
 
 <!-- generated, verify -->
-As of this suite (45 `test_*.py` files) **no test opens a real Postgres connection** —
+As of this suite (46 `test_*.py` files) **no test opens a real Postgres connection** —
 the whole backend suite runs with just the venv, no `docker compose up db` required.
 The DB layer is exercised through fake sessions, not a live engine.
 
