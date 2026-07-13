@@ -91,9 +91,9 @@ services:
     build: ./backend
     restart: unless-stopped
     env_file: .env
-    # Схему очереди Procrastinate воркер накатывает сам (идемпотентно), затем слушает задачи.
+    # Схему очереди накатывает Alembic (миграция 0022, backend на старте) — воркер только слушает.
     # python -m (не console-script) — чтобы cwd /app попал в sys.path и импортировался app.tasks.
-    command: sh -c "python -m procrastinate --app=app.tasks.task_app schema --apply || true; python -m procrastinate --app=app.tasks.task_app worker"
+    command: python -m procrastinate --app=app.tasks.task_app worker
     extra_hosts:
       # Ollama-эмбеддинг на хосте (если выбран embedding-провайдер ollama).
       - "host.docker.internal:host-gateway"

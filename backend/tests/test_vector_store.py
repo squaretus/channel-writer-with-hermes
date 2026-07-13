@@ -1,4 +1,6 @@
-"""vector_store: детерминированное имя коллекции (на модель+dims) и форма точки Qdrant."""
+"""vector_store: детерминированное имя коллекции (на модель+dims), форма точки Qdrant и что поиск
+идёт через актуальный API qdrant-client (`query_points`, а не удалённый `search`)."""
+import types
 import uuid
 
 from app.services import vector_store
@@ -22,3 +24,33 @@ def test_make_point_payload_shape():
     assert p.payload["kind"] == "chunk"
     assert p.payload["chunk_index"] == 2
     assert p.vector == [0.1, 0.2]
+
+
+class _FakeQdrant:
+    """Фейк-клиент qdrant: только query_points (как в 1.14+). Если код позовёт удалённый `search` —
+    AttributeError, тест упадёт (страховка от регресса P1b)."""
+    def __init__(self):
+        self.calls = []
+
+    async def query_points(self, *, collection_name, query, limit, score_threshold,
+                           query_filter, with_payload):
+        self.calls.append({"collection": collection_name, "query": query, "limit": limit})
+        pt = types.SimpleNamespace(id="p1", score=0.9, payload={"message_id": "m1", "status": "pending"})
+        return types.SimpleNamespace(points=[pt])
+
+
+async def test_search_uses_query_points(monkeypatch):
+    fake = _FakeQdrant()
+    monkeypatch.setattr(vector_store, "get_client", lambda: fake)
+    hits = await vector_store.search("news__x__1", [0.1, 0.2, 0.3], statuses=["pending"], limit=5)
+    assert len(hits) == 1 and hits[0].payload["message_id"] == "m1"
+    assert fake.calls and fake.calls[0]["query"] == [0.1, 0.2, 0.3]
+
+
+async def test_search_swallows_errors_to_empty(monkeypatch):
+    class _Boom:
+        async def query_points(self, **_):
+            raise RuntimeError("qdrant down")
+
+    monkeypatch.setattr(vector_store, "get_client", lambda: _Boom())
+    assert await vector_store.search("c", [0.1], statuses=["posted"], limit=3) == []

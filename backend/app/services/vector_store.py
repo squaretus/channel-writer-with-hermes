@@ -103,15 +103,16 @@ async def delete_by_message(name: str, message_id: uuid.UUID) -> None:
 async def search(name: str, vector: list[float], *, statuses: list[str], limit: int = 10,
                  score_threshold: float = 0.3) -> list[ScoredPoint]:
     """Ближайшие точки в коллекции с фильтром по статусу. Коллекции нет / Qdrant недоступен → пусто
-    (вызывающий уходит на ilike)."""
+    (вызывающий уходит на ilike). qdrant-client 1.14+: `query_points` (старый `search` удалён)."""
     try:
-        return await get_client().search(
+        resp = await get_client().query_points(
             collection_name=name,
-            query_vector=vector,
+            query=vector,
             limit=limit,
             score_threshold=score_threshold,
             query_filter=Filter(must=[FieldCondition(key="status", match=MatchAny(any=statuses))]),
             with_payload=True,
         )
+        return list(resp.points)
     except Exception:
         return []

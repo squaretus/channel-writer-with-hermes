@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Boxes, Database, Layers, RotateCw } from "lucide-react";
+import { AlertTriangle, Boxes, ChevronRight, Database, Layers, RefreshCw } from "lucide-react";
 
 import { api } from "@/lib/api";
 import { toast } from "@/lib/toast";
@@ -9,6 +9,7 @@ import type { IndexingOverview, IndexingRun } from "@/lib/types";
 import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Pill, type PillTone } from "@/components/ui/Pill";
+import { RunDetailDialog } from "@/components/indexing/RunDetailDialog";
 
 const STATUS: Record<string, { t: string; tone: PillTone }> = {
   ok: { t: "успех", tone: "success" },
@@ -42,6 +43,7 @@ function Stat({ icon, label, value, hint }: { icon: React.ReactNode; label: stri
 export default function IndexingPage() {
   const [data, setData] = useState<IndexingOverview | null>(null);
   const [loading, setLoading] = useState(true);
+  const [selected, setSelected] = useState<IndexingRun | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -79,9 +81,8 @@ export default function IndexingPage() {
           </div>
         }
       >
-        <Button variant="outline" onClick={load} disabled={loading} className="gap-1.5">
-          <RotateCw size={15} className={loading ? "animate-spin" : ""} />
-          Обновить
+        <Button variant="outline" size="icon" onClick={load} aria-label="Обновить" title="Обновить">
+          <RefreshCw size={15} className={loading ? "animate-spin" : ""} />
         </Button>
       </PageHeader>
 
@@ -121,18 +122,29 @@ export default function IndexingPage() {
                       <th className="px-4 py-2 font-normal">Проиндекс.</th>
                       <th className="px-4 py-2 font-normal">Чанки</th>
                       <th className="px-4 py-2 font-normal">Модель</th>
-                      <th className="px-4 py-2 font-normal">Детали</th>
+                      <th className="w-8 px-4 py-2" />
                     </tr>
                   </thead>
                   <tbody>
                     {data.runs.map((r) => {
                       const st = STATUS[r.status] ?? { t: r.status, tone: "muted" as PillTone };
                       return (
-                        <tr key={r.id} className="border-b border-border-subtle/50 last:border-0">
+                        <tr
+                          key={r.id}
+                          onClick={() => setSelected(r)}
+                          className="group cursor-pointer border-b border-border-subtle/50 transition-colors last:border-0 hover:bg-bg-tertiary/40"
+                        >
                           <td className="whitespace-nowrap px-4 py-2 font-mono text-xs text-text-secondary">
                             {fmtTime(r.started_at)}
                           </td>
-                          <td className="px-4 py-2"><Pill tone={st.tone}>{st.t}</Pill></td>
+                          <td className="px-4 py-2">
+                            <span className="inline-flex items-center gap-1">
+                              <Pill tone={st.tone}>{st.t}</Pill>
+                              {r.error && r.status === "error" && (
+                                <AlertTriangle size={12} className="text-danger" aria-label="есть ошибка" />
+                              )}
+                            </span>
+                          </td>
                           <td className="whitespace-nowrap px-4 py-2 text-xs text-text-secondary">{duration(r)}</td>
                           <td className="whitespace-nowrap px-4 py-2 text-xs text-text-secondary">
                             {r.messages_indexed} нов. · {r.posted_reindexed} опубл.
@@ -141,8 +153,8 @@ export default function IndexingPage() {
                           <td className="max-w-[160px] truncate px-4 py-2 font-mono text-xs text-text-tertiary" title={r.model || ""}>
                             {r.model || "—"}
                           </td>
-                          <td className="max-w-[220px] truncate px-4 py-2 text-xs text-danger" title={r.error}>
-                            {r.error || ""}
+                          <td className="px-4 py-2 text-right">
+                            <ChevronRight size={14} className="text-text-tertiary transition-transform group-hover:translate-x-0.5" />
                           </td>
                         </tr>
                       );
@@ -158,6 +170,8 @@ export default function IndexingPage() {
           </div>
         </>
       )}
+
+      <RunDetailDialog run={selected} onClose={() => setSelected(null)} />
     </div>
   );
 }

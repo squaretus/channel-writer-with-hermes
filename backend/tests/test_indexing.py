@@ -34,7 +34,9 @@ async def test_index_batch_pending_title_posted_chunks_and_reindex(monkeypatch):
 
     ensured, upserts, deletes = [], [], []
 
-    async def ensure_collection(name, dims):
+    # сигнатура ЗЕРКАЛИТ production (`ensure_collection(name, *, dims)`) — иначе позиционный вызов
+    # из _index_batch не отловился бы (баг P1a: keyword-only dims звали позиционно).
+    async def ensure_collection(name, *, dims):
         ensured.append((name, dims))
 
     async def upsert(name, points):
@@ -70,7 +72,7 @@ async def test_index_batch_empty_backlog(monkeypatch):
 
     calls = []
 
-    async def ensure_collection(name, dims):
+    async def ensure_collection(name, *, dims):
         calls.append("ensure")
 
     res = await indexing._index_batch(

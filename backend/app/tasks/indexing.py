@@ -55,7 +55,7 @@ async def _index_batch(
             dims = len(vectors[0])
             if collection is None:
                 collection = vector_store.collection_name(provider_type, model, dims)
-                await ensure_collection(collection, dims)
+                await ensure_collection(collection, dims=dims)  # ensure_collection — keyword-only dims
                 counters["collection"] = collection
                 counters["dims"] = dims
             # переиндекс posted, ранее залитого как pending-title → снять старую точку
@@ -90,9 +90,29 @@ async def _last_run_status(session: AsyncSession) -> str | None:
     ).scalar_one_or_none()
 
 
+async def _skip(session: AsyncSession, backlog: int, reason: str) -> None:
+    """Ожидаемая деградация (нет провайдера / Qdrant недоступен) → одна строка skipped за «сухую»
+    серию (дедуп по последнему статусу), а не error каждую минуту."""
+    if await _last_run_status(session) == "skipped":
+        return
+    now = _now()
+    session.add(IndexingRun(status="skipped", backlog_before=backlog,
+                            started_at=now, finished_at=now, error=reason))
+    await session.commit()
+
+
+async def _qdrant_reachable() -> bool:
+    try:
+        await vector_store.get_client().get_collections()
+        return True
+    except Exception:
+        return False
+
+
 async def run_index_cycle() -> None:
     """Один прогон скана (продовая обвязка). Ничего индексировать — тихо выходим (историю не сорим).
-    Есть бэклог, но нет провайдера/Qdrant — пишем skipped (не чаще раза за «сухую» серию)."""
+    Есть бэклог, но нет провайдера / Qdrant недоступен — пишем skipped (не чаще раза за «сухую» серию).
+    Ошибка embed/Qdrant уже В ПРОЦЕССЕ батча (health-check прошёл) → error."""
     async with SessionLocal() as session:
         backlog = await messages_svc.count_to_index(session)
         if backlog == 0:
@@ -100,14 +120,13 @@ async def run_index_cycle() -> None:
 
         provider = await embeddings.get_embedding_provider(session)
         if provider is None:
-            if await _last_run_status(session) == "skipped":
-                return  # уже отметили «нет провайдера» — не плодим строки каждую минуту
-            session.add(IndexingRun(status="skipped", backlog_before=backlog, finished_at=_now(),
-                                    error="нет embedding-провайдера"))
-            await session.commit()
-            return
+            return await _skip(session, backlog, "нет embedding-провайдера")
+        if not await _qdrant_reachable():
+            return await _skip(session, backlog, "Qdrant недоступен")
 
-        run = IndexingRun(status="ok", backlog_before=backlog, model=provider.model)
+        # started_at ЯВНО (не server_default = время commit'а): иначе finished_at (Python, до вставки)
+        # оказывается РАНЬШЕ started_at (DB now при коммите) → отрицательная длительность в UI.
+        run = IndexingRun(status="ok", backlog_before=backlog, model=provider.model, started_at=_now())
         try:
             async with httpx.AsyncClient() as client:
                 async def embed(texts):
