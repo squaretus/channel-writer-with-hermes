@@ -12,6 +12,11 @@ from sqlalchemy import text
 
 from app.config import settings
 from app.database import SessionLocal, engine
+from app.services import accounts as accounts_svc
+from app.services import messages as messages_svc
+from app.services.ingestion import ingest_fields
+from app.services.reconcile import backoff_cycles, plan_reconcile, tick_failed
+from app.telegram.listener import AccountListener
 
 # Advisory-lock: гарантия single-instance даже вне Docker. Второй процесс не возьмёт лок и выйдет.
 _LISTENER_LOCK_KEY = 20260702
@@ -25,11 +30,6 @@ async def _acquire_singleton_lock():
         await conn.close()
         return None
     return conn
-from app.services import accounts as accounts_svc
-from app.services import messages as messages_svc
-from app.services.ingestion import ingest_fields
-from app.services.reconcile import plan_reconcile
-from app.telegram.listener import AccountListener
 
 
 async def _download_media(client, chat_id: int, msg) -> list:
@@ -163,17 +163,36 @@ async def main() -> None:
     # Пул listener'ов; reconcile-цикл подхватывает добавленные аккаунты и снимает удалённые.
     # Коннекченные Telethon-клиенты диспетчят события в фоне, пока цикл живёт (advisory-lock держит процесс).
     active: dict = {}  # account_id -> AccountListener (успешно поднятые)
-    failed: set = set()  # аккаунты, упавшие при старте — не долбим каждые N сек (сбрасывается при удалении)
+    # account_id -> {"attempts": int, "cooldown": int}: упавшие при старте — ретраим с backoff,
+    # а не выкидываем навсегда. Готовые (cooldown=0) снова попадают в to_add.
+    failed: dict = {}
     print(f"[listener] reconcile-цикл каждые {settings.reconcile_interval}s")
     while True:
+        tick_failed(failed)  # декремент cooldown; отслужившие уходят из failed → станут to_add
+
         async with SessionLocal() as session:
             accounts = await accounts_svc.list_accounts(session)
         by_id = {a.id: a for a in accounts}
-        # known = поднятые + уже упавшие → to_add не включает то, что мы уже пробовали.
-        to_add, to_remove = plan_reconcile(active.keys() | failed, by_id.keys())
+
+        # Health-recovery: снимаем «мёртвые» коннекты (деавторизация/необратимый disconnect) —
+        # следующий цикл переподнимет их как to_add. Без этого ингест молча вставал.
+        for acc_id, listener in list(active.items()):
+            if acc_id not in by_id:
+                continue
+            if not await listener.is_healthy():
+                try:
+                    await listener.stop()
+                except Exception as e:  # noqa: BLE001
+                    print(f"[listener] stop unhealthy {acc_id}: {e}")
+                active.pop(acc_id, None)
+                async with SessionLocal() as session:
+                    await accounts_svc.set_status(session, acc_id, "error", last_error="listener disconnected")
+                print(f"[listener] нездоров, снят (переподнимется): {acc_id}")
+
+        to_add, to_remove = plan_reconcile(active.keys() | failed.keys(), by_id.keys())
 
         for acc_id in to_remove:
-            failed.discard(acc_id)
+            failed.pop(acc_id, None)
             listener = active.pop(acc_id, None)
             if listener is not None:
                 try:
@@ -186,8 +205,10 @@ async def main() -> None:
             listener = await _start_one(by_id[acc_id])
             if listener is not None:
                 active[acc_id] = listener
+                failed.pop(acc_id, None)
             else:
-                failed.add(acc_id)
+                attempts = failed.get(acc_id, {}).get("attempts", 0) + 1
+                failed[acc_id] = {"attempts": attempts, "cooldown": backoff_cycles(attempts)}
 
         await asyncio.sleep(settings.reconcile_interval)
 

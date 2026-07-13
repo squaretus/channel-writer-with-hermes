@@ -15,6 +15,7 @@ from .archiver import run_archiver
 from .config import settings
 from .database import SessionLocal
 from .rss_poller import run_poller
+from .supervisor import Supervisor
 from .services.accounts import get_or_seed_default
 from .services.feeds import seed_default_feeds
 from .services.llm_providers import seed_default_providers
@@ -36,16 +37,14 @@ async def lifespan(app: FastAPI):
         await seed_default_providers(session)
         # Пресеты RSS-лент (Hacker News и т.п.) — единая лента источников с TG.
         await seed_default_feeds(session)
-    # Фоновый RSS-поллер (ленты → messages). Статус/лимиты провайдеров теперь обновляет сам
-    # прокси из реального трафика — активный quota-опрос не нужен.
-    poller = asyncio.create_task(run_poller())
-    # Архиватор: уводит устаревшие pending → archived (свежая лента чистая, старьё — в архив для ретро).
-    archiver = asyncio.create_task(run_archiver())
+    # Фоновый RSS-поллер (ленты → messages) и архиватор под надзором Supervisor: падение корутины
+    # логируется и перезапускается, а не глотается молча. На shutdown — корректная отмена с ожиданием.
+    poller = Supervisor(run_poller, "rss-poller")
+    archiver = Supervisor(run_archiver, "archiver")
     try:
         yield
     finally:
-        poller.cancel()
-        archiver.cancel()
+        await asyncio.gather(poller.stop(), archiver.stop())
 
 
 app = FastAPI(title="telegram-channel backend", version="0.1.0", lifespan=lifespan)

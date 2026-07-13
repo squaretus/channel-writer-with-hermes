@@ -67,5 +67,14 @@ class AccountListener:
     async def run_until_disconnected(self) -> None:
         await self._client.run_until_disconnected()
 
+    async def is_healthy(self) -> bool:
+        """Жив ли коннект: подключён И сессия ещё авторизована. Любая ошибка → нездоров."""
+        try:
+            if not self._client.is_connected():
+                return False
+            return await self._client.is_user_authorized()
+        except Exception:  # noqa: BLE001
+            return False
+
     async def stop(self) -> None:
         await self._client.disconnect()
