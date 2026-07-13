@@ -4,13 +4,14 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { ImageIcon, Inbox, RefreshCw, Trash2 } from "lucide-react";
 
 import { api } from "@/lib/api";
-import { DISPLAY_TZ } from "@/lib/format";
+import { formatDateTime } from "@/lib/format";
 import { maxId, periodParam } from "@/lib/period";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import type { ChannelOption, Message } from "@/lib/types";
 import { useDialogRoute } from "@/lib/use-dialog-route";
 import { useMessageStream } from "@/lib/use-message-stream";
+import { PAGINATION_THRESHOLD, usePagedSlice } from "@/lib/use-paged-slice";
 import { MessageDialog } from "@/components/MessageDialog";
 import { NotFoundDialog } from "@/components/NotFoundDialog";
 import { PageHeader } from "@/components/PageHeader";
@@ -22,16 +23,6 @@ import { Button } from "@/components/ui/button";
 import { MultiSearchSelect } from "@/components/ui/MultiSearchSelect";
 import { Pagination } from "@/components/ui/Pagination";
 import { Switch } from "@/components/ui/Switch";
-
-function fmtDate(iso: string): string {
-  return new Date(iso).toLocaleString("ru-RU", {
-    timeZone: DISPLAY_TZ,
-    day: "2-digit",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
 
 export default function FeedPage() {
   const [messages, setMessages] = useState<Message[]>([]);
@@ -163,9 +154,7 @@ export default function FeedPage() {
   // Фильтрует сервер; visible — просто загруженная выборка (плюс live-вставки по предикату).
   const visible = messages;
   // Клиентская пагинация поверх отфильтрованного списка.
-  const pageCount = Math.max(1, Math.ceil(visible.length / pageSize));
-  const safePage = Math.min(page, pageCount - 1);
-  const pageRows = visible.slice(safePage * pageSize, safePage * pageSize + pageSize);
+  const { pageRows, safePage } = usePagedSlice(visible, pageSize, page);
 
   return (
     <div className="space-y-5">
@@ -236,7 +225,7 @@ export default function FeedPage() {
                     </div>
                   </td>
                   <td className="px-4 py-3 text-right whitespace-nowrap font-mono text-xs text-text-tertiary">
-                    {fmtDate(m.received_at)}
+                    {formatDateTime(m.received_at)}
                   </td>
                   <td className="px-3 py-3 text-right align-top">
                     <button
@@ -269,7 +258,7 @@ export default function FeedPage() {
             </tbody>
           </table>
         </div>
-        {visible.length > 10 && (
+        {visible.length > PAGINATION_THRESHOLD && (
           <div className="border-t border-border-subtle px-4 py-2.5">
             <Pagination
               page={safePage}

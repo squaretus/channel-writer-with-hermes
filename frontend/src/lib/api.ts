@@ -59,13 +59,6 @@ export const api = {
   deleteAccount: (id: string) =>
     jsonFetch<{ ok: boolean }>(`${BASE}/admin/accounts/${id}`, { method: "DELETE" }),
 
-  createAccount: (body: {
-    label: string;
-    bundle_dir: string;
-    account_ref: string;
-    use_proxy?: boolean;
-    proxy_type?: string;
-  }) => jsonFetch<Account>(`${BASE}/admin/accounts`, { method: "POST", body: JSON.stringify(body) }),
 
   // Онбординг из бандла: multipart, без Content-Type (браузер сам проставит boundary).
   uploadAccount: async (form: FormData): Promise<Account> => {

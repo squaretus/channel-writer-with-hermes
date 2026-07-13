@@ -5,29 +5,16 @@ import { AlertTriangle, Boxes, ChevronRight, Database, Layers, Play, RefreshCw, 
 
 import { api } from "@/lib/api";
 import { confirmAction } from "@/lib/confirm";
+import { formatDateTime } from "@/lib/format";
 import { toast } from "@/lib/toast";
 import type { IndexingOverview, IndexingRun } from "@/lib/types";
 import { PageHeader } from "@/components/PageHeader";
+import { PAGINATION_THRESHOLD, usePagedSlice } from "@/lib/use-paged-slice";
 import { Button } from "@/components/ui/button";
 import { Pagination } from "@/components/ui/Pagination";
-import { Pill, type PillTone } from "@/components/ui/Pill";
+import { Pill } from "@/components/ui/Pill";
 import { RunDetailDialog } from "@/components/indexing/RunDetailDialog";
-
-const STATUS: Record<string, { t: string; tone: PillTone }> = {
-  ok: { t: "успех", tone: "success" },
-  skipped: { t: "пропущено", tone: "muted" },
-  error: { t: "ошибка", tone: "danger" },
-};
-
-function fmtTime(iso: string): string {
-  return new Date(iso).toLocaleString("ru", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
-}
-
-function duration(run: IndexingRun): string {
-  if (!run.finished_at) return "—";
-  const ms = new Date(run.finished_at).getTime() - new Date(run.started_at).getTime();
-  return ms < 1000 ? `${ms} мс` : `${(ms / 1000).toFixed(1)} с`;
-}
+import { runDuration, runStatus } from "@/components/indexing/status";
 
 function Stat({ icon, label, value, hint }: { icon: React.ReactNode; label: string; value: string; hint?: string }) {
   return (
@@ -105,7 +92,7 @@ export default function IndexingPage() {
   const dimsRaw = s?.collection?.split("__").pop();
   const dims = dimsRaw && /^\d+$/.test(dimsRaw) ? dimsRaw : null;
   const runs = data?.runs ?? [];
-  const pageRuns = runs.slice(page * pageSize, page * pageSize + pageSize);
+  const { pageRows: pageRuns, safePage } = usePagedSlice(runs, pageSize, page);
 
   return (
     <div className="space-y-5">
@@ -200,7 +187,7 @@ export default function IndexingPage() {
                   </thead>
                   <tbody>
                     {pageRuns.map((r) => {
-                      const st = STATUS[r.status] ?? { t: r.status, tone: "muted" as PillTone };
+                      const st = runStatus(r.status);
                       return (
                         <tr
                           key={r.id}
@@ -208,7 +195,7 @@ export default function IndexingPage() {
                           className="group cursor-pointer border-b border-border-subtle/50 transition-colors last:border-0 hover:bg-bg-tertiary/40"
                         >
                           <td className="whitespace-nowrap px-4 py-2 font-mono text-xs text-text-secondary">
-                            {fmtTime(r.started_at)}
+                            {formatDateTime(r.started_at)}
                           </td>
                           <td className="px-4 py-2">
                             <span className="inline-flex items-center gap-1">
@@ -218,7 +205,7 @@ export default function IndexingPage() {
                               )}
                             </span>
                           </td>
-                          <td className="whitespace-nowrap px-4 py-2 text-xs text-text-secondary">{duration(r)}</td>
+                          <td className="whitespace-nowrap px-4 py-2 text-xs text-text-secondary">{runDuration(r)}</td>
                           <td className="whitespace-nowrap px-4 py-2 text-xs text-text-secondary">
                             {r.messages_indexed} нов. · {r.posted_reindexed} пост.
                           </td>
@@ -235,10 +222,10 @@ export default function IndexingPage() {
                   </tbody>
                 </table>
               </div>
-              {runs.length > 10 && (
+              {runs.length > PAGINATION_THRESHOLD && (
                 <div className="border-t border-border-subtle px-4 py-2.5">
                   <Pagination
-                    page={page}
+                    page={safePage}
                     pageSize={pageSize}
                     total={runs.length}
                     onPageChange={setPage}

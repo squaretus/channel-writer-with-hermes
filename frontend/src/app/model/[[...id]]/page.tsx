@@ -31,7 +31,10 @@ export default function ModelPage() {
 
   // Реестр типов статичен — грузим один раз (форма добавления и деталка строятся по нему).
   useEffect(() => {
-    api.listProviderTypes().then(setTypes).catch(() => {});
+    api
+      .listProviderTypes()
+      .then(setTypes)
+      .catch((e) => toast.error(`Не удалось загрузить типы провайдеров: ${e}`));
   }, []);
 
   // Активная вкладка ↔ URL (?tab=) через history (как useDialogRoute) — deep-link/refresh сохраняют её.

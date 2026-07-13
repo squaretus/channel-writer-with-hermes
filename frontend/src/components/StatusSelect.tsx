@@ -2,7 +2,14 @@
 
 import { ChevronDown } from "lucide-react";
 
-import { messageStatusColor, messageStatusLabel } from "@/components/StatusPill";
+import {
+  messageStatusColor,
+  messageStatusLabel,
+  StatusDot,
+  STATUS_PILL_CLASS,
+  statusPillStyle,
+} from "@/components/StatusPill";
+import { cn } from "@/lib/utils";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -42,14 +49,13 @@ export function StatusSelect({
           onClick={(e) => e.stopPropagation()}
           aria-label="Сменить статус"
           title="Сменить статус"
-          className="group/st inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-medium whitespace-nowrap outline-none transition-shadow focus-visible:ring-2 focus-visible:ring-ring/50"
-          style={{
-            color,
-            borderColor: `color-mix(in srgb, ${color} 35%, transparent)`,
-            background: `color-mix(in srgb, ${color} 12%, transparent)`,
-          }}
+          className={cn(
+            STATUS_PILL_CLASS,
+            "group/st cursor-pointer outline-none transition-shadow focus-visible:ring-2 focus-visible:ring-ring/50",
+          )}
+          style={statusPillStyle(color)}
         >
-          <span className="h-1.5 w-1.5 rounded-full" style={{ background: color }} />
+          <StatusDot color={color} />
           {messageStatusLabel(status)}
           <ChevronDown
             size={11}

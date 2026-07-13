@@ -95,7 +95,6 @@ export interface MediaItem {
 }
 
 // Статусы новости: Ожидает | Использовано в публикации | Отклонено | Архив (для ретро)
-export type MessageStatusValue = "pending" | "posted" | "rejected" | "archived";
 
 // Опция фильтра «Источники» ленты (GET /admin/messages/channels — вся таблица, не окно выборки)
 export interface ChannelOption {

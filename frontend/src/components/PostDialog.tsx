@@ -2,18 +2,20 @@
 
 import { useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { ExternalLink, Loader2, Pencil, Trash2, X } from "lucide-react";
+import { ExternalLink, Loader2, Pencil, Trash2 } from "lucide-react";
 
 import type { Post } from "@/lib/types";
 import { Button } from "@/components/ui/button";
+import { Modal, ModalClose } from "@/components/ui/Modal";
+import { Pill, type PillTone } from "@/components/ui/Pill";
 import { PostSources } from "@/components/PostSources";
 
-const STATUS: Record<string, { label: string; cls: string }> = {
-  draft: { label: "Черновик", cls: "bg-amber-500/15 text-amber-400" },
-  posted: { label: "Опубликован", cls: "bg-emerald-500/15 text-emerald-400" },
-  rejected: { label: "Отклонён", cls: "bg-danger/10 text-danger" },
-  deleted: { label: "Удалён", cls: "bg-bg-tertiary text-text-tertiary" },
-  failed: { label: "Ошибка", cls: "bg-danger/10 text-danger" },
+const STATUS: Record<string, { label: string; tone: PillTone }> = {
+  draft: { label: "Черновик", tone: "warning" },
+  posted: { label: "Опубликован", tone: "success" },
+  rejected: { label: "Отклонён", tone: "danger" },
+  deleted: { label: "Удалён", tone: "muted" },
+  failed: { label: "Ошибка", tone: "danger" },
 };
 
 export function PostDialog({
@@ -28,15 +30,10 @@ export function PostDialog({
   onSave?: (id: string, text: string) => Promise<void>;
 }) {
   return (
-    <Dialog.Root open={Boolean(post)} onOpenChange={(o) => !o && onClose()}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm" />
-        <Dialog.Content className="fixed left-1/2 top-1/2 z-50 flex max-h-[85vh] w-[min(680px,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl border border-border-subtle bg-bg-secondary shadow-2xl shadow-black/50 outline-none">
-          {/* key по id: смена поста сбрасывает режим редактирования и черновик текста */}
-          {post && <Body key={post.id} post={post} onDelete={onDelete} onSave={onSave} />}
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+    <Modal open={Boolean(post)} onClose={onClose} width={680}>
+      {/* key по id: смена поста сбрасывает режим редактирования и черновик текста */}
+      {post && <Body key={post.id} post={post} onDelete={onDelete} onSave={onSave} />}
+    </Modal>
   );
 }
 
@@ -49,7 +46,7 @@ function Body({
   onDelete?: (id: string) => void;
   onSave?: (id: string, text: string) => Promise<void>;
 }) {
-  const st = STATUS[post.status] ?? { label: post.status, cls: "bg-bg-tertiary text-text-tertiary" };
+  const st = STATUS[post.status] ?? { label: post.status, tone: "muted" as PillTone };
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(post.text);
   const [saving, setSaving] = useState(false);
@@ -76,7 +73,7 @@ function Body({
     <>
       <div className="flex items-start justify-between gap-3 border-b border-border-subtle px-5 py-4">
         <div className="flex min-w-0 items-center gap-2">
-          <span className={`rounded-md px-1.5 py-0.5 text-[11px] font-medium ${st.cls}`}>{st.label}</span>
+          <Pill tone={st.tone}>{st.label}</Pill>
           <Dialog.Title className="sr-only">Пост</Dialog.Title>
           {post.sources[0]?.channel && (
             <span className="truncate text-xs text-text-tertiary">
@@ -86,12 +83,7 @@ function Body({
             </span>
           )}
         </div>
-        <Dialog.Close
-          aria-label="Закрыть"
-          className="shrink-0 cursor-pointer rounded-md p-1.5 text-text-tertiary transition-colors hover:bg-bg-tertiary hover:text-text-primary"
-        >
-          <X size={16} />
-        </Dialog.Close>
+        <ModalClose />
       </div>
 
       <div className="flex-1 overflow-y-auto px-5 py-4">

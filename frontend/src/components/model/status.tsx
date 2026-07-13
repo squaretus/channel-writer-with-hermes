@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 
+import { formatTime } from "@/lib/format";
 import type { LlmProvider } from "@/lib/types";
 import { Pill, type PillTone } from "@/components/ui/Pill";
 
@@ -47,6 +48,6 @@ export function statusSummary(p: LlmProvider): string {
   if (p.limit_requests != null && p.remaining_requests != null) {
     return `запросы ${p.limit_requests - p.remaining_requests}/${p.limit_requests}`;
   }
-  if (p.checked_at) return `проверен ${new Date(p.checked_at).toLocaleTimeString("ru")}`;
+  if (p.checked_at) return `проверен ${formatTime(p.checked_at)}`;
   return "";
 }

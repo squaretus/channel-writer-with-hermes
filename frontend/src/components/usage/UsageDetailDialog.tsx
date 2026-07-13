@@ -2,22 +2,15 @@
 
 import { useEffect, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { AlertCircle, X } from "lucide-react";
+import { AlertCircle } from "lucide-react";
 
 import { api } from "@/lib/api";
-import { DISPLAY_TZ } from "@/lib/format";
+import { formatDateTimeSec, NUM } from "@/lib/format";
 import { toast } from "@/lib/toast";
 import type { UsageDetail } from "@/lib/types";
 import { CodeBlock } from "@/components/ui/CodeBlock";
-
-const NUM = new Intl.NumberFormat("ru-RU");
-const SOURCE_LABEL: Record<string, string> = { proxy: "агент", test: "тест", probe: "проба" };
-
-function fmt(iso: string): string {
-  return new Date(iso).toLocaleString("ru-RU", {
-    timeZone: DISPLAY_TZ, day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", second: "2-digit",
-  });
-}
+import { Modal } from "@/components/ui/Modal";
+import { SOURCE_LABEL } from "@/components/usage/labels";
 
 // pretty-print JSON, если тело парсится; иначе — как есть (текст ошибки провайдера).
 function pretty(body: string): string {
@@ -54,49 +47,43 @@ export function UsageDetailDialog({ id, onClose }: { id: string | null; onClose:
   const failed = detail && (detail.status_code !== 200 || Boolean(detail.error_detail));
 
   return (
-    <Dialog.Root open={open} onOpenChange={(o) => !o && onClose()}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm" />
-        <Dialog.Content className="fixed left-1/2 top-1/2 z-50 flex max-h-[85vh] w-[min(680px,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl border border-border-subtle bg-bg-secondary shadow-2xl shadow-black/50 outline-none">
-          <div className="flex items-start justify-between gap-3 border-b border-border-subtle px-5 py-4">
-            <div className="min-w-0">
-              <Dialog.Title className="truncate text-[15px] font-semibold text-text-primary">
-                {detail ? detail.provider_label : "Запрос"}
-              </Dialog.Title>
-              {detail && (
-                <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px]">
-                  <span className="rounded-md bg-bg-tertiary px-1.5 py-0.5 font-medium text-text-secondary">
-                    {SOURCE_LABEL[detail.source] ?? detail.source}
-                  </span>
-                  <span
-                    className={
-                      failed
-                        ? "rounded-md bg-danger/15 px-1.5 py-0.5 font-medium text-danger"
-                        : "rounded-md bg-[color:var(--color-st-posted)]/15 px-1.5 py-0.5 font-medium text-[color:var(--color-st-posted)]"
-                    }
-                  >
-                    {detail.status_code === 0 ? "сеть" : detail.status_code}
-                    {detail.status_code === 200 && detail.error_detail ? " ⚠ in-stream" : ""}
-                  </span>
-                  {detail.streamed && <span className="text-text-tertiary">стрим</span>}
-                </div>
-              )}
+    <Modal
+      open={open}
+      onClose={onClose}
+      width={680}
+      title={
+        <div className="min-w-0">
+          <Dialog.Title className="truncate text-[15px] font-semibold text-text-primary">
+            {detail ? detail.provider_label : "Запрос"}
+          </Dialog.Title>
+          {detail && (
+            <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px]">
+              <span className="rounded-md bg-bg-tertiary px-1.5 py-0.5 font-medium text-text-secondary">
+                {SOURCE_LABEL[detail.source] ?? detail.source}
+              </span>
+              <span
+                className={
+                  failed
+                    ? "rounded-md bg-danger/15 px-1.5 py-0.5 font-medium text-danger"
+                    : "rounded-md bg-[color:var(--color-st-posted)]/15 px-1.5 py-0.5 font-medium text-[color:var(--color-st-posted)]"
+                }
+              >
+                {detail.status_code === 0 ? "сеть" : detail.status_code}
+                {detail.status_code === 200 && detail.error_detail ? " ⚠ in-stream" : ""}
+              </span>
+              {detail.streamed && <span className="text-text-tertiary">стрим</span>}
             </div>
-            <Dialog.Close
-              aria-label="Закрыть"
-              className="shrink-0 cursor-pointer rounded-md p-1.5 text-text-tertiary transition-colors hover:bg-bg-tertiary hover:text-text-primary"
-            >
-              <X size={16} />
-            </Dialog.Close>
-          </div>
-
-          <div className="space-y-4 overflow-y-auto px-5 py-4">
+          )}
+        </div>
+      }
+    >
+      <div className="space-y-4 overflow-y-auto px-5 py-4">
             {loading && !detail ? (
               <div className="h-40 animate-pulse rounded-lg bg-bg-tertiary/40" aria-hidden />
             ) : detail ? (
               <>
                 <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-3">
-                  <Meta label="Когда" value={fmt(detail.created_at)} />
+                  <Meta label="Когда" value={formatDateTimeSec(detail.created_at)} />
                   <Meta label="Модель" value={detail.model} mono />
                   <Meta
                     label="Время"
@@ -148,9 +135,7 @@ export function UsageDetailDialog({ id, onClose }: { id: string | null; onClose:
               </>
             ) : null}
           </div>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+    </Modal>
   );
 }
 
