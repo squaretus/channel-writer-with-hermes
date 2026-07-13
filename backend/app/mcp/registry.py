@@ -20,8 +20,6 @@ mcp = FastMCP(
     json_response=True,
 )
 
-TOOL_CATEGORIES: dict[str, str] = {}
-
 
 async def _record_usage(name: str) -> None:
     """Отметить факт вызова тула (last_used_at=now, upsert по имени). Ошибки записи ГЛУШИМ —
@@ -50,9 +48,8 @@ async def _record_usage(name: str) -> None:
 def tool(*, category: str, **kwargs: Any) -> Callable:
     """Зарегистрировать MCP-тул с категорией и учётом использования. Применять вместо ``@mcp.tool``.
 
-    Категорию храним в собственном реестре ``TOOL_CATEGORIES`` (её читает витрина
-    ``api/v1/admin_mcp.py``), а НЕ через ``meta`` FastMCP — тот параметр нестабилен между
-    версиями пакета (в mcp 1.12.4 ``FastMCP.tool()`` его не принимает)."""
+    Категория кладётся в ``meta`` FastMCP (``FastMCP.tool(meta=...)``); витрина
+    ``api/v1/admin_mcp.py`` читает её обратно из ``Tool.meta``."""
 
     def deco(fn: Callable) -> Callable:
         @functools.wraps(fn)
@@ -60,7 +57,7 @@ def tool(*, category: str, **kwargs: Any) -> Callable:
             await _record_usage(fn.__name__)
             return await fn(*args, **kw)
 
-        TOOL_CATEGORIES[fn.__name__] = category
-        return mcp.tool(**kwargs)(wrapper)
+        meta = {"category": category, **kwargs.pop("meta", {})}
+        return mcp.tool(meta=meta, **kwargs)(wrapper)
 
     return deco

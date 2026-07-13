@@ -41,11 +41,9 @@ def test_registry_has_exactly_expected_tools():
 
 
 def test_every_tool_has_correct_category():
-    """У каждого тула проставлена ожидаемая категория (реестр TOOL_CATEGORIES из файла тула)."""
-    from app.mcp.registry import TOOL_CATEGORIES
-
+    """У каждого тула проставлена ожидаемая категория (в meta FastMCP, её читает витрина)."""
     for t in _tools():
-        cat = TOOL_CATEGORIES.get(t.name)
+        cat = (t.meta or {}).get("category")
         assert cat == _EXPECTED[t.name], f"{t.name}: категория {cat!r}"
 
 
