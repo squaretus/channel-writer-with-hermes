@@ -14,27 +14,12 @@ Output-cap: у opencode/groq — `max_completion_tokens` (OpenCode reasoning-м�
 """
 from __future__ import annotations
 
-from urllib.parse import urlparse
-
 from .provider_types import PROTECTED_BODY_KEYS, token_param
 
 # Ключи, которыми Hermes управляет reasoning — снимаем их все, потом ставим свою правильную форму.
 _STRIP_TOP = ("reasoning_effort", "reasoning", "think", "thinking", "thinking_config",
              "include_reasoning", "chat_template_kwargs")
 _STRIP_EXTRA = ("google", "reasoning", "thinking", "thinking_config")
-
-
-def provider_kind(base_url: str) -> str:
-    """gemini | openrouter | groq | generic — ЭВРИСТИКА по host base_url.
-    Продовые пути ходят по явному provider_type; это осталось для legacy/backfill-сценариев."""
-    host = (urlparse(base_url).hostname or "").lower()
-    if "groq.com" in host:
-        return "groq"
-    if "openrouter" in host:
-        return "openrouter"
-    if "googleapis.com" in host or "google" in host:
-        return "gemini"
-    return "generic"
 
 
 def strip_reasoning(body: dict) -> dict:

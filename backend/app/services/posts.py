@@ -298,28 +298,6 @@ async def recent_posted(
     return list((await session.execute(q)).scalars().all())
 
 
-async def find_posted(
-    session: AsyncSession, *, query: str, limit: int = 10
-) -> list[Post]:
-    """Поиск опубликованных постов по summary/text/topics (ilike) — связывание событий в нарратив
-    (для MCP find_posts). Пустой query отсекает вызывающий."""
-    like = f"%{query.strip()}%"
-    q = (
-        select(Post)
-        .where(
-            Post.status == "posted",
-            or_(
-                Post.summary.ilike(like),
-                Post.text.ilike(like),
-                cast(Post.topics, Text).ilike(like),
-            ),
-        )
-        .order_by(Post.posted_at.desc())
-        .limit(limit)
-    )
-    return list((await session.execute(q)).scalars().all())
-
-
 async def search_by_text(
     session: AsyncSession, *, query: str, statuses: list[str], limit: int = 10
 ) -> list[Post]:

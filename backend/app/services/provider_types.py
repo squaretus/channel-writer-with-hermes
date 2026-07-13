@@ -107,22 +107,3 @@ def provider_headers(provider) -> dict[str, str]:
     return {**auth_headers(provider.api_key), "Content-Type": "application/json"}
 
 
-def infer_type(base_url: str) -> str:
-    """Эвристика «тип по base_url» — для backfill существующих строк и как фолбэк.
-    Новые провайдеры несут provider_type явно."""
-    u = (base_url or "").lower()
-    if "groq.com" in u:
-        return "groq"
-    if "openrouter" in u:
-        return "openrouter"
-    if "googleapis.com" in u or "google" in u:
-        return "gemini"
-    if "opencode.ai" in u:
-        return "opencode"
-    if "kilo.ai" in u:
-        return "kilocode"
-    if "ollama.com" in u:            # облако — до локального (тоже содержит "ollama")
-        return "ollama_cloud"
-    if ":11434" in u or "ollama" in u:
-        return "ollama"
-    return "openai_compat"

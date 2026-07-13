@@ -50,8 +50,6 @@ class Settings(BaseSettings):
     cloak_cdp_url: str = Field("", validation_alias="CLOAK_CDP_URL")
     # Свежесть новостей: get_pending не отдаёт агенту pending старше N дней (иначе постит старьё из очереди).
     pending_max_age_days: int = 14
-    # Не качать медиа крупнее (байт); для видео качаем только превью-thumbnail.
-    media_max_bytes: int = 25_000_000
     # Лимит размера одного файла в multipart-загрузке бандла аккаунта (байт).
     upload_max_bytes: int = 20_000_000
     # Лимит размера тела запроса к llm-прокси (байт).
@@ -74,7 +72,6 @@ class Settings(BaseSettings):
 
     # Quota-монитор: как часто пробовать провайдеров минимальным запросом (сек). Экономно —
     # провайдеры с крошечным дневным лимитом лучше выключать из опроса (monitor_enabled=false).
-    quota_probe_interval: float = 300.0
 
     # SSE (по паттерну blik: интервал опроса, лимит жизни стрима, cap конкурентности)
     sse_interval: float = 3.0

@@ -3,7 +3,6 @@ from __future__ import annotations
 from app.database import SessionLocal
 from app.mcp.helpers import _resolve_draft
 from app.mcp.registry import tool
-from app.services import posts as posts_svc
 
 
 @tool(category="Черновики/одобрение")

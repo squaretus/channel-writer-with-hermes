@@ -1,7 +1,7 @@
 """Pure helpers: нормализация, стабильный content-hash, ссылки на сообщения, окно времени.
 
 Без I/O и импортов Telethon — полностью unit-тестируемо. Границей системы (Telethon)
-владеют ``listener.py`` / ``telegram_reader.py``.
+владеет ``listener.py``.
 """
 from __future__ import annotations
 

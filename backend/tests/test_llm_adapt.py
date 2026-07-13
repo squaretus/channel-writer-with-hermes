@@ -1,32 +1,10 @@
 """Тесты адаптации запроса под ТИП провайдера (по докам): strip reasoning + правильная форма
 reasoning + output-cap ключом token_param типа + мердж extra_params (generic)."""
-from app.services.llm_adapt import adapt_request, provider_kind, strip_reasoning
-from app.services.provider_types import infer_type
+from app.services.llm_adapt import adapt_request, strip_reasoning
 
 GROQ = "https://api.groq.com/openai/v1"
 OR = "https://openrouter.ai/api/v1"
 GEM = "https://generativelanguage.googleapis.com/v1beta/openai"
-
-
-def test_provider_kind():
-    """Эвристика по host жива (legacy/backfill), продовые пути ходят по provider_type"""
-    assert provider_kind(GROQ) == "groq"
-    assert provider_kind(OR) == "openrouter"
-    assert provider_kind(GEM) == "gemini"
-    assert provider_kind("https://api.example.com/v1") == "generic"
-
-
-def test_infer_type_for_backfill():
-    """infer_type различает все 8 типов по base_url (эвристика backfill миграции 0015);
-    ollama.com → облако РАНЬШЕ локального ollama (оба содержат «ollama»)"""
-    assert infer_type(GROQ) == "groq"
-    assert infer_type(OR) == "openrouter"
-    assert infer_type(GEM) == "gemini"
-    assert infer_type("https://opencode.ai/zen/v1") == "opencode"
-    assert infer_type("https://ollama.com/v1") == "ollama_cloud"
-    assert infer_type("http://host.docker.internal:11434/v1") == "ollama"
-    assert infer_type("https://api.kilo.ai/api/gateway") == "kilocode"
-    assert infer_type("https://my-litellm.local/v1") == "openai_compat"
 
 
 def test_new_gateways_reasoning_and_token_cap():

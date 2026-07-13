@@ -30,6 +30,7 @@ class _FakeDraft:
 def _patch(monkeypatch, draft):
     from app.mcp import registry
     from app.mcp.tools import delete_draft as dd
+    from app.services import posts as posts_svc
 
     session = _FakeSession()
 
@@ -40,7 +41,7 @@ def _patch(monkeypatch, draft):
         return None
 
     monkeypatch.setattr(dd, "SessionLocal", lambda: session)
-    monkeypatch.setattr(dd.posts_svc, "latest_draft", fake_latest)
+    monkeypatch.setattr(posts_svc, "latest_draft", fake_latest)
     monkeypatch.setattr(registry, "_record_usage", fake_record)
     return session
 
