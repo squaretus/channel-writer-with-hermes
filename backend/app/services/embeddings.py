@@ -8,7 +8,7 @@ import httpx
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..models.llm_provider import LlmProvider
-from .llm_providers import list_providers, ordered_candidates
+from .llm_providers import list_providers, primary_provider
 from .provider_types import auth_headers
 
 
@@ -16,10 +16,17 @@ from .provider_types import auth_headers
 _EMBED_PROTECTED = frozenset({"model", "input"})
 
 
+def model_key(provider: LlmProvider) -> str:
+    """Ключ коллекции = провайдер+модель (размерность детерминирована моделью). Хранится в indexed_by:
+    «есть ли у записи актуальный индекс под эту модель». Смена модели → другой ключ → переиндекс."""
+    return f"{provider.provider_type}:{provider.model}"
+
+
 async def get_embedding_provider(session: AsyncSession) -> LlmProvider | None:
-    """Основной живой embedding-провайдер (quota-aware цепочка category=embedding). None → эмбеддинга нет."""
-    chain = ordered_candidates(await list_providers(session), category="embedding")
-    return chain[0] if chain else None
+    """Основной (СТАБИЛЬНЫЙ по позиции, без quota-ротации) embedding-провайдер — модель-владелец
+    коллекции Qdrant. ОБЩИЙ для индексации и поиска, поэтому они всегда совпадают по модели/размерности.
+    Кулдаун не меняет выбор (иначе поиск ушёл бы в чужую коллекцию). None → embedding-провайдера нет."""
+    return primary_provider(await list_providers(session), category="embedding")
 
 
 def build_embedding_body(provider: LlmProvider, texts) -> dict:

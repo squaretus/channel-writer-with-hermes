@@ -16,13 +16,10 @@ def test_collection_name_is_deterministic_and_slugged():
 
 
 def test_make_point_payload_shape():
-    mid = uuid.uuid4()
-    p = vector_store.make_point(message_id=mid, status="posted", kind="chunk",
-                                chunk_index=2, vector=[0.1, 0.2])
-    assert p.payload["message_id"] == str(mid)
-    assert p.payload["status"] == "posted"
-    assert p.payload["kind"] == "chunk"
-    assert p.payload["chunk_index"] == 2
+    oid = uuid.uuid4()
+    p = vector_store.make_point(obj_type="post", obj_id=oid, vector=[0.1, 0.2])
+    assert p.payload["obj_type"] == "post"
+    assert p.payload["obj_id"] == str(oid)
     assert p.vector == [0.1, 0.2]
 
 
@@ -35,15 +32,15 @@ class _FakeQdrant:
     async def query_points(self, *, collection_name, query, limit, score_threshold,
                            query_filter, with_payload):
         self.calls.append({"collection": collection_name, "query": query, "limit": limit})
-        pt = types.SimpleNamespace(id="p1", score=0.9, payload={"message_id": "m1", "status": "pending"})
+        pt = types.SimpleNamespace(id="p1", score=0.9, payload={"obj_type": "message", "obj_id": "m1"})
         return types.SimpleNamespace(points=[pt])
 
 
 async def test_search_uses_query_points(monkeypatch):
     fake = _FakeQdrant()
     monkeypatch.setattr(vector_store, "get_client", lambda: fake)
-    hits = await vector_store.search("news__x__1", [0.1, 0.2, 0.3], statuses=["pending"], limit=5)
-    assert len(hits) == 1 and hits[0].payload["message_id"] == "m1"
+    hits = await vector_store.search("news__x__1", [0.1, 0.2, 0.3], obj_type="message", limit=5)
+    assert len(hits) == 1 and hits[0].payload["obj_id"] == "m1"
     assert fake.calls and fake.calls[0]["query"] == [0.1, 0.2, 0.3]
 
 
@@ -53,4 +50,4 @@ async def test_search_swallows_errors_to_empty(monkeypatch):
             raise RuntimeError("qdrant down")
 
     monkeypatch.setattr(vector_store, "get_client", lambda: _Boom())
-    assert await vector_store.search("c", [0.1], statuses=["posted"], limit=3) == []
+    assert await vector_store.search("c", [0.1], obj_type="post", limit=3) == []

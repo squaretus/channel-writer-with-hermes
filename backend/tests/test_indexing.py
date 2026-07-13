@@ -1,9 +1,11 @@
-"""Индексатор _index_batch: pending → title-вектор, posted → чанки (+удаление старой title-точки при
-переиндексе), пометка embedded_*. Границы (embed/Qdrant/сессия) — фейки, без сети."""
+"""Индексатор _index_batch (title-only): векторизует заголовки новостей И постов, у которых нет индекса
+под текущий ключ; помечает indexed_by += key; всегда delete_by_object перед upsert. Границы — фейки."""
 import types
 import uuid
 
 from app.tasks import indexing
+
+KEY = "openrouter:bge-m3"
 
 
 class _Session:
@@ -11,73 +13,90 @@ class _Session:
         return None
 
 
-def _msg(status, embedded_status=None):
-    return types.SimpleNamespace(
-        id=uuid.uuid4(), status=status, title="Заголовок", text="Короткий текст новости.",
-        embedded_status=embedded_status, embedded_at=None, embed_model=None,
-    )
+def _msg(title="Заголовок новости", indexed_by=None):
+    return types.SimpleNamespace(id=uuid.uuid4(), status="pending", title=title, text="текст",
+                                 indexed_by=indexed_by or [], embedded_at=None)
+
+
+def _post(title="Заголовок поста", indexed_by=None):
+    return types.SimpleNamespace(id=uuid.uuid4(), status="draft", title=title,
+                                 indexed_by=indexed_by or [], embedded_at=None)
 
 
 async def _embed(texts):
     return [[0.1, 0.2, 0.3] for _ in texts]
 
 
-async def test_index_batch_pending_title_posted_chunks_and_reindex(monkeypatch):
-    pending = _msg("pending")
-    posted_fresh = _msg("posted")  # ещё не индексировался
-    posted_reindex = _msg("posted", embedded_status="pending")  # был title → переиндекс чанками
+def _wire(monkeypatch, msgs, posts):
+    async def fake_msgs(_s, key=None, limit=50):
+        return msgs
 
-    async def fake_list(_s, limit):
-        return [pending, posted_fresh, posted_reindex]
+    async def fake_posts(_s, key=None, limit=50):
+        return posts
 
-    monkeypatch.setattr(indexing.messages_svc, "list_to_index", fake_list)
+    monkeypatch.setattr(indexing.messages_svc, "list_to_index", fake_msgs)
+    monkeypatch.setattr(indexing.posts_svc, "list_posts_to_index", fake_posts)
+
+
+async def test_index_batch_indexes_messages_and_posts(monkeypatch):
+    m1, p1 = _msg(), _post()
+    _wire(monkeypatch, [m1], [p1])
 
     ensured, upserts, deletes = [], [], []
 
-    # сигнатура ЗЕРКАЛИТ production (`ensure_collection(name, *, dims)`) — иначе позиционный вызов
-    # из _index_batch не отловился бы (баг P1a: keyword-only dims звали позиционно).
-    async def ensure_collection(name, *, dims):
+    async def ensure_collection(name, *, dims):  # keyword-only dims (зеркалит прод — ловит регресс)
         ensured.append((name, dims))
 
     async def upsert(name, points):
         upserts.append((name, points))
 
-    async def delete_by_message(name, mid):
-        deletes.append((name, mid))
+    async def delete_by_object(name, obj_type, oid):
+        deletes.append((obj_type, oid))
 
     res = await indexing._index_batch(
-        _Session(), embed=_embed, provider_type="ollama", model="bge-m3",
-        ensure_collection=ensure_collection, upsert=upsert, delete_by_message=delete_by_message,
+        _Session(), embed=_embed, provider_type="openrouter", model="bge-m3", key=KEY,
+        ensure_collection=ensure_collection, upsert=upsert, delete_by_object=delete_by_object,
     )
 
-    assert res["messages_indexed"] == 1  # pending
-    assert res["posted_reindexed"] == 2  # оба posted
-    assert res["chunks"] == 3  # 3 новости × 1 чанк (текст короткий)
-    assert res["dims"] == 3
-    assert len(ensured) == 1 and ensured[0][1] == 3  # коллекция создана один раз, dim=3
-    # старую title-точку удаляем ТОЛЬКО у переиндексируемого posted (был embedded_status='pending')
-    assert [mid for _n, mid in deletes] == [posted_reindex.id]
-    # все помечены проиндексированными под свой статус
-    for m in (pending, posted_fresh, posted_reindex):
-        assert m.embedded_at is not None
-        assert m.embedded_status == m.status
-        assert m.embed_model == "bge-m3"
+    assert res["messages_indexed"] == 1 and res["posts_indexed"] == 1
+    assert res["points"] == 2 and res["dims"] == 3
+    assert len(ensured) == 1 and ensured[0][1] == 3  # коллекция создана один раз
+    # delete_by_object ВСЕГДА перед upsert (снять устаревшую точку) — для обеих записей
+    assert {ot for ot, _ in deletes} == {"message", "post"}
+    # обе помечены проиндексированными под текущий ключ
+    for obj in (m1, p1):
+        assert KEY in obj.indexed_by
+        assert obj.embedded_at is not None
 
 
-async def test_index_batch_empty_backlog(monkeypatch):
-    async def fake_list(_s, limit):
-        return []
+async def test_index_batch_skips_when_nothing_to_index(monkeypatch):
+    _wire(monkeypatch, [], [])
 
-    monkeypatch.setattr(indexing.messages_svc, "list_to_index", fake_list)
-
-    calls = []
+    called = []
 
     async def ensure_collection(name, *, dims):
-        calls.append("ensure")
+        called.append("ensure")
 
     res = await indexing._index_batch(
-        _Session(), embed=_embed, provider_type="ollama", model="bge-m3",
-        ensure_collection=ensure_collection, upsert=None, delete_by_message=None,
+        _Session(), embed=_embed, provider_type="openrouter", model="bge-m3", key=KEY,
+        ensure_collection=ensure_collection, upsert=None, delete_by_object=None,
     )
-    assert res["messages_indexed"] == 0 and res["chunks"] == 0
-    assert calls == []  # ничего не создаём, если нечего индексировать
+    assert res["points"] == 0 and called == []
+
+
+async def test_index_batch_skips_empty_titles(monkeypatch):
+    """Записи без заголовка не эмбедятся (у постов title гарантирован clause'ом, у новостей — фолбэк text)."""
+    _wire(monkeypatch, [_msg(title="")], [])  # пустой title + пустой text → нечего индексировать
+
+    m = _msg(title="")
+    m.text = ""
+    _wire(monkeypatch, [m], [])
+
+    async def ensure_collection(name, *, dims):
+        raise AssertionError("не должно вызываться — нет непустых заголовков")
+
+    res = await indexing._index_batch(
+        _Session(), embed=_embed, provider_type="openrouter", model="bge-m3", key=KEY,
+        ensure_collection=ensure_collection, upsert=None, delete_by_object=None,
+    )
+    assert res["points"] == 0

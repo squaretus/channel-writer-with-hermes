@@ -17,6 +17,9 @@ class _FakeSession:
     def add(self, obj):
         self.added.append(obj)
 
+    async def get(self, _model, _id):
+        return None  # заголовок источника недоступен в фейке → title из summary-фолбэка
+
     async def commit(self):
         pass
 

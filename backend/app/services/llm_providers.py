@@ -199,6 +199,22 @@ def ordered_candidates(
     return avail + rest
 
 
+def primary_provider(
+    providers: list[LlmProvider], category: str = "chat"
+) -> LlmProvider | None:
+    """Основной провайдер категории — годный (enabled+ключ+base_url+model) с МИНИМАЛЬНОЙ позицией,
+    БЕЗ учёта кулдауна. Стабильный выбор: кулдаун/лимит не должен менять модель — для эмбеддингов
+    модель определяет коллекцию Qdrant, и она обязана совпадать у индексации и поиска."""
+    usable = [p for p in providers
+              if (p.category or "chat") == category and p.enabled and _has_key(p) and p.base_url and p.model]
+    return min(usable, key=lambda p: p.position) if usable else None
+
+
+def provider_available(p: LlmProvider, now: datetime | None = None) -> bool:
+    """Публичная обёртка _available: провайдер отвечает прямо сейчас (не error, не в кулдауне)."""
+    return _available(p, now or datetime.now(timezone.utc))
+
+
 def provider_roles(
     providers: list[LlmProvider], now: datetime | None = None
 ) -> dict[uuid.UUID, tuple[str, int | None]]:

@@ -37,10 +37,9 @@ class Message(Base):
     received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
-    # Векторизация для RAG-поиска (заполняет фоновый индексатор, app/tasks/indexing.py).
-    # embedded_at — когда проиндексировано (NULL = ещё не); embedded_status — под какой статус
-    # (pending=title-вектор, posted=чанки полного текста; переиндекс при pending→posted);
-    # embed_model — какой моделью (для инфо; смена модели авто-реиндекс не триггерит).
+    # Векторизация для RAG-поиска/дедупа (фоновый индексатор, app/tasks/indexing.py; title-only).
+    # indexed_by — НАБОР ключей коллекций (provider_type:model), под которыми есть актуальный индекс
+    # заголовка. «Нужно (пере)индексировать» = текущего ключа НЕТ в наборе → смена модели туда-обратно
+    # не дублирует работу. embedded_at — когда последний раз индексировали (инфо).
     embedded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True, nullable=True)
-    embedded_status: Mapped[str | None] = mapped_column(String(20), nullable=True)
-    embed_model: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    indexed_by: Mapped[list] = mapped_column(JSONB, default=list, server_default="[]")

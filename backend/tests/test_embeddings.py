@@ -68,23 +68,24 @@ async def test_embed_texts_empty_input_no_call():
     assert client.calls == []
 
 
-async def test_get_embedding_provider_picks_primary(monkeypatch):
+async def test_get_embedding_provider_picks_stable_primary(monkeypatch):
+    """Стабильный основной по позиции (для embedding), а не quota-ротация."""
     prov = _provider()
 
     async def fake_list(_s):
         return [prov]
 
     monkeypatch.setattr(embeddings, "list_providers", fake_list)
-    monkeypatch.setattr(embeddings, "ordered_candidates", lambda providers, category="chat": (
-        [prov] if category == "embedding" else []
+    monkeypatch.setattr(embeddings, "primary_provider", lambda providers, category="chat": (
+        prov if category == "embedding" else None
     ))
     assert await embeddings.get_embedding_provider(object()) is prov
 
 
-async def test_get_embedding_provider_none_when_no_chain(monkeypatch):
+async def test_get_embedding_provider_none_when_no_embedding(monkeypatch):
     async def fake_list(_s):
         return []
 
     monkeypatch.setattr(embeddings, "list_providers", fake_list)
-    monkeypatch.setattr(embeddings, "ordered_candidates", lambda providers, category="chat": [])
+    monkeypatch.setattr(embeddings, "primary_provider", lambda providers, category="chat": None)
     assert await embeddings.get_embedding_provider(object()) is None

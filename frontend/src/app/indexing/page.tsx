@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { AlertTriangle, Boxes, ChevronRight, Database, Layers, Play, RefreshCw } from "lucide-react";
+import { AlertTriangle, Boxes, ChevronRight, Database, Layers, Play, RefreshCw, Ruler } from "lucide-react";
 
 import { api } from "@/lib/api";
 import { toast } from "@/lib/toast";
@@ -80,6 +80,9 @@ export default function IndexingPage() {
 
   const s = data?.status;
   const qdrant = s?.qdrant_ok ? "online" : "offline";
+  // размерность вектора зашита в хвост имени коллекции (news__provider__model__DIMS)
+  const dimsRaw = s?.collection?.split("__").pop();
+  const dims = dimsRaw && /^\d+$/.test(dimsRaw) ? dimsRaw : null;
   const runs = data?.runs ?? [];
   const pageRuns = runs.slice(page * pageSize, page * pageSize + pageSize);
 
@@ -128,8 +131,24 @@ export default function IndexingPage() {
               value={`${s?.backlog ?? 0}`}
               hint="новостей ждёт (пере)индексации"
             />
-            <Stat icon={<Boxes size={13} />} label="Коллекция" value={s?.collection || "—"} />
+            <Stat
+              icon={<Ruler size={13} />}
+              label="Размерность"
+              value={dims ? `${dims}` : "—"}
+              hint="вектор Qdrant · косинус"
+            />
           </div>
+
+          {/* Полное имя коллекции — во всю ширину, читается целиком (в карточке обрезалось). */}
+          {s?.collection && (
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border border-border-subtle bg-bg-secondary px-4 py-2.5 text-xs">
+              <span className="flex items-center gap-1.5 text-text-tertiary">
+                <Boxes size={13} />
+                Коллекция Qdrant
+              </span>
+              <span className="min-w-0 break-all font-mono text-text-secondary">{s.collection}</span>
+            </div>
+          )}
 
           <div className="overflow-hidden rounded-xl border border-border-subtle bg-bg-secondary">
             <div className="border-b border-border-subtle px-4 py-2.5 text-sm font-medium text-text-primary">
@@ -172,7 +191,7 @@ export default function IndexingPage() {
                           </td>
                           <td className="whitespace-nowrap px-4 py-2 text-xs text-text-secondary">{duration(r)}</td>
                           <td className="whitespace-nowrap px-4 py-2 text-xs text-text-secondary">
-                            {r.messages_indexed} нов. · {r.posted_reindexed} опубл.
+                            {r.messages_indexed} нов. · {r.posted_reindexed} пост.
                           </td>
                           <td className="px-4 py-2 text-xs text-text-secondary">{r.chunks}</td>
                           <td className="max-w-[160px] truncate px-4 py-2 font-mono text-xs text-text-tertiary" title={r.model || ""}>

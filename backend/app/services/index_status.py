@@ -8,11 +8,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..models.indexing_run import IndexingRun
 from . import embeddings, vector_store
 from . import messages as messages_svc
+from . import posts as posts_svc
+from .embeddings import model_key
 
 
 async def indexing_overview(session: AsyncSession, *, runs_limit: int = 50) -> dict:
     provider = await embeddings.get_embedding_provider(session)
-    backlog = await messages_svc.count_to_index(session)
+    # бэклог — под ТЕКУЩИЙ ключ коллекции (смена модели → все записи снова на переиндекс): новости + посты
+    key = model_key(provider) if provider else None
+    backlog = (await messages_svc.count_to_index(session, key=key)) + (
+        await posts_svc.count_posts_to_index(session, key=key)
+    )
 
     qdrant_ok = False
     try:

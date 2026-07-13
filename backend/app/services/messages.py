@@ -5,7 +5,7 @@ import shutil
 import uuid
 from pathlib import Path
 
-from sqlalchemy import and_, func, or_, select, update
+from sqlalchemy import and_, func, not_, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from uuid6 import uuid7
@@ -238,27 +238,26 @@ async def get_messages_by_ids(session: AsyncSession, ids: list[uuid.UUID]) -> di
     return {m.id: m for m in rows}
 
 
-# Новость нуждается в (пере)индексации, если ещё не индексировалась ИЛИ стала posted, но вектор был
-# по заголовку (pending) → нужен переиндекс чанками. Только pending/posted (архив/rejected не ищем).
-def _needs_index_clause():
-    return and_(
-        Message.status.in_(("pending", "posted")),
-        or_(
-            Message.embedded_at.is_(None),
-            and_(Message.status == "posted", Message.embedded_status == "pending"),
-        ),
-    )
+# Новость нуждается в индексации заголовка, если под ТЕКУЩИЙ ключ коллекции (provider:model) ещё нет
+# индекса (key ∉ indexed_by). Смена модели → другой ключ → переиндекс; смена туда-обратно не дублирует
+# (ключ уже в наборе). key=None (нет провайдера) → считаем ещё-не-индексированные (пустой набор).
+def _needs_index_clause(key: str | None):
+    if key is None:
+        cond = func.coalesce(func.jsonb_array_length(Message.indexed_by), 0) == 0
+    else:
+        cond = not_(Message.indexed_by.contains([key]))
+    return and_(Message.status.in_(("pending", "posted")), cond)
 
 
-async def list_to_index(session: AsyncSession, limit: int = 50) -> list[Message]:
-    """Батч новостей для фонового индексатора (свежие первыми)."""
-    q = select(Message).where(_needs_index_clause()).order_by(Message.received_at.desc()).limit(limit)
+async def list_to_index(session: AsyncSession, key: str | None = None, limit: int = 50) -> list[Message]:
+    """Батч новостей для индексатора под текущий ключ коллекции (свежие первыми)."""
+    q = select(Message).where(_needs_index_clause(key)).order_by(Message.received_at.desc()).limit(limit)
     return list((await session.execute(q)).scalars().all())
 
 
-async def count_to_index(session: AsyncSession) -> int:
-    """Бэклог индексации (для вкладки «Индексация»)."""
-    q = select(func.count()).select_from(Message).where(_needs_index_clause())
+async def count_to_index(session: AsyncSession, key: str | None = None) -> int:
+    """Бэклог индексации новостей под текущий ключ (для вкладки «Индексация»)."""
+    q = select(func.count()).select_from(Message).where(_needs_index_clause(key))
     return int((await session.execute(q)).scalar_one())
 
 

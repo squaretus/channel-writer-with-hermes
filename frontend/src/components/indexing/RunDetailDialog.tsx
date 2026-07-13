@@ -57,8 +57,8 @@ export function RunDetailDialog({ run, onClose }: { run: IndexingRun | null; onC
                 <Row label="Завершён" value={fmt(run.finished_at)} />
                 <Row label="Длительность" value={duration(run)} />
                 <Row label="Бэклог на старте" value={String(run.backlog_before)} />
-                <Row label="Новости (заголовки)" value={String(run.messages_indexed)} />
-                <Row label="Опубликованные (чанки)" value={String(run.posted_reindexed)} />
+                <Row label="Новостей проиндексировано" value={String(run.messages_indexed)} />
+                <Row label="Постов проиндексировано" value={String(run.posted_reindexed)} />
                 <Row label="Точек залито в Qdrant" value={String(run.chunks)} />
                 <Row label="Модель" value={run.model || "—"} mono />
                 <Row label="Коллекция" value={run.collection || "—"} mono />

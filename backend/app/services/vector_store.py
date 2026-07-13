@@ -64,24 +64,19 @@ async def ensure_collection(name: str, *, dims: int) -> None:
     )
     try:
         await client.create_payload_index(
-            collection_name=name, field_name="status", field_schema=PayloadSchemaType.KEYWORD
+            collection_name=name, field_name="obj_type", field_schema=PayloadSchemaType.KEYWORD
         )
     except Exception:
         pass
 
 
-def make_point(*, message_id: uuid.UUID, status: str, kind: str, chunk_index: int,
-               vector: list[float]) -> PointStruct:
-    """Точка Qdrant: id уникален (uuid4), в payload — message_id/status/kind/chunk_index."""
+def make_point(*, obj_type: str, obj_id: uuid.UUID, vector: list[float]) -> PointStruct:
+    """Точка Qdrant (title-only): id уникален (uuid4), в payload — obj_type (message|post) + obj_id.
+    Статус НЕ храним — он меняется, актуальный берём из БД по obj_id после поиска."""
     return PointStruct(
         id=str(uuid.uuid4()),
         vector=vector,
-        payload={
-            "message_id": str(message_id),
-            "status": status,
-            "kind": kind,  # title | chunk
-            "chunk_index": chunk_index,
-        },
+        payload={"obj_type": obj_type, "obj_id": str(obj_id)},
     )
 
 
@@ -90,19 +85,20 @@ async def upsert(name: str, points: list[PointStruct]) -> None:
         await get_client().upsert(collection_name=name, points=points)
 
 
-async def delete_by_message(name: str, message_id: uuid.UUID) -> None:
-    """Удалить все точки новости (для переиндекса pending-title → posted-chunks)."""
+async def delete_by_object(name: str, obj_type: str, obj_id: uuid.UUID) -> None:
+    """Удалить точку записи (перед переиндексом — на случай устаревшей). Идемпотентно."""
     await get_client().delete(
         collection_name=name,
-        points_selector=Filter(
-            must=[FieldCondition(key="message_id", match=MatchAny(any=[str(message_id)]))]
-        ),
+        points_selector=Filter(must=[
+            FieldCondition(key="obj_type", match=MatchAny(any=[obj_type])),
+            FieldCondition(key="obj_id", match=MatchAny(any=[str(obj_id)])),
+        ]),
     )
 
 
-async def search(name: str, vector: list[float], *, statuses: list[str], limit: int = 10,
+async def search(name: str, vector: list[float], *, obj_type: str, limit: int = 10,
                  score_threshold: float = 0.3) -> list[ScoredPoint]:
-    """Ближайшие точки в коллекции с фильтром по статусу. Коллекции нет / Qdrant недоступен → пусто
+    """Ближайшие точки типа obj_type (message|post). Коллекции нет / Qdrant недоступен → пусто
     (вызывающий уходит на ilike). qdrant-client 1.14+: `query_points` (старый `search` удалён)."""
     try:
         resp = await get_client().query_points(
@@ -110,7 +106,7 @@ async def search(name: str, vector: list[float], *, statuses: list[str], limit: 
             query=vector,
             limit=limit,
             score_threshold=score_threshold,
-            query_filter=Filter(must=[FieldCondition(key="status", match=MatchAny(any=statuses))]),
+            query_filter=Filter(must=[FieldCondition(key="obj_type", match=MatchAny(any=[obj_type]))]),
             with_payload=True,
         )
         return list(resp.points)

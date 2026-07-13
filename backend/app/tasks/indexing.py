@@ -1,9 +1,10 @@
-"""Фоновый индексатор новостей в Qdrant (периодический скан, отдельный воркер-контейнер).
+"""Фоновый индексатор в Qdrant (периодический скан, отдельный воркер-контейнер). TITLE-ONLY: у новостей
+(messages) и постов (posts) векторизуем ТОЛЬКО заголовок — минимум данных/нагрузки на API. Цель — дедуп:
+чтобы агент перед черновиком проверял, не предлагал ли уже похожий материал.
 
-pending-новость → 1 вектор из заголовка (kind=title); posted-новость → чанки полного текста
-(kind=chunk, при переиндексе из pending сначала удаляем старую title-точку). Размерность коллекции —
-из фактического вектора («проба»). Нет embedding-провайдера / Qdrant выключен → прогон skipped (без
-падений; бэкфилл на следующем скане). История — таблица indexing_runs (вкладка «Индексация»).
+Отслеживание — набор `indexed_by` (ключи коллекций provider:model), под которыми у записи есть индекс:
+смена модели → новый ключ → переиндекс; смена туда-обратно не дублирует. Нет провайдера / провайдер в
+кулдауне / Qdrant недоступен → прогон skipped (без падений). История — таблица indexing_runs.
 
 `_index_batch` — чистая логика с инъекцией embed/ensure/upsert/delete (unit-тест без сети/Qdrant)."""
 from __future__ import annotations
@@ -19,7 +20,9 @@ from app.database import SessionLocal
 from app.models.indexing_run import IndexingRun
 from app.services import embeddings, vector_store
 from app.services import messages as messages_svc
-from app.services.chunking import chunk_text
+from app.services import posts as posts_svc
+from app.services.embeddings import model_key
+from app.services.llm_providers import provider_available
 from app.tasks import task_app
 
 
@@ -28,55 +31,43 @@ def _now() -> datetime:
 
 
 async def _index_batch(
-    session: AsyncSession, *, embed, provider_type: str, model: str,
-    ensure_collection, upsert, delete_by_message, batch: int = 50,
+    session: AsyncSession, *, embed, provider_type: str, model: str, key: str,
+    ensure_collection, upsert, delete_by_object, batch: int = 50,
 ) -> dict:
-    """Проиндексировать батч новостей. Инъекция I/O:
+    """Проиндексировать заголовки новостей и постов, которым не хватает индекса под `key`. Инъекция I/O:
     embed(list[str])->list[list[float]], ensure_collection(name,dims), upsert(name,points),
-    delete_by_message(name,message_id). Возвращает счётчики + collection/dims."""
-    rows = await messages_svc.list_to_index(session, limit=batch)
-    counters = {"messages_indexed": 0, "posted_reindexed": 0, "chunks": 0,
-                "collection": None, "dims": None}
-    if not rows:
+    delete_by_object(name,obj_type,obj_id). Возвращает счётчики + collection/dims."""
+    msgs = await messages_svc.list_to_index(session, key=key, limit=batch)
+    posts = await posts_svc.list_posts_to_index(session, key=key, limit=batch)
+    # (obj_type, orm, title) — заголовок непустой (у постов title гарантирован clause'ом)
+    items = [("message", m, (m.title or m.text or "").strip()[:300]) for m in msgs]
+    items += [("post", p, (p.title or "").strip()[:300]) for p in posts]
+    items = [(ot, o, t) for (ot, o, t) in items if t]
+
+    counters = {"messages_indexed": 0, "posts_indexed": 0, "points": 0, "collection": None, "dims": None}
+    if not items:
         return counters
 
-    collection: str | None = None
-    for m in rows:
-        if m.status == "posted":
-            texts = chunk_text(m.text)
-            kind = "chunk"
-        else:
-            texts = [(m.title or m.text or "").strip()[:500]]
-            kind = "title"
-        texts = [t for t in texts if t]
+    vectors = await embed([t for (_ot, _o, t) in items])
+    first = next((v for v in vectors if v), None)
+    if first is None:
+        return counters  # провайдер вернул пустые вектора — ничего не помечаем, повторим на след. скане
 
-        vectors = await embed(texts) if texts else []
-        if vectors and vectors[0]:
-            dims = len(vectors[0])
-            if collection is None:
-                collection = vector_store.collection_name(provider_type, model, dims)
-                await ensure_collection(collection, dims=dims)  # ensure_collection — keyword-only dims
-                counters["collection"] = collection
-                counters["dims"] = dims
-            # переиндекс posted, ранее залитого как pending-title → снять старую точку
-            if m.status == "posted" and m.embedded_status == "pending":
-                await delete_by_message(collection, m.id)
-            points = [
-                vector_store.make_point(message_id=m.id, status=m.status, kind=kind,
-                                        chunk_index=i, vector=v)
-                for i, v in enumerate(vectors) if v
-            ]
-            await upsert(collection, points)
-            counters["chunks"] += len(points)
+    dims = len(first)
+    collection = vector_store.collection_name(provider_type, model, dims)
+    await ensure_collection(collection, dims=dims)
+    counters["collection"] = collection
+    counters["dims"] = dims
 
-        # помечаем даже пустые (нет текста) — чтобы не гонять их каждый скан
-        m.embedded_at = _now()
-        m.embedded_status = m.status
-        m.embed_model = model
-        if m.status == "posted":
-            counters["posted_reindexed"] += 1
-        else:
-            counters["messages_indexed"] += 1
+    for (obj_type, orm, _title), vec in zip(items, vectors):
+        if not vec:
+            continue
+        await delete_by_object(collection, obj_type, orm.id)  # снять устаревшую точку (идемпотентно)
+        await upsert(collection, [vector_store.make_point(obj_type=obj_type, obj_id=orm.id, vector=vec)])
+        orm.indexed_by = list(orm.indexed_by or []) + [key]  # ключ в набор (reassign → SQLAlchemy заметит)
+        orm.embedded_at = _now()
+        counters["points"] += 1
+        counters["messages_indexed" if obj_type == "message" else "posts_indexed"] += 1
 
     await session.commit()
     return counters
@@ -91,8 +82,8 @@ async def _last_run_status(session: AsyncSession) -> str | None:
 
 
 async def _skip(session: AsyncSession, backlog: int, reason: str) -> None:
-    """Ожидаемая деградация (нет провайдера / Qdrant недоступен) → одна строка skipped за «сухую»
-    серию (дедуп по последнему статусу), а не error каждую минуту."""
+    """Ожидаемая деградация (нет провайдера / кулдаун / Qdrant недоступен) → одна строка skipped за
+    «сухую» серию (дедуп по последнему статусу), а не error каждую минуту."""
     if await _last_run_status(session) == "skipped":
         return
     now = _now()
@@ -109,23 +100,34 @@ async def _qdrant_reachable() -> bool:
         return False
 
 
+async def _backlog(session: AsyncSession, key: str | None) -> int:
+    return (await messages_svc.count_to_index(session, key=key)) + (
+        await posts_svc.count_posts_to_index(session, key=key)
+    )
+
+
 async def run_index_cycle() -> None:
-    """Один прогон скана (продовая обвязка). Ничего индексировать — тихо выходим (историю не сорим).
-    Есть бэклог, но нет провайдера / Qdrant недоступен — пишем skipped (не чаще раза за «сухую» серию).
-    Ошибка embed/Qdrant уже В ПРОЦЕССЕ батча (health-check прошёл) → error."""
+    """Один прогон скана. Нечего индексировать — тихо выходим. Есть бэклог, но нет провайдера / провайдер
+    в кулдауне / Qdrant недоступен — skipped (не чаще раза за «сухую» серию). Ошибка embed/Qdrant уже В
+    процессе батча (health-check прошёл) → error."""
     async with SessionLocal() as session:
-        backlog = await messages_svc.count_to_index(session)
+        # Стабильный основной embedding-провайдер задаёт ключ коллекции → бэклог считаем ПОД ЭТОТ ключ
+        # (смена модели → все записи снова «нужно индексировать»; туда-обратно — уже готовые скипаются).
+        provider = await embeddings.get_embedding_provider(session)
+        key = model_key(provider) if provider else None
+        backlog = await _backlog(session, key)
         if backlog == 0:
             return
 
-        provider = await embeddings.get_embedding_provider(session)
         if provider is None:
             return await _skip(session, backlog, "нет embedding-провайдера")
+        if not provider_available(provider):
+            return await _skip(session, backlog, "embedding-провайдер в кулдауне/ошибке")
         if not await _qdrant_reachable():
             return await _skip(session, backlog, "Qdrant недоступен")
 
         # started_at ЯВНО (не server_default = время commit'а): иначе finished_at (Python, до вставки)
-        # оказывается РАНЬШЕ started_at (DB now при коммите) → отрицательная длительность в UI.
+        # оказался бы РАНЬШЕ started_at → отрицательная длительность в UI.
         run = IndexingRun(status="ok", backlog_before=backlog, model=provider.model, started_at=_now())
         try:
             async with httpx.AsyncClient() as client:
@@ -134,13 +136,13 @@ async def run_index_cycle() -> None:
 
                 res = await _index_batch(
                     session, embed=embed, provider_type=provider.provider_type,
-                    model=provider.model, ensure_collection=vector_store.ensure_collection,
-                    upsert=vector_store.upsert, delete_by_message=vector_store.delete_by_message,
+                    model=provider.model, key=key, ensure_collection=vector_store.ensure_collection,
+                    upsert=vector_store.upsert, delete_by_object=vector_store.delete_by_object,
                     batch=settings.index_batch_size,
                 )
             run.messages_indexed = res["messages_indexed"]
-            run.posted_reindexed = res["posted_reindexed"]
-            run.chunks = res["chunks"]
+            run.posted_reindexed = res["posts_indexed"]  # колонку переиспользуем под «постов проиндексировано»
+            run.chunks = res["points"]  # всего точек залито
             run.collection = res["collection"]
         except Exception as e:  # noqa: BLE001 — сбой embed/Qdrant не должен ронять воркер
             run.status = "error"
@@ -153,5 +155,5 @@ async def run_index_cycle() -> None:
 @task_app.periodic(cron="* * * * *")
 @task_app.task(queueing_lock="index_news")
 async def index_news(timestamp: int) -> None:
-    """Раз в минуту индексируем батч непроиндексированных новостей (Procrastinate periodic)."""
+    """Раз в минуту индексируем заголовки новостей/постов, у которых нет индекса под текущую модель."""
     await run_index_cycle()

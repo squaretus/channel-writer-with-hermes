@@ -22,9 +22,9 @@ class IndexingRun(Base):
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # ok — проиндексировали батч; skipped — нет embedding-провайдера / Qdrant недоступен; error — сбой.
     status: Mapped[str] = mapped_column(String(20), default="ok")
-    messages_indexed: Mapped[int] = mapped_column(Integer, default=0)  # pending-title-вектора
-    posted_reindexed: Mapped[int] = mapped_column(Integer, default=0)  # posted → чанки
-    chunks: Mapped[int] = mapped_column(Integer, default=0)  # всего точек залито
+    messages_indexed: Mapped[int] = mapped_column(Integer, default=0)  # новостей проиндексировано
+    posted_reindexed: Mapped[int] = mapped_column(Integer, default=0)  # постов проиндексировано (title-only)
+    chunks: Mapped[int] = mapped_column(Integer, default=0)  # всего точек залито в Qdrant
     model: Mapped[str | None] = mapped_column(String(120), nullable=True)
     collection: Mapped[str | None] = mapped_column(String(160), nullable=True)
     backlog_before: Mapped[int] = mapped_column(Integer, default=0)  # сколько ждало индексации на старте

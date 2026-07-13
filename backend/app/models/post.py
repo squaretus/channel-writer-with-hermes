@@ -32,5 +32,11 @@ class Post(Base):
     # связывать события в нарратив. summary может авто-заполниться из текста, если агент не передал.
     summary: Mapped[str | None] = mapped_column(Text, nullable=True)
     topics: Mapped[list] = mapped_column(JSONB, default=list)
+    # Заголовок для дедупа (title-only индексация постов в Qdrant): чтобы агент перед черновиком
+    # проверял семантически, не предлагал ли уже такой материал. Ставится из заголовка главного
+    # источника при создании (create_post). indexed_by — как у messages (набор ключей коллекций).
+    title: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    embedded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    indexed_by: Mapped[list] = mapped_column(JSONB, default=list, server_default="[]")
     posted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
