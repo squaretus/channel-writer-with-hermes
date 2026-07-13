@@ -35,7 +35,7 @@ log "модель → прокси $PROXY_URL (провайдеры/ключи/r
 hermes config set model.provider custom       || log "WARN: model.provider"
 hermes config set model.base_url "$PROXY_URL"  || log "WARN: model.base_url"
 hermes config set model.default custom/router  || log "WARN: model.default"
-hermes config set model.api_key proxy          || true   # прокси не проверяет ключ (роутит по БД)
+hermes config set model.api_key proxy          || true
 hermes config set model.context_length "${MODEL_CONTEXT_LENGTH:-65536}" || true
 hermes config set agent.max_turns 40   || true
 hermes config set api_max_retries 2    || true
@@ -50,7 +50,6 @@ if [ -n "${TELEGRAM_BOT_TOKEN:-}" ]; then
   [ -n "${TELEGRAM_FALLBACK_IPS:-}" ]  && hermes config set TELEGRAM_FALLBACK_IPS "$TELEGRAM_FALLBACK_IPS"   || true
   log "Telegram включён (allowlist=${TELEGRAM_ALLOWED_USERS:-—} home=${TELEGRAM_HOME_CHANNEL:-—} fallback=${TELEGRAM_FALLBACK_IPS:-—})"
 fi
-
 
 if [ -d /opt/hermes/skills ]; then
   mkdir -p "$HERMES_HOME/skills"
