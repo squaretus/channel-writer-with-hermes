@@ -1,54 +1,62 @@
-# RAG news search (Qdrant + Procrastinate worker) + draft-by-id
+# RAG news search (Qdrant + Procrastinate worker) — title-only + dedup
 
 ## Goal
-Give the Hermes Agent semantic search over the news feed (not just ilike substring), so it can find
-related past/pending items and posts when composing. Add a way to fetch a specific draft by id
-(previously only the latest draft was reachable).
+Give the Hermes Agent semantic search over the news feed and its own posts (not just ilike substring),
+primarily so it can **dedup** before drafting — check whether a similar item was already proposed. The
+current design is TITLE-ONLY (was chunk-based): vectorize only the title of each news item and post, one
+point per record, minimizing embedding-API load.
 
 ## Scope
-New indexing subsystem (`app/tasks/`, `services/{chunking,embeddings,vector_store,news_search,index_status}.py`,
-`models/indexing_run.py`, migration 0021), Qdrant + Procrastinate worker in compose, MCP tool changes
-(`get_pending`/`get_posted` gain `query`; new `get_draft`), backend `GET /admin/indexing`, frontend
-Индексация screen. See modules/indexing.md for the design details.
+Indexing subsystem (`app/tasks/`, `services/{embeddings,vector_store,news_search,index_status}.py`,
+`models/indexing_run.py`, migrations 0021–0023), Qdrant + Procrastinate worker in compose, MCP tool
+changes (`get_pending`/`get_posted` `query`; hybrid `find_posts`), backend `GET /admin/indexing` +
+`POST /admin/indexing/run`, frontend Индексация screen. See modules/indexing.md for design details.
 
-## Changes
+## Changes (current title-only + dedup redesign)
+- Removed: `app/services/chunking.py` (chunking dropped entirely); `messages.embedded_status`/`embed_model`
+  columns; the standalone provider `/check` route; `test_chunking`.
 - Added:
-  - Infra: compose services `qdrant` (qdrant/qdrant) + `worker` (backend image, `python -m procrastinate
-    --app=app.tasks.task_app worker`), volume `tgchan_qdrant`, deps procrastinate/qdrant-client/psycopg[binary]
-    (Dockerfile + pyproject), `index_batch_size` config + `settings.procrastinate_dsn` (Qdrant address
-    `qdrant:6333` is a `vector_store.py` constant, no env var)
-  - `app/tasks/` — Procrastinate app + periodic indexer `index_news` (every minute); pure `_index_batch`
-  - Services `chunking` / `embeddings` / `vector_store` / `news_search` / `index_status`
-  - Migration 0021: `messages.embedded_at/embedded_status/embed_model` + `indexing_runs` table
-  - `messages.py`: `search_by_text`, `get_messages_by_ids`, `list_to_index`, `count_to_index`
-  - MCP: `get_draft(draft_id)` tool; shared `_draft_dict` helper in `app/mcp/helpers.py`
-  - Backend `GET /admin/indexing` (`admin_indexing.py` + `schemas/indexing.py`)
-  - Frontend `app/indexing/page.tsx` + sidebar entry + `api.getIndexing` + types
+  - `posts.title` column (migration 0023) — set from the main source news title in `create_post`; posts
+    are now indexed too (dedup over past drafts/published)
+  - `indexed_by` JSONB set (`[provider_type:model]`) on `messages` AND `posts` (migration 0023) — replaces
+    the old embedded_status/embed_model; "needs (re)index" = current model key ∉ the set
+  - `embeddings.model_key(provider)` = `provider_type:model`; `embeddings.build_embedding_body` merges
+    provider `extra_params` (protected `model`/`input`) so `encoding_format='float'` reaches strict vLLM
+    behind LiteLLM
+  - `vector_store` payload is now `{obj_type, obj_id}` (status not stored); `make_point`/`search(obj_type=)`/
+    `delete_by_object`; qdrant-client 1.14+ `query_points`
+  - `news_search.search_posts`/`search_posts_live`; `posts.search_by_text` (ilike title/summary/text/topics)
+  - `POST /admin/indexing/run` (manual run: defer to Procrastinate queue, same lock; `AlreadyEnqueued` →
+    "уже запланировано"); `IndexingRunTrigger` schema
+  - Migration 0022: Procrastinate queue schema moved INTO Alembic (idempotent — skips if
+    `procrastinate_jobs` already exists from an old `schema --apply` worker)
 - Modified:
-  - `get_pending`/`get_posted` accept optional `query` → hybrid search (best first; `get_pending`
-    ignores offset and returns `has_more=false` when `query` is set)
-  - `get_latest_draft` refactored onto shared `_draft_dict` (stays latest-only)
-  - Embedding provider chain (`ordered_candidates(category="embedding")`) is now REALLY consumed (was
-    UI-only groundwork)
-- Removed: none
+  - `get_embedding_provider` now returns the STABLE primary (`primary_provider(category="embedding")`,
+    position-based, no quota rotation) → indexing and search always share the model/collection
+  - `run_index_cycle`: provider-in-cooldown (`provider_available` false) now records `skipped`, not `error`
+  - Worker command dropped `schema --apply` → `python -m procrastinate --app=app.tasks.task_app worker`
+  - MCP `find_posts` is now HYBRID (vector + ilike over posts, drafts+published, `include_drafts`)
 
 ## Risks
-- No embedding provider / Qdrant off → vector path silently disabled; search falls back to ilike
-  (expected, but "search works" hides that RAG is inactive — check Индексация screen).
-- Switching embedding models creates a NEW per-(provider,model,dims) collection; the old one is not
-  garbage-collected and old vectors are not migrated (recall covered by ilike + reindex on new scans).
-- Worker must apply its own Procrastinate schema (`schema --apply`) before serving — it's not in Alembic.
-- `posted` reindex must delete the old `pending` title point first, or a message keeps a stale title vector.
+- No embedding provider / provider in cooldown / Qdrant off → vector path silently disabled; search falls
+  back to ilike (expected, but "search works" hides that RAG is inactive — check Индексация screen).
+- Switching embedding models creates a NEW per-(provider,model,dims) collection; the old one is not GC'd;
+  new scans reindex into the new collection (backlog recomputed under the new key), ilike bridges meanwhile.
+- Migration 0022 must stay idempotent — an environment where the old worker already ran `schema --apply`
+  would fail on non-`IF NOT EXISTS` DDL otherwise.
+- `create_post` must set `title` or the post is never indexed (title-null posts are excluded from scope).
 
 ## How to test
-- [ ] `docker compose up -d --build` brings up `qdrant` + `worker`; worker log shows schema applied then polling
-- [ ] With an embedding provider configured on «Провайдеры», Индексация screen shows model/provider,
-      Qdrant online, backlog decreasing, a collection name, and `indexing_runs` history rows
-- [ ] With no embedding provider, search still returns ilike hits; runs are `skipped` (one row only)
-- [ ] `get_pending(query=...)` / `get_posted(query=...)` return relevant items, best first
-- [ ] `get_draft(draft_id)` returns the same shape as `get_latest_draft`; bad/foreign/non-draft id → `ok:false`
-- [ ] backend: `test_chunking`, `test_vector_store`, `test_embeddings`, `test_news_search`, `test_indexing`,
-      `test_mcp_get_draft`
+- [ ] `docker compose up -d --build` brings up `qdrant` + `worker`; `alembic upgrade head` provisions the
+      Procrastinate schema (0022); worker just polls (no schema apply)
+- [ ] With an embedding provider on «Провайдеры», Индексация screen shows model/provider, Qdrant online,
+      backlog decreasing, collection name + dims card, and `indexing_runs` history (paginated)
+- [ ] «Запустить сейчас» defers a run; second click while queued → "уже запланировано"
+- [ ] With no provider / provider in cooldown, search still returns ilike hits; runs are `skipped` (one row)
+- [ ] `get_pending(query=...)` / `get_posted(query=...)` / `find_posts(query=...)` return relevant items best-first
+- [ ] Switching embedding model reindexes everything; switching back does not duplicate points
+- [ ] backend: `test_indexing`, `test_vector_store`, `test_news_search`, `test_embeddings`,
+      `test_post_memory`, `test_posts_sources` (test_chunking removed) — 369 passed
 
 ## Related modules
 - modules/indexing.md
