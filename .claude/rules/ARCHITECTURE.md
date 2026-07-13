@@ -47,7 +47,7 @@ telegram-channel/
 ├── parse_tg/                 # бандлы аккаунтов (creds/session/tdata) — В GITIGNORE
 ├── backend/
 │   ├── app/                  # main, config, database, models, schemas, services, api/v1, telegram/, tasks/
-│   ├── alembic/              # async-миграции (head 0021 = vector-индексация messages + indexing_runs; 0020 = provider category)
+│   ├── alembic/              # async-миграции (head 0023 = title-only indexed_by + posts.title; 0022 = procrastinate schema; 0021 = vector-индексация)
 │   ├── tests/                # pytest
 │   ├── listener_main.py      # процесс listener'ов (advisory-lock = single-instance)
 │   ├── mcp_main.py           # тонкий вход MCP-сервера (реестр+тулы в app/mcp/)
@@ -270,20 +270,27 @@ telegram-channel/
   schedule interval|cron|once + `friendly` RU + статусы next/last_run/last_error) / `job_runs` (история = cron-сессии
   из state.db по префиксу `title LIKE '<name> %'` → линк в «Админ-чат»). Роуты `api/v1/admin_cron.py`:
   `GET /admin/cron/jobs`, `GET /admin/cron/jobs/{name}/runs` (404 если задачи нет). Путь — `HERMES_CRON_DIR`.
-- **indexing** — RAG-векторизация новостей для семантического поиска агента. Фоновый воркер
-  (`app/tasks/indexing.py`, Procrastinate periodic раз в минуту) сканит `messages`, которым нужна
-  (пере)индексация (`messages.embedded_at/embedded_status/embed_model`; миграция 0021): pending →
-  1 вектор заголовка (kind=title), posted → чанки полного текста (`services/chunking.py`, при переиндексе
-  из pending удаляет старую title-точку). Эмбеддинг — `services/embeddings.py` (основной живой
-  embedding-провайдер `ordered_candidates(category="embedding")` → OpenAI-совместимый `/embeddings`).
-  Хранилище — `services/vector_store.py` (qdrant-client, **коллекция на (provider,model,dims)** —
-  `collection_name`, разные размерности не конфликтуют; поиск в коллекции ТЕКУЩЕЙ модели). Гибрид-поиск
-  `services/news_search.py::search_messages` (ilike ∪ вектор, вектор-попадания первыми, актуальный статус
-  из БД; нет провайдера/Qdrant → **ilike-фолбэк**) — используется MCP-тулами `get_pending`/`get_posted`
-  (опц. `query`). История прогонов — таблица `indexing_runs` (своя проекция, не чтение procrastinate_jobs);
-  read-обзор `services/index_status.py`, роут `api/v1/admin_indexing.py` `GET /admin/indexing` → экран
-  «Индексация». Черновик по id — MCP-тул `get_draft` (форма как `get_latest_draft`, но по draft_id;
-  `get_latest_draft` остаётся только-последним).
+- **indexing** — RAG-векторизация для семантического поиска и ДЕДУПА (чтобы агент не предлагал одну
+  новость повторно). **TITLE-ONLY**: у новостей (`messages`) и постов (`posts`) векторизуем только
+  ЗАГОЛОВОК (минимум данных/нагрузки на API) — 1 точка на запись. Фоновый воркер (`app/tasks/indexing.py`,
+  Procrastinate periodic раз в минуту, отдельный контейнер `worker`) индексирует записи, у которых нет
+  индекса под текущую модель. **Отслеживание — набор `indexed_by`** (миграция 0023, JSONB `[provider:model]`
+  на `messages` и `posts`): «нужно (пере)индексировать» = текущего ключа НЕТ в наборе → смена модели =
+  новый ключ = переиндекс всего; смена туда-обратно НЕ дублирует (ключ уже в наборе); частичная
+  индексация под старую модель гасится сама (периодик под текущую). Постам добавлена колонка `title`
+  (из заголовка главного источника в `create_post`). Эмбеддинг — `services/embeddings.py`:
+  **стабильный основной провайдер** `primary_provider(category="embedding")` (по позиции, БЕЗ quota-ротации —
+  кулдаун не меняет модель-владельца коллекции; общий для индексации и поиска) → OpenAI-совместимый
+  `/embeddings` (+`extra_params`, напр. `encoding_format='float'` для строгого vLLM за LiteLLM).
+  Хранилище — `services/vector_store.py` (qdrant-client 1.14+ `query_points`; адрес `qdrant:6333` хардкодом;
+  **коллекция на (provider,model,dims)** `collection_name`; точка payload `{obj_type: message|post, obj_id}`).
+  Гибрид-поиск `services/news_search.py`: `search_messages`/`search_posts` (ilike ∪ вектор по заголовкам,
+  вектор первым, актуальный статус из БД; нет провайдера / кулдаун / Qdrant → **ilike-фолбэк**). MCP:
+  `get_pending`/`get_posted` (`query=` → поиск новостей), `find_posts` (гибрид по постам, черновики+
+  опубликованные — дедуп перед черновиком). История — таблица `indexing_runs` (своя проекция); read-обзор
+  `services/index_status.py`, роут `GET /admin/indexing`, ручной запуск `POST /admin/indexing/run` (defer в
+  очередь, тот же lock). Экран «Индексация». Черновик по id — MCP-тул `get_draft` (форма как
+  `get_latest_draft`, но по draft_id; `get_latest_draft` остаётся только-последним).
 - **frontend-admin** — Next.js. **Деталки с URL**: страницы feed/posts/model/tools лежат в optional
   catch-all (`[[...id]]/page.tsx`), модалка ↔ `/feed/{uuid}` через `history.pushState` + `usePathname`
   (`lib/use-dialog-route.ts`, БЕЗ ремоунта → SSE живёт; выбранный объект деривируется из списка;
