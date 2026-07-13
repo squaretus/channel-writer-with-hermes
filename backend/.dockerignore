@@ -3,3 +3,8 @@
 *.pyc
 .pytest_cache/
 .env
+media/
+*.db
+*.sqlite*
+*.log
+.git/

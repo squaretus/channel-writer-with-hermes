@@ -2,6 +2,8 @@ const path = require("path");
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // Standalone-вывод: самодостаточный server.js + минимальные node_modules (prod Docker-образ).
+  output: "standalone",
   // Корень трейсинга = папка фронта (в монорепо есть внешние lockfile'ы).
   outputFileTracingRoot: path.join(__dirname),
   async rewrites() {

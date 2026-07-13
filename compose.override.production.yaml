@@ -1,0 +1,187 @@
+# PROD-стек — САМОДОСТАТОЧНЫЙ файл (НЕ мержится с compose.yaml).
+# Запуск ОДНИМ -f:  docker compose -f compose.override.production.yaml up -d --build
+#
+# Отличия от dev (compose.yaml):
+#   - restart: always у всех долгоживущих сервисов (one-shot migrate — restart: "no");
+#   - НЕТ bind-mount исходников (./backend/./frontend/./hermes) — код только из образа;
+#   - команды без reload (uvicorn без --reload; frontend — node server.js из standalone-сборки);
+#   - только persistent-тома (tgchan_*, caddy_*) + необходимые runtime-mount'ы (./parse_tg, ./searxng).
+services:
+  db:
+    image: postgres:16
+    restart: always
+    env_file: .env
+    volumes:
+      - tgchan_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # One-shot: миграции и выход. НЕ рестартуем.
+  migrate:
+    build: ./backend
+    restart: "no"
+    env_file: .env
+    command: alembic upgrade head
+    depends_on:
+      db:
+        condition: service_healthy
+
+  backend:
+    build: ./backend
+    restart: always
+    env_file: .env
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000
+    volumes:
+      - tgchan_media:/media
+      - tgchan_bundles:/bundles
+      - tgchan_hermes_state:/hermes-state
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/llmproxy/v1/models"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 20s
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+      qdrant:
+        condition: service_started
+
+  listener:
+    build: ./backend
+    restart: always
+    env_file: .env
+    command: python listener_main.py
+    volumes:
+      - ./parse_tg:/parse_tg
+      - tgchan_media:/media
+      - tgchan_bundles:/bundles
+    depends_on:
+      db:
+        condition: service_healthy
+      backend:
+        condition: service_healthy
+
+  mcp:
+    build: ./backend
+    restart: always
+    env_file: .env
+    command: python mcp_main.py
+    volumes:
+      - tgchan_media:/media:ro
+      - tgchan_owner_images:/owner_images:ro
+      - tgchan_hermes_state:/hermes-state
+    extra_hosts:
+      - "api.telegram.org:149.154.167.220"
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+      backend:
+        condition: service_healthy
+      searxng:
+        condition: service_started
+      cloak:
+        condition: service_started
+      qdrant:
+        condition: service_started
+
+  cloak:
+    image: cloakhq/cloakbrowser
+    restart: always
+    command: cloakserve
+
+  qdrant:
+    image: qdrant/qdrant:latest
+    restart: always
+    volumes:
+      - tgchan_qdrant:/qdrant/storage
+
+  worker:
+    build: ./backend
+    restart: always
+    env_file: .env
+    command: python -m procrastinate --app=app.tasks.task_app worker
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+      backend:
+        condition: service_healthy
+      qdrant:
+        condition: service_started
+
+  searxng:
+    image: searxng/searxng:latest
+    restart: always
+    env_file: .env
+    volumes:
+      - ./searxng:/etc/searxng:rw
+
+  hermes:
+    build: ./hermes
+    restart: always
+    env_file: .env
+    volumes:
+      - tgchan_media:/media:ro
+      - tgchan_owner_images:/root/.hermes/cache/images
+      - tgchan_hermes_state:/hermes-state
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+      - "api.telegram.org:149.154.167.220"
+    depends_on:
+      mcp:
+        condition: service_started
+      searxng:
+        condition: service_started
+
+  frontend:
+    build: ./frontend
+    restart: always
+    env_file: .env
+    command: node server.js
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"require('http').get('http://localhost:3000',r=>process.exit(r.statusCode<500?0:1)).on('error',()=>process.exit(1))\""]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 20s
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  caddy:
+    build: ./caddy
+    restart: always
+    ports:
+      - "127.0.0.1:${PORT_EXTERNAL}:80"
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      backend:
+        condition: service_healthy
+      frontend:
+        condition: service_healthy
+
+volumes:
+  tgchan_pg:
+  tgchan_media:
+  tgchan_bundles:
+  tgchan_owner_images:
+  tgchan_hermes_state:
+  tgchan_qdrant:
+  caddy_data:
+  caddy_config:

@@ -5,19 +5,34 @@ ENV PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1
 
-# Зависимости (зеркалят pyproject [tool.poetry.dependencies]).
-RUN pip install \
-    "fastapi>=0.115,<1" "uvicorn[standard]>=0.30,<1" "sqlalchemy[asyncio]>=2.0,<3" \
-    "asyncpg>=0.30,<1" "alembic>=1.13,<2" "pydantic-settings>=2.6,<3" \
-    "telethon>=1.36,<2" "python-socks[asyncio]>=2.4,<3" "python-multipart>=0.0.12,<1" \
-    "mcp>=1.12,<2" "httpx>=0.28,<1" "feedparser>=6.0,<7" "trafilatura>=1.12,<2" uuid6 \
-    "playwright>=1.48,<2" "procrastinate>=3.0,<4" "qdrant-client>=1.12,<2" \
-    "psycopg[binary]>=3.1,<4"
-# playwright — тонкий CDP-КЛИЕНТ для read_url (коннект к сервису cloak по connect_over_cdp).
-# НЕ запускаем `playwright install` — локальный Chromium не нужен, браузер живёт в контейнере cloak.
+# curl — для healthcheck backend (GET /llmproxy/v1/models); мелкий, ставим в отдельном слое.
+RUN apt-get update && apt-get install -y --no-install-recommends curl \
+    && rm -rf /var/lib/apt/lists/*
 
+# 1) Ранний слой зависимостей: кэшируется независимо от кода, пересобирается только при
+#    изменении requirements.txt. Ставим в СИСТЕМНЫЙ site-packages (без venv) — иначе dev
+#    bind-mount `./backend:/app` скрыл бы /app/.venv с пакетами.
+COPY requirements.txt .
+RUN pip install -r requirements.txt
+
+# 2) Код — отдельным поздним слоем (частые правки не инвалидируют слой зависимостей).
 COPY . .
 
+# non-root: пользователь заведён, права на /app и на volume-точки выданы, чтобы свежие
+# именованные тома наследовали владельца `app`.
+# TODO(security): переключение на `USER app` пока отложено. Backend и mcp монтируют том
+# tgchan_hermes_state в rw и делят его с контейнером hermes, который работает под root
+# (его установщик завязан на /root/.hermes). Читатель state.db в WAL-режиме должен писать
+# в файл -shm, а edit_soul (mcp) перезаписывает SOUL.md — оба файла создаются hermes'ом под
+# root. При несовпадении uid (app=1000 vs root=0) это ломает инвариант «том hermes-state rw».
+# Безопасный non-root требует единого uid во всех контейнерах, делящих тома (включая hermes),
+# что выходит за рамки этой задачи. Frontend, у которого нет общих rw-томов, уже под non-root.
+RUN useradd -m app \
+    && mkdir -p /media /bundles /owner_images \
+    && chown -R app:app /app /media /bundles /owner_images
+# USER app
+
 EXPOSE 8000
-# Команда переопределяется в docker-compose (backend: миграции+uvicorn; listener: python listener_main.py)
+# Команда переопределяется в compose (backend: uvicorn; listener/mcp/worker — свои процессы;
+# миграции — отдельный one-shot сервис `migrate`).
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
