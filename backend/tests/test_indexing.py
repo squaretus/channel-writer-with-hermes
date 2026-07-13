@@ -44,7 +44,7 @@ async def test_index_batch_indexes_messages_and_posts(monkeypatch):
 
     ensured, upserts, deletes = [], [], []
 
-    async def ensure_collection(name, *, dims):  # keyword-only dims (зеркалит прод — ловит регресс)
+    async def ensure_collection(name, *, dims):
         ensured.append((name, dims))
 
     async def upsert(name, points):
@@ -60,10 +60,8 @@ async def test_index_batch_indexes_messages_and_posts(monkeypatch):
 
     assert res["messages_indexed"] == 1 and res["posts_indexed"] == 1
     assert res["points"] == 2 and res["dims"] == 3
-    assert len(ensured) == 1 and ensured[0][1] == 3  # коллекция создана один раз
-    # delete_by_object ВСЕГДА перед upsert (снять устаревшую точку) — для обеих записей
+    assert len(ensured) == 1 and ensured[0][1] == 3
     assert {ot for ot, _ in deletes} == {"message", "post"}
-    # обе помечены проиндексированными под текущий ключ
     for obj in (m1, p1):
         assert KEY in obj.indexed_by
         assert obj.embedded_at is not None
@@ -86,7 +84,7 @@ async def test_index_batch_skips_when_nothing_to_index(monkeypatch):
 
 async def test_index_batch_skips_empty_titles(monkeypatch):
     """Записи без заголовка не эмбедятся (у постов title гарантирован clause'ом, у новостей — фолбэк text)."""
-    _wire(monkeypatch, [_msg(title="")], [])  # пустой title + пустой text → нечего индексировать
+    _wire(monkeypatch, [_msg(title="")], [])
 
     m = _msg(title="")
     m.text = ""

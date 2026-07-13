@@ -50,7 +50,7 @@ def test_schemas_do_not_accept_position():
     """position выпилен из Create/Update: клиентское значение молча игнорируется"""
     assert "position" not in LlmProviderCreate.model_fields
     assert "position" not in LlmProviderUpdate.model_fields
-    upd = LlmProviderUpdate(position=5)  # лишнее поле не попадает в PATCH-данные
+    upd = LlmProviderUpdate(position=5)
     assert upd.model_dump(exclude_unset=True) == {}
 
 
@@ -67,7 +67,7 @@ async def test_create_assigns_position_at_tail():
 
 async def test_move_down_swaps_and_resequences(monkeypatch):
     """Своп с соседом + пересеквенс 0..n-1 (лечит исторические дубли позиций) одним commit"""
-    a, b, c = _p("a", 0), _p("b", 0), _p("c", 2)  # дубль позиций из старых двух-PATCH времён
+    a, b, c = _p("a", 0), _p("b", 0), _p("c", 2)
 
     async def fake_list(_s):
         return [a, b, c]
@@ -119,5 +119,5 @@ async def test_move_stays_within_category(monkeypatch):
     monkeypatch.setattr(svc, "list_providers", fake_list)
     result = await svc.move_provider(_Session(), c0.id, "down")
     labels = [p.label for p in result]
-    assert labels.index("c1") < labels.index("c0")  # c1 стал перед c0 внутри чата
-    assert e0.position == 0  # эмбеддинг не пересеквенирован
+    assert labels.index("c1") < labels.index("c0")
+    assert e0.position == 0

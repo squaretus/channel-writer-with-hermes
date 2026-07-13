@@ -63,7 +63,8 @@ async def update_post_text(
     post_id: uuid.UUID, body: PostTextUpdate, session: AsyncSession = Depends(get_session)
 ):
     """Правка ТОЛЬКО текста (draft | posted). У опубликованного — сначала в канале ботом
-    (ошибка → 502, БД не трогаем), у черновика — просто в БД (как MCP edit_draft).
+    (ненастроенный постинг → 409, нет external_id → 422, ошибка Telegram → 502, БД не трогаем),
+    у черновика — просто в БД (как MCP edit_draft).
     Правила текста (пустота/лимиты Telegram) — validate_post_text → 422."""
     post = await session.get(Post, post_id)
     if post is None:
@@ -80,6 +81,10 @@ async def update_post_text(
     if post.status == "posted" and post.external_id:
         try:
             await post_actions.edit_posted_text(session, post, body.text)
+        except post_actions.PostingNotConfigured as e:
+            raise HTTPException(status_code=409, detail=str(e))
+        except post_actions.PostNotEditable as e:
+            raise HTTPException(status_code=422, detail=str(e))
         except RuntimeError as e:
             raise HTTPException(status_code=502, detail=str(e))
     else:

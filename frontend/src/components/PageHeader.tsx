@@ -4,21 +4,15 @@ import * as PopoverPrimitive from "@radix-ui/react-popover";
 import { Info } from "lucide-react";
 import type { ReactNode } from "react";
 
-/**
- * Единая шапка страницы: заголовок + (i)-попап с описанием слева, действия справа —
- * на одной линии с заголовком, одинаково на всех страницах. Описание скрыто за (i)
- * (progressive disclosure): шапка одной высоты везде и не переносит кнопки вниз,
- * как это делал длинный подзаголовок.
- */
 export function PageHeader({
   title,
   info,
   children,
 }: {
   title: string;
-  /** Описание страницы для (i)-попапа; несколько абзацев — ReactNode. */
+
   info?: ReactNode;
-  /** Действия страницы (кнопки/тумблеры) — правый верхний угол. */
+
   children?: ReactNode;
 }) {
   return (

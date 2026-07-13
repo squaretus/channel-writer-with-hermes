@@ -20,11 +20,11 @@ def _extract_article(html: str, url: str) -> dict:
         md = trafilatura.extract_metadata(html)
         if md:
             title = md.title or ""
-            date = md.date or None  # дата публикации статьи (YYYY-MM-DD) — для проверки свежести
+            date = md.date or None
     except Exception:  # noqa: BLE001
         pass
     text = text.strip()
-    truncated = len(text) > 6000  # обрезаем — не раздувать контекст модели
+    truncated = len(text) > 6000
     text = text[:6000]
     if not text:
         return {"ok": False, "error": "не удалось извлечь читаемый текст со страницы"}
@@ -84,6 +84,7 @@ async def _fetch_httpx(url: str) -> str | None:
 async def read_url(url: str) -> dict:
     """Скачай страницу и верни чистый текст статьи: {ok, title, date, text} — факты для поста
     после web_search. Смотри date: статью старше ~3 месяцев не выдавай за свежую новость."""
+    from app.services.net_guard import UnsafeUrlError, assert_public_url_async
     from app.telegram.normalize import is_telegram_url
 
     if is_telegram_url(url):
@@ -94,7 +95,11 @@ async def read_url(url: str) -> dict:
             "(arxiv, блог автора, СМИ) ищи через web_search и читай ЕГО.",
         }
 
-    # Основной путь — CloakBrowser (рендер + обход бот-защит); при недоступности сервиса — httpx-страховка.
+    try:
+        await assert_public_url_async(url)
+    except UnsafeUrlError as e:
+        return {"ok": False, "error": f"адрес заблокирован: {e}"}
+
     html = await _fetch_cloak(url)
     if html is None:
         html = await _fetch_httpx(url)

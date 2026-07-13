@@ -8,7 +8,6 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-# Конвенция PySocks / python-socks: целочисленный тип прокси → строка.
 _PROXY_TYPES = {1: "socks4", 2: "socks5", 3: "http"}
 
 
@@ -35,7 +34,6 @@ def load_bundle(bundle_dir: str, account_id: str, proxy_override: str | None = N
     """Читает <id>.json, возвращает креды, путь к файловой сессии и прокси."""
     d = Path(bundle_dir)
     meta = json.loads((d / f"{account_id}.json").read_text(encoding="utf-8"))
-    # Telethon сам добавит расширение .session к имени сессии.
     session = str(d / f"{account_id}_telethon")
     return {
         "api_id": int(meta["app_id"]),

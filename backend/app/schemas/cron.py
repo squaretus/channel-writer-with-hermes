@@ -8,25 +8,25 @@ from pydantic import BaseModel
 
 
 class CronSchedule(BaseModel):
-    kind: str | None  # interval | cron | once
-    minutes: int | None  # для interval
-    expr: str | None  # для cron
-    display: str | None  # исходный display Hermes
+    kind: str | None
+    minutes: int | None
+    expr: str | None
+    display: str | None
 
 
 class CronJob(BaseModel):
     id: str | None
     name: str
-    prompt: str  # read-only (правка — через чат с ботом)
+    prompt: str
     schedule: CronSchedule
-    friendly: str  # человекочитаемое расписание («каждые 3 ч» / «раз в сутки» / cron-выражение)
+    friendly: str
     enabled: bool
-    state: str | None  # scheduled | paused | ...
+    state: str | None
     paused_at: datetime | None
-    deliver: str | None  # telegram | local | ...
+    deliver: str | None
     next_run_at: datetime | None
     last_run_at: datetime | None
-    last_status: str | None  # success | error | None (ещё не запускалась)
+    last_status: str | None
     last_error: str = ""
     last_delivery_error: str = ""
     created_at: datetime | None
@@ -34,11 +34,11 @@ class CronJob(BaseModel):
 
 class CronJobsOut(BaseModel):
     jobs: list[CronJob]
-    unavailable: bool = False  # файла нет / схема jobs.json уехала — фронт показывает заглушку
+    unavailable: bool = False
 
 
 class CronJobRun(BaseModel):
-    session_id: str  # линк в «Админ-чат»: /chat/{session_id}
+    session_id: str
     title: str
     started_at: datetime | None
 

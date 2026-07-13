@@ -11,6 +11,7 @@ from app.mcp.helpers import (
     _source_urls,
 )
 from app.mcp.registry import tool
+from app.services import post_actions
 from app.services import posts as posts_svc
 from app.services.post_style_lint import lint_post_text
 
@@ -36,18 +37,17 @@ async def save_draft(
     warning, если тема уже была недавно."""
     from app.telegram.normalize import strip_for_channel
 
-    # Черновик = ровно то, что уйдёт в канал: без CTA-хвоста и строки «Источник»
-    # (источники храним в post_sources, владельцу их шлёт служебное сообщение).
     text = strip_for_channel(text)
+    too_long = post_actions.channel_text_too_long(text)
+    if too_long:
+        return {"ok": False, "error": too_long}
     style_warnings = lint_post_text(text)
 
     mids = _parse_source_ids(source_message_id, source_message_ids)
-    media_path = await _resolve_media_path(mids, media_path)  # не терять картинку, если агент забыл аргумент
+    media_path = await _resolve_media_path(mids, media_path)
     media = [{"path": media_path}] if media_path else []
     async with SessionLocal() as session:
-        mids = await _existing_message_ids(session, mids)  # мусорный id → не ронять запись FK-ошибкой
-        # Идемпотентность: слабая модель в одном прогоне зовёт save_draft дважды подряд → без этого
-        # два одинаковых черновика + два превью владельцу. Дубль по источникам/тексту → отдаём старый.
+        mids = await _existing_message_ids(session, mids)
         dup = await posts_svc.find_recent_duplicate_draft(session, text=text, message_ids=mids)
         if dup is not None:
             return {

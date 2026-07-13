@@ -47,13 +47,11 @@ def test_roles_are_independent_per_category():
     speech = _p("speech", 0)
     speech.category = "speech"
     roles = provider_roles([chat, emb0, emb1, speech], NOW)
-    assert roles[chat.id] == ("primary", None)      # primary своей (chat) категории
-    assert roles[emb0.id] == ("primary", None)      # primary своей (embedding) категории
-    assert roles[emb1.id] == ("fallback", 1)        # фолбэк внутри embedding
-    assert roles[speech.id] == ("primary", None)    # primary своей (speech) категории
-    # чат-цепочка (default) не тянет чужие категории
+    assert roles[chat.id] == ("primary", None)
+    assert roles[emb0.id] == ("primary", None)
+    assert roles[emb1.id] == ("fallback", 1)
+    assert roles[speech.id] == ("primary", None)
     assert [p.label for p in ordered_candidates([chat, emb0, emb1, speech], NOW)] == ["chat"]
-    # у каждой категории свой ordered_candidates
     assert [p.label for p in ordered_candidates([chat, emb0, emb1], NOW, category="embedding")] == [
         "emb0", "emb1"
     ]
@@ -66,7 +64,7 @@ def test_cooldown_provider_loses_primary():
     b = _p("b", 1)
     roles = provider_roles([a, b], NOW)
     assert roles[b.id] == ("primary", None)
-    assert roles[a.id] == ("fallback", 1)  # в хвосте цепочки, но прокси его ещё попробует
+    assert roles[a.id] == ("fallback", 1)
 
 
 def test_error_provider_goes_to_tail():

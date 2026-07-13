@@ -1,25 +1,19 @@
 "use client";
 
-/**
- * Единая модалка подтверждения: вызывается ИМПЕРАТИВНО из любого места (как toast) —
- * `confirmAction({message})` (промис true/false) или `openConfirm({message, buttons})` с
- * произвольными кнопками (текст + действие/куда ведёт). Рендерит <ConfirmHost /> в корневом layout.
- * Модульный store без контекста/провайдеров — просто импортируй и зови.
- */
 export type ConfirmButtonVariant = "default" | "secondary" | "outline" | "ghost" | "destructive";
 
 export interface ConfirmButton {
-  label: string; // текст кнопки
+  label: string; 
   variant?: ConfirmButtonVariant;
-  onClick?: () => void | Promise<void>; // действие
-  href?: string; // куда ведёт (навигация после действия)
+  onClick?: () => void | Promise<void>; 
+  href?: string; 
 }
 
 export interface ConfirmState {
   title?: string;
   message: string;
   buttons: ConfirmButton[];
-  onDismiss?: () => void; // закрыли без кнопки (overlay/Esc/крестик)
+  onDismiss?: () => void; 
 }
 
 let current: ConfirmState | null = null;
@@ -41,31 +35,28 @@ export function getConfirm(): ConfirmState | null {
 }
 
 export function getServerConfirm(): ConfirmState | null {
-  return null; // SSR-снапшот
+  return null; 
 }
 
-/** Закрыть модалку. dismissed=true (закрыли БЕЗ кнопки) → зовём onDismiss. */
 export function closeConfirm(dismissed = false) {
-  if (!current) return; // уже закрыта (напр. onOpenChange после клика по кнопке) → no-op
+  if (!current) return; 
   const st = current;
   current = null;
   emit();
   if (dismissed) st.onDismiss?.();
 }
 
-/** Открыть с произвольными кнопками ({label, variant, onClick, href}). */
 export function openConfirm(state: ConfirmState) {
   current = state;
   emit();
 }
 
-/** Частый случай: «Отмена / Подтвердить» → промис true|false. */
 export function confirmAction(opts: {
   title?: string;
   message: string;
   confirmLabel?: string;
   cancelLabel?: string;
-  variant?: ConfirmButtonVariant; // тон кнопки подтверждения (destructive для удаления)
+  variant?: ConfirmButtonVariant; 
 }): Promise<boolean> {
   return new Promise((resolve) => {
     openConfirm({

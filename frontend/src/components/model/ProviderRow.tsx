@@ -8,9 +8,6 @@ import { Pill } from "@/components/ui/Pill";
 import { Switch } from "@/components/ui/Switch";
 import { type Role, StatusChip, statusSummary } from "./status";
 
-/** Компактная строка провайдера: «какая цепочка и жива ли» одним взглядом.
- * Всё редактирование — в деталке (клик по строке → /model/{id}); здесь только операции
- * списка (порядок в цепочке) и частый тумблер enabled. */
 export function ProviderRow({
   p,
   role,
@@ -26,7 +23,7 @@ export function ProviderRow({
   onUp: () => void;
   onDown: () => void;
   onOpen: () => void;
-  reorderable?: boolean; // чат — цепочка (стрелки), эмбеддинг — без порядка
+  reorderable?: boolean; 
 }) {
   const summary = statusSummary(p);
   const noModel = !p.model;

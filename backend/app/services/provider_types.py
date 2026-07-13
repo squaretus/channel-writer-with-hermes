@@ -11,8 +11,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal
 
-# Служебные ключи тела chat/completions — extra_params их переопределять НЕ может
-# (защита и на валидации схем, и при мердже в adapt_request).
 PROTECTED_BODY_KEYS = frozenset({"model", "messages", "stream", "tools", "tool_choice", "stream_options"})
 
 TokenParam = Literal["max_tokens", "max_completion_tokens"]
@@ -22,16 +20,14 @@ TokenParam = Literal["max_tokens", "max_completion_tokens"]
 class ProviderType:
     id: str
     title: str
-    base_url: str | None        # None — обязателен от клиента (openai_compat)
-    base_url_editable: bool     # False — фиксирован реестром, клиентское значение игнорируется
-    needs_key: bool             # False — работает без API-ключа (Ollama его игнорирует)
-    token_param: TokenParam     # каким ключом слать output-cap
-    supports_extra_params: bool  # JSON доп-параметров тела (только generic)
-    categories: frozenset[str]   # вкладки, для которых тип годится: chat | embedding | speech
+    base_url: str | None
+    base_url_editable: bool
+    needs_key: bool
+    token_param: TokenParam
+    supports_extra_params: bool
+    categories: frozenset[str]
 
 
-# Порядок словаря = порядок в UI формы добавления. categories — какие категории (вкладки) поддержаны:
-# chat есть у всех; embedding — у кого есть эмбеддинг-модели; speech — распознавание речи (whisper).
 REGISTRY: dict[str, ProviderType] = {
     t.id: t
     for t in (
@@ -97,22 +93,13 @@ def auth_headers(api_key: str | None) -> dict[str, str]:
     return {"Authorization": f"Bearer {api_key}"} if api_key else {}
 
 
-def infer_type(base_url: str) -> str:
-    """Эвристика «тип по base_url» — для backfill существующих строк и как фолбэк.
-    Новые провайдеры несут provider_type явно."""
-    u = (base_url or "").lower()
-    if "groq.com" in u:
-        return "groq"
-    if "openrouter" in u:
-        return "openrouter"
-    if "googleapis.com" in u or "google" in u:
-        return "gemini"
-    if "opencode.ai" in u:
-        return "opencode"
-    if "kilo.ai" in u:
-        return "kilocode"
-    if "ollama.com" in u:            # облако — до локального (тоже содержит "ollama")
-        return "ollama_cloud"
-    if ":11434" in u or "ollama" in u:
-        return "ollama"
-    return "openai_compat"
+def provider_endpoint(provider, path: str) -> str:
+    """URL эндпоинта провайдера: base_url без хвостового `/` + path (напр. `/chat/completions`)."""
+    return provider.base_url.rstrip("/") + path
+
+
+def provider_headers(provider) -> dict[str, str]:
+    """Заголовки запроса к провайдеру: Authorization (если есть ключ) + JSON Content-Type."""
+    return {**auth_headers(provider.api_key), "Content-Type": "application/json"}
+
+

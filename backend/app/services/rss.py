@@ -13,8 +13,6 @@ from ..telegram.normalize import content_hash
 
 _TAG = re.compile(r"<[^>]+>")
 _WS = re.compile(r"[ \t]*\n[ \t]*")
-# Закрывающие блочные теги и <br> → перевод строки, чтобы абзацы статьи не склеивались в кашу
-# (диалог ленты рендерит plain-текст с pre-wrap).
 _BLOCK_BREAK = re.compile(r"</(?:p|div|li|h[1-6]|blockquote|ul|ol|tr)>|<br\s*/?>", re.IGNORECASE)
 
 
@@ -70,8 +68,6 @@ def parse_entry(
     url = (entry.get("link") or "").strip()
     if not title or not url:
         return None, None
-    # Полный текст статьи фиды кладут в content:encoded / Atom <content> (feedparser: entry.content[].value);
-    # summary/description — часто лишь тизер. Берём самый содержательный вариант.
     candidates = [c.get("value") for c in (entry.get("content") or []) if isinstance(c, dict)]
     candidates += [entry.get("summary"), entry.get("description")]
     text = max((strip_html(raw) for raw in candidates if raw), key=len, default="") or title
@@ -81,8 +77,6 @@ def parse_entry(
         "channel_title": feed_title or host,
         "title": title[:300],
         "text": text,
-        # html пустой: сырой фидовый HTML не лезет в UI-whitelist (теряет <p> без переносов),
-        # диалог рендерит plain text с pre-wrap — переносы из strip_html сохраняются.
         "html": "",
         "url": url[:500],
         "media": [],

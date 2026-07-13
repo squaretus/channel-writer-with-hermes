@@ -1,4 +1,3 @@
-# секреты
 parse_tg/
 .env
 !.env.example
@@ -6,37 +5,28 @@ parse_tg/
 *.session-journal
 *tdata*
 
-# бэкапы live-состояния (state.db с историей чата, config.yaml с токенами, live SOUL/jobs.json)
 backups/
 
-# searxng: реальный settings.yml с secret_key не коммитим (только .example)
 searxng/settings.yml
 !searxng/settings.yml.example
 
-# планы и спеки не храним в гите (это рабочая кухня, не документация проекта)
 docs/superpowers/
 
-# локальные БД/дампы (state.db и т.п.)
 *.db
 *.sqlite
 *.sqlite3
 
-# python
 backend/.venv/
 **/__pycache__/
 *.pyc
 .pytest_cache/
 
-# node / next
 frontend/node_modules/
 frontend/.next/
 frontend/out/
 
-# runtime media (скачанные картинки постов)
 backend/media/
 
-# macOS / логи
 .DS_Store
 *.log
 
-# postgres dev volume

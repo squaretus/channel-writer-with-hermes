@@ -1,32 +1,10 @@
 """Тесты адаптации запроса под ТИП провайдера (по докам): strip reasoning + правильная форма
 reasoning + output-cap ключом token_param типа + мердж extra_params (generic)."""
-from app.services.llm_adapt import adapt_request, provider_kind, strip_reasoning
-from app.services.provider_types import infer_type
+from app.services.llm_adapt import adapt_request, strip_reasoning
 
 GROQ = "https://api.groq.com/openai/v1"
 OR = "https://openrouter.ai/api/v1"
 GEM = "https://generativelanguage.googleapis.com/v1beta/openai"
-
-
-def test_provider_kind():
-    """Эвристика по host жива (legacy/backfill), продовые пути ходят по provider_type"""
-    assert provider_kind(GROQ) == "groq"
-    assert provider_kind(OR) == "openrouter"
-    assert provider_kind(GEM) == "gemini"
-    assert provider_kind("https://api.example.com/v1") == "generic"
-
-
-def test_infer_type_for_backfill():
-    """infer_type различает все 8 типов по base_url (эвристика backfill миграции 0015);
-    ollama.com → облако РАНЬШЕ локального ollama (оба содержат «ollama»)"""
-    assert infer_type(GROQ) == "groq"
-    assert infer_type(OR) == "openrouter"
-    assert infer_type(GEM) == "gemini"
-    assert infer_type("https://opencode.ai/zen/v1") == "opencode"
-    assert infer_type("https://ollama.com/v1") == "ollama_cloud"
-    assert infer_type("http://host.docker.internal:11434/v1") == "ollama"
-    assert infer_type("https://api.kilo.ai/api/gateway") == "kilocode"
-    assert infer_type("https://my-litellm.local/v1") == "openai_compat"
 
 
 def test_new_gateways_reasoning_and_token_cap():
@@ -45,7 +23,7 @@ def test_strip_reasoning_removes_hermes_keys():
             "extra_body": {"google": {"thinking_config": {}}, "keep": 1}, "messages": []}
     strip_reasoning(body)
     assert "reasoning_effort" not in body and "think" not in body and "reasoning" not in body
-    assert body["extra_body"] == {"keep": 1}  # google снят, остальное цело
+    assert body["extra_body"] == {"keep": 1}
     assert body["messages"] == []
 
 
@@ -100,7 +78,7 @@ def test_model_and_max_tokens_cap():
     assert b["model"] == "m" and b["max_tokens"] == 2048
     b2 = adapt_request({"max_tokens": 500}, model="m", max_tokens=2048,
                        provider_type="ollama", reasoning_effort="off")
-    assert b2["max_tokens"] == 500  # не задираем выше запрошенного
+    assert b2["max_tokens"] == 500
 
 
 def test_opencode_and_groq_rename_to_max_completion_tokens():
@@ -126,7 +104,7 @@ def test_extra_params_merge_skips_protected_keys():
         extra_params={"temperature": 0.6, "top_p": 0.9, "model": "ХАКНУТО", "stream": False},
     )
     assert b["temperature"] == 0.6 and b["top_p"] == 0.9
-    assert b["model"] == "m" and b["stream"] is True  # служебные не перетёрты
+    assert b["model"] == "m" and b["stream"] is True
     без = adapt_request({}, model="m", max_tokens=None,
                         provider_type="openai_compat", reasoning_effort="off", extra_params=None)
     assert "temperature" not in без

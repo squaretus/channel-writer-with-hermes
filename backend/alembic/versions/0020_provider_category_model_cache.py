@@ -19,7 +19,6 @@ depends_on = None
 
 
 def upgrade() -> None:
-    # существующие строки бэкфилл в chat через server_default — отдельный UPDATE не нужен
     op.add_column(
         "llm_providers",
         sa.Column("category", sa.String(20), nullable=False, server_default="chat"),

@@ -22,7 +22,6 @@ class FakeEvent:
 
 
 def _listener(captured):
-    # __new__ минует __init__ (не трогаем load_bundle/Telethon) — тестируем только _handle.
     lst = AccountListener.__new__(AccountListener)
     lst._account = "ACC"
 
@@ -57,6 +56,6 @@ async def test_handle_skips_album_part():
     captured = []
     lst = _listener(captured)
     ev = FakeEvent(True, "часть альбома", FakeChat())
-    ev.message.grouped_id = 555  # маркер медиа-группы
+    ev.message.grouped_id = 555
     await lst._handle(ev)
     assert captured == [], "часть альбома не должна ингеститься через NewMessage"

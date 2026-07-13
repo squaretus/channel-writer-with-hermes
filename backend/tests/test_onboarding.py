@@ -70,7 +70,6 @@ def test_store_bundle_writes_names_that_load_bundle_reads(tmp_path):
     b = load_bundle(bundle_dir, "242003537")
     assert b["api_id"] == 123 and b["api_hash"] == "abc"
     assert b["proxy"]["addr"] == "1.2.3.4"
-    # extras сохранены рядом
     import os
     assert "242003537_tdata.zip" in os.listdir(bundle_dir)
 

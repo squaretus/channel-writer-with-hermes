@@ -50,13 +50,17 @@ async def _resolve_media_path(mids: "list[uuid.UUID]", media_path: str | None) -
     «потерянной картинки»: image приложится, даже если модель забыла аргумент media_path."""
     if media_path or not mids:
         return media_path
+    from sqlalchemy import select
+
     from app.models.message import Message
     async with SessionLocal() as session:
-        for mid in mids:
-            src = await session.get(Message, mid)
-            path = _media_path(src.media) if src is not None else None
-            if path:
-                return path
+        rows = (await session.execute(select(Message).where(Message.id.in_(mids)))).scalars()
+        by_id = {m.id: m for m in rows}
+    for mid in mids:
+        src = by_id.get(mid)
+        path = _media_path(src.media) if src is not None else None
+        if path:
+            return path
     return None
 
 
@@ -77,12 +81,18 @@ async def _existing_message_ids(session, mids: "list[uuid.UUID]") -> "list[uuid.
 
 async def _source_urls(session, mids: "list[uuid.UUID]") -> "list[str]":
     """Внешние url новостей-источников (для служебного сообщения владельцу); t.me и пустые не берём."""
+    if not mids:
+        return []
+    from sqlalchemy import select
+
     from app.models.message import Message
     from app.telegram.normalize import is_telegram_url
 
+    rows = (await session.execute(select(Message).where(Message.id.in_(mids)))).scalars()
+    by_id = {m.id: m for m in rows}
     out: list[str] = []
     for mid in mids:
-        m = await session.get(Message, mid)
+        m = by_id.get(mid)
         if m is not None and m.url and not is_telegram_url(m.url):
             out.append(m.url)
     return out
@@ -169,12 +179,11 @@ async def _notify_owner_draft(
         head_lines.append(f"**Тема:** {summary.strip()}")
     head_lines.append(f"**Картинка:** {'есть' if has_media else 'нет'}")
     head = "\n".join(head_lines)
-    # Пост + источники в конце того же сообщения (t.me уже отфильтрованы в _source_urls).
     body_md = text
     if source_urls:
         body_md = text.rstrip() + "\n\n" + "\n".join(f"📎 Источник: {u}" for u in source_urls)
 
-    async def _send(md: str) -> None:  # рендер разметки, как уйдёт в канал; битый HTML → фолбэк plain
+    async def _send(md: str) -> None:
         try:
             await tg_bot.send_message(token, chat, tg_bot.md_to_html(md), disable_preview=True)
         except Exception:  # noqa: BLE001
@@ -229,18 +238,16 @@ def _msg_dict(m) -> dict:
         "id": str(m.id),
         "channel": m.channel_title,
         "channel_key": m.channel_key,
-        "source_type": getattr(m, "source_type", "tg"),  # tg | rss
+        "source_type": getattr(m, "source_type", "tg"),
         "title": m.title,
-        "text": (m.text or "")[:300],  # обрезаем — не раздуваем контекст модели (важно для лимитов Groq)
-        # true → это только превью; ПОЛНЫЙ текст агент берёт тулом read_message(id)
+        "text": (m.text or "")[:300],
         "text_truncated": len(m.text or "") > 300,
         "url": m.url,
         "has_media": bool(m.media),
-        # локальный путь картинки — передай его как аргумент media_path в save_draft/publish (картинка приложится).
         "media_path": _media_path(m.media),
         "received_at": m.received_at.isoformat(),
-        "age_days": age_days,          # сколько дней назад пришла новость (0 — сегодня)
-        "now": now.isoformat(),        # СЕГОДНЯШНЯЯ дата/время (UTC) — сверяйся с ней, постим только свежее
+        "age_days": age_days,
+        "now": now.isoformat(),
         "status": m.status,
     }
 
@@ -257,7 +264,7 @@ def _post_meta_dict(p) -> dict:
         age_hours = round((datetime.now(timezone.utc) - pa).total_seconds() / 3600, 1)
     return {
         "post_id": str(p.id),
-        "status": getattr(p, "status", None),  # draft | posted — черновик на одобрении vs опубликовано
+        "status": getattr(p, "status", None),
         "title": getattr(p, "title", None),
         "summary": p.summary or "",
         "topics": list(p.topics or []),

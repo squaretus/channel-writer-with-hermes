@@ -84,4 +84,4 @@ async def test_get_pending_caps_limit_and_offset(monkeypatch):
     m = _patch(monkeypatch, rows)
 
     assert (await m.get_pending(limit=500))["showing"] == 30
-    assert (await m.get_pending(limit=-5, offset=-7))["showing"] == 1  # минимум одна, offset с нуля
+    assert (await m.get_pending(limit=-5, offset=-7))["showing"] == 1

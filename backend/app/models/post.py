@@ -21,20 +21,12 @@ class Post(Base):
     lang: Mapped[str] = mapped_column(String(8), default="ru")
     text: Mapped[str] = mapped_column(Text)
     media: Mapped[list] = mapped_column(JSONB, default=list)
-    target: Mapped[str] = mapped_column(String(200), default="")  # целевой канал (@name / id)
-    external_id: Mapped[str | None] = mapped_column(String(100), nullable=True)  # message_id в TG (главное/текст)
-    # id сообщения-картинки в TG: у короткого поста = external_id (фото+подпись), у длинного — отдельное фото-
-    # сообщение, у текстового — None. Нужно, чтобы edit_post мог заменить картинку (editMessageMedia).
+    target: Mapped[str] = mapped_column(String(200), default="")
+    external_id: Mapped[str | None] = mapped_column(String(100), nullable=True)
     photo_external_id: Mapped[str | None] = mapped_column(String(100), nullable=True)
-    status: Mapped[str] = mapped_column(String(20), default="posted")  # posted | failed | deleted
-    # Память агента: краткое саммари (1-2 фразы) и теги (люди/компании/темы, lower-case). Заполняет агент
-    # в save_draft/publish; читают MCP-тулы recent_posts/find_posts — чтобы не репостить одно и то же и
-    # связывать события в нарратив. summary может авто-заполниться из текста, если агент не передал.
+    status: Mapped[str] = mapped_column(String(20), default="posted")
     summary: Mapped[str | None] = mapped_column(Text, nullable=True)
     topics: Mapped[list] = mapped_column(JSONB, default=list)
-    # Заголовок для дедупа (title-only индексация постов в Qdrant): чтобы агент перед черновиком
-    # проверял семантически, не предлагал ли уже такой материал. Ставится из заголовка главного
-    # источника при создании (create_post). indexed_by — как у messages (набор ключей коллекций).
     title: Mapped[str | None] = mapped_column(String(300), nullable=True)
     embedded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     indexed_by: Mapped[list] = mapped_column(JSONB, default=list, server_default="[]")

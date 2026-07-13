@@ -8,6 +8,7 @@ import { confirmAction } from "@/lib/confirm";
 import { toast } from "@/lib/toast";
 import type { Account } from "@/lib/types";
 import { Button } from "@/components/ui/button";
+import { usePagedSlice } from "@/lib/use-paged-slice";
 import { Pagination } from "@/components/ui/Pagination";
 import { AccountStatus } from "@/components/StatusPill";
 import { AddAccountDialog } from "@/components/AddAccountDialog";
@@ -47,9 +48,7 @@ export default function AccountsPage() {
     }
   }
 
-  const pageCount = Math.max(1, Math.ceil(accounts.length / pageSize));
-  const safePage = Math.min(page, pageCount - 1);
-  const pageAccounts = accounts.slice(safePage * pageSize, safePage * pageSize + pageSize);
+  const { pageRows: pageAccounts, safePage } = usePagedSlice(accounts, pageSize, page);
 
   return (
     <div className="space-y-5">

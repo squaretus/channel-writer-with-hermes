@@ -17,7 +17,6 @@ def parse_duration(s: str | None) -> float | None:
     if not s:
         return None
     s = s.strip()
-    # чистое число секунд
     try:
         return float(s)
     except ValueError:
@@ -77,13 +76,34 @@ def parse_probe(status_code: int, headers: dict, body_text: str, now: datetime) 
             "cooldown_until": now + timedelta(seconds=sec),
             "remaining_requests": rem_req if rem_req is not None else 0, "remaining_tokens": rem_tok, **limits,
         }
-    # 400/401/403/5xx и прочее — ошибка конфигурации/ключа/модели
     detail = (body_text or "")[:200].replace("\n", " ").strip() or f"HTTP {status_code}"
     return {
         "status": "error", "status_detail": detail,
         "cooldown_until": None,
         "remaining_requests": rem_req, "remaining_tokens": rem_tok, **limits,
     }
+
+
+async def apply_probe_status(provider_id, res: dict, now: datetime) -> None:
+    """Записать результат parse_probe в поля провайдера (status/остаток/кулдаун/checked_at).
+    Общий путь для quota-монитора и прокси — оба обновляют статус из РЕАЛЬНЫХ ответов провайдера.
+    I/O-часть модуля (импорты БД локальные — pure-функции остаются без app-зависимостей)."""
+    from ..database import SessionLocal
+    from ..models.llm_provider import LlmProvider
+
+    async with SessionLocal() as session:
+        obj = await session.get(LlmProvider, provider_id)
+        if obj is None:
+            return
+        obj.status = res["status"]
+        obj.status_detail = res["status_detail"]
+        obj.cooldown_until = res["cooldown_until"]
+        obj.remaining_requests = res["remaining_requests"]
+        obj.remaining_tokens = res["remaining_tokens"]
+        obj.limit_requests = res.get("limit_requests")
+        obj.limit_tokens = res.get("limit_tokens")
+        obj.checked_at = now
+        await session.commit()
 
 
 def parse_chat_content(data: dict) -> str:

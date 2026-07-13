@@ -15,13 +15,8 @@ from ..models.message import Message
 from ..models.post_source import PostSource
 from .period import resolve_period
 
-# Допустимые статусы сообщения: pending (ожидает) → posted (использовано в публикации) | rejected
-# (отклонено); archived — ушло из свежей ленты в архив для ретро-постов.
 VALID_STATUSES = ("pending", "posted", "rejected", "archived")
 
-# Разрешённые РУЧНЫЕ переходы (админка/MCP set_status). В posted вручную нельзя — его ставит
-# система при использовании новости в публикации (publish/approve_draft → set_message_status).
-# Источник истины и для фронтового меню StatusSelect.
 MANUAL_TRANSITIONS: dict[str, set[str]] = {
     "pending": {"rejected", "archived"},
     "rejected": {"pending", "archived"},
@@ -238,9 +233,6 @@ async def get_messages_by_ids(session: AsyncSession, ids: list[uuid.UUID]) -> di
     return {m.id: m for m in rows}
 
 
-# Новость нуждается в индексации заголовка, если под ТЕКУЩИЙ ключ коллекции (provider:model) ещё нет
-# индекса (key ∉ indexed_by). Смена модели → другой ключ → переиндекс; смена туда-обратно не дублирует
-# (ключ уже в наборе). key=None (нет провайдера) → считаем ещё-не-индексированные (пустой набор).
 def _needs_index_clause(key: str | None):
     if key is None:
         cond = func.coalesce(func.jsonb_array_length(Message.indexed_by), 0) == 0
@@ -261,10 +253,14 @@ async def count_to_index(session: AsyncSession, key: str | None = None) -> int:
     return int((await session.execute(q)).scalar_one())
 
 
-async def save_message(session: AsyncSession, account_id: uuid.UUID, fields: dict) -> uuid.UUID | None:
+async def save_message(
+    session: AsyncSession, account_id: uuid.UUID, fields: dict, *, commit: bool = True
+) -> uuid.UUID | None:
     """INSERT c ON CONFLICT(hash) DO NOTHING. Возвращает id новой строки или None (дубль).
 
     Core-insert не применяет ORM-дефолт id (uuid7) — задаём явно.
+    commit=False → вставку не коммитим (батч-приём: один commit на всю ленту у вызывающего);
+    дедуп по UNIQUE(hash) действует и внутри одной транзакции.
     """
     stmt = (
         insert(Message)
@@ -273,6 +269,7 @@ async def save_message(session: AsyncSession, account_id: uuid.UUID, fields: dic
         .returning(Message.id)
     )
     res = await session.execute(stmt)
-    await session.commit()
+    if commit:
+        await session.commit()
     row = res.first()
     return row[0] if row else None

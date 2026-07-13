@@ -1,11 +1,5 @@
 "use client";
 
-/**
- * Единая система уведомлений: `toast.error/warning/success/info("...")` из любого места —
- * всплывашка в правом нижнем углу (рендерит <Toaster /> в корневом layout), по одной на событие.
- * Модульный store без контекста/провайдеров — просто импортируй и зови.
- */
-
 export type ToastKind = "info" | "success" | "warning" | "error";
 
 export interface ToastItem {
@@ -14,7 +8,6 @@ export interface ToastItem {
   text: string;
 }
 
-// Автозакрытие: инфо/успех быстро; предупреждения/ошибки дольше — их надо успеть прочитать.
 const DURATION: Record<ToastKind, number> = { info: 4000, success: 4000, warning: 8000, error: 8000 };
 
 let items: ToastItem[] = [];
@@ -38,7 +31,7 @@ export function getToasts(): ToastItem[] {
 }
 
 export function getServerToasts(): ToastItem[] {
-  return EMPTY; // SSR-снапшот: на сервере тостов нет
+  return EMPTY; 
 }
 
 export function dismissToast(id: number) {

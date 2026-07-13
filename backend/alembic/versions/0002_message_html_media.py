@@ -14,7 +14,6 @@ depends_on = None
 
 def upgrade() -> None:
     op.add_column("messages", sa.Column("html", sa.Text(), nullable=False, server_default=""))
-    # media уже JSONB; новые строки хранят массив рефов (старые {} терпит валидатор схемы).
 
 
 def downgrade() -> None:

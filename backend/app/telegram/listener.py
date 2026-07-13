@@ -25,7 +25,6 @@ class AccountListener:
         wait_time: float = 1.0,
     ) -> None:
         bundle = load_bundle(account.bundle_dir, account.account_ref, account.proxy_type or None)
-        # Прокси — только если аккаунт помечен use_proxy (пользователь выбрал без прокси).
         proxy = bundle["proxy"] if account.use_proxy else None
         self._client = TelegramClient(bundle["session"], bundle["api_id"], bundle["api_hash"], proxy=proxy)
         self._account = account
@@ -39,7 +38,6 @@ class AccountListener:
         if not await self._client.is_user_authorized():
             raise RuntimeError("session not authorized")
         me = await self._client.get_me()
-        # html parse-mode → message.text отдаёт форматированный HTML (сохраняем разметку).
         self._client.parse_mode = "html"
         self._client.add_event_handler(self._handle, events.NewMessage())
         if self._on_album is not None:
@@ -48,7 +46,6 @@ class AccountListener:
 
     async def _handle(self, event) -> None:
         msg = event.message
-        # Часть альбома (медиа-группы) — обрабатывает Album-хендлер как одну запись.
         if getattr(msg, "grouped_id", None):
             return
         text = msg.message or ""
@@ -66,6 +63,15 @@ class AccountListener:
 
     async def run_until_disconnected(self) -> None:
         await self._client.run_until_disconnected()
+
+    async def is_healthy(self) -> bool:
+        """Жив ли коннект: подключён И сессия ещё авторизована. Любая ошибка → нездоров."""
+        try:
+            if not self._client.is_connected():
+                return False
+            return await self._client.is_user_authorized()
+        except Exception:  # noqa: BLE001
+            return False
 
     async def stop(self) -> None:
         await self._client.disconnect()

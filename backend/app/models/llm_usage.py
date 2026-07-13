@@ -23,18 +23,14 @@ class LlmUsage(Base):
     )
     provider_label: Mapped[str] = mapped_column(String(100), default="")
     model: Mapped[str] = mapped_column(String(200), default="")
-    source: Mapped[str] = mapped_column(String(10), default="proxy")  # proxy | test | probe
-    status_code: Mapped[int] = mapped_column(Integer, default=0)  # 0 = сетевая ошибка
+    source: Mapped[str] = mapped_column(String(10), default="proxy")
+    status_code: Mapped[int] = mapped_column(Integer, default=0)
     streamed: Mapped[bool] = mapped_column(Boolean, default=False)
     latency_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
     prompt_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
     completion_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
     total_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    # Текст ошибки: тело не-200, сетевые, in-stream ошибки (статус может быть 200 — Groq умеет
-    # отдать ошибку КАДРОМ внутри уже открытого стрима). Пусто = ошибки не было.
     error_detail: Mapped[str] = mapped_column(String(500), default="")
-    # Полные тела для дебага деталкой (миграция 0017). Пишутся ТОЛЬКО при ошибке (решение
-    # владельца: успешные без тел — иначе БД пухнет на десятки МБ/день). Кап — в record_usage.
     request_body: Mapped[str] = mapped_column(Text, default="")
     response_body: Mapped[str] = mapped_column(Text, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

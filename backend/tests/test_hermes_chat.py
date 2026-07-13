@@ -7,7 +7,7 @@ import pytest
 
 from app.services.hermes_chat import get_messages, list_sessions
 
-_TS = 1783600000.0  # unix-время в схеме Hermes — REAL
+_TS = 1783600000.0
 
 
 @pytest.fixture()
@@ -71,7 +71,7 @@ def test_list_sessions_fresh_first(state_db):
     tg = res["sessions"][1]
     assert tg["source"] == "telegram" and tg["display_name"] == "Павел"
     assert tg["chat_type"] == "dm" and tg["message_count"] == 4
-    assert tg["started_at"].tzinfo is not None  # aware UTC
+    assert tg["started_at"].tzinfo is not None
 
 
 def test_get_messages_chronological_without_meta(state_db):

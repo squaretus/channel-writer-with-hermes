@@ -40,8 +40,8 @@ async def test_clear_index_key_updates_messages_and_posts():
     assert "update messages" in tables and "update posts" in tables
     for stmt in s.executed:
         sql, params = _compiled(stmt)
-        assert "@>" in sql  # where indexed_by @> [key]
-        assert "indexed_by -" in sql  # values indexed_by = indexed_by - key (удаление элемента)
+        assert "@>" in sql
+        assert "indexed_by -" in sql
         assert "openrouter:bge-m3" in params
 
 
@@ -54,6 +54,6 @@ async def test_backfill_titles_coalesces_source_summary_text():
     assert n == 37 and s.commits == 1 and len(s.executed) == 1
     sql, _ = _compiled(s.executed[0])
     assert "update posts" in sql
-    assert "coalesce" in sql  # источник → summary → обрезка
-    assert "title is null" in sql  # только посты без заголовка
-    assert "left(" in sql  # фолбэк-обрезка текста
+    assert "coalesce" in sql
+    assert "title is null" in sql
+    assert "left(" in sql

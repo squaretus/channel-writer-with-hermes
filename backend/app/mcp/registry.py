@@ -12,7 +12,6 @@ from typing import Any, Callable
 
 from mcp.server.fastmcp import FastMCP
 
-# Внутренний порт контейнера фиксирован (9000); хост-маппинг задаёт MCP_PORT в compose.
 mcp = FastMCP(
     "tgchan",
     host="0.0.0.0",

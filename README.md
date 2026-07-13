@@ -13,3 +13,22 @@
 - **research** — SearXNG (self-hosted метапоиск) + CloakBrowser (стелс-Chromium, фетчер `read_url`)
 - **caddy** — reverse-proxy (`/` → фронт, `/api` → бэк, SSE)
 - **деплой** — Docker Compose
+
+## Запуск
+
+Два самодостаточных compose-файла (prod НЕ мержится с базой — запускается одним `-f`):
+
+```bash
+# DEV — bind-mount исходников, hot-reload (uvicorn --reload, next dev):
+docker compose up -d --build
+docker compose logs -f
+
+# PROD — образы без source-mount'ов, restart: always, standalone-фронт:
+docker compose -f compose.override.production.yaml up -d --build
+
+# только Postgres (для нативного запуска backend/frontend с хоста):
+docker compose up -d db
+```
+
+Миграции в обоих режимах накатывает one-shot сервис `migrate` (`alembic upgrade head`),
+backend/mcp/worker стартуют после его успешного завершения.

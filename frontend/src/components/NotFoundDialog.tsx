@@ -5,7 +5,6 @@ import { SearchX } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 
-/** Заглушка деталки для прямого захода по URL на несуществующий объект (`/feed/{id}` и т.п.). */
 export function NotFoundDialog({
   open,
   onClose,

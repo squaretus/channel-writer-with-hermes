@@ -13,7 +13,6 @@ import sqlite3
 from datetime import datetime, timezone
 from typing import Any
 
-# Роли, которые показываем; session_meta — внутренняя служебная строка Hermes.
 _ROLES = ("user", "assistant", "tool")
 
 
@@ -114,7 +113,6 @@ def get_messages(
             if before_id is not None:
                 sql += " AND id < ?"
                 args.append(before_id)
-            # limit+1 свежайших → знаем has_more без отдельного COUNT; отдаём в хронологии.
             sql += " ORDER BY id DESC LIMIT ?"
             args.append(limit + 1)
             rows = con.execute(sql, args).fetchall()

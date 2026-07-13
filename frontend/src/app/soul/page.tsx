@@ -16,7 +16,7 @@ const AUTHOR_LABEL: Record<string, string> = { owner: "Владелец", agent:
 
 export default function SoulPage() {
   const [soul, setSoul] = useState<Soul | null>(null);
-  const [draft, setDraft] = useState(""); // редактируемый текст
+  const [draft, setDraft] = useState(""); 
   const [versions, setVersions] = useState<SoulVersion[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -170,7 +170,6 @@ export default function SoulPage() {
   );
 }
 
-/* ── Строка версии: раскрывается в текст (lazy) + кнопка отката ── */
 function VersionRow({ version, onRevert }: { version: SoulVersion; onRevert: () => void }) {
   const [open, setOpen] = useState(false);
   const [content, setContent] = useState<string | null>(null);

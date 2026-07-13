@@ -39,7 +39,7 @@ def _patch_db(monkeypatch, resolved_media_path, notified=True):
         return None
 
     async def fake_existing(_s, mids):
-        return mids  # в юнитах все источники «существуют»
+        return mids
 
     async def fake_urls(_s, _mids):
         return []
@@ -48,7 +48,7 @@ def _patch_db(monkeypatch, resolved_media_path, notified=True):
         return notified
 
     async def fake_dup(*_a, **_k):
-        return None  # по умолчанию дублей нет
+        return None
 
     monkeypatch.setattr(sd, "_resolve_media_path", fake_resolve)
     monkeypatch.setattr(sd, "SessionLocal", lambda: _FakeSession())
@@ -155,6 +155,25 @@ async def test_save_draft_returns_cjk_style_warning(monkeypatch):
             "message": "В тексте есть CJK-символы: 推荐",
         }
     ]
+
+
+@pytest.mark.asyncio
+async def test_save_draft_rejects_over_limit_text(monkeypatch):
+    """Текст длиннее лимита Telegram → ok=False с понятной ошибкой, БД не трогаем (create_post не зван) —
+    отказ на MCP-границе, а не молчаливая обрезка у бота"""
+    from app.services import post_actions
+
+    from app.mcp.tools import save_draft as sd
+
+    async def boom_create(*_a, **_k):
+        raise AssertionError("create_post не должен вызываться при сверхлимитном тексте")
+
+    _patch_db(monkeypatch, None)
+    monkeypatch.setattr(sd.posts_svc, "create_post", boom_create)
+
+    res = await sd.save_draft("x" * (post_actions.TG_TEXT_LIMIT + 1))
+    assert res["ok"] is False
+    assert "лимит" in res["error"]
 
 
 @pytest.mark.asyncio

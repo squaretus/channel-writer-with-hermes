@@ -113,10 +113,10 @@ def test_extra_params_validation():
     with pytest.raises(ValidationError):
         LlmProviderCreate(label="L", provider_type="openai_compat", base_url="http://u/v1",
                           model="m", extra_params="не dict")  # type: ignore[arg-type]
-    with pytest.raises(ValidationError):  # extra_params у типа без поддержки
+    with pytest.raises(ValidationError):
         LlmProviderCreate(label="G", provider_type="groq", model="m",
                           extra_params={"temperature": 0.6})
-    with pytest.raises(ValidationError):  # и в Update тоже валидируются
+    with pytest.raises(ValidationError):
         LlmProviderUpdate(extra_params={"stream": False})
 
 
@@ -149,6 +149,5 @@ async def test_service_update_rejects_fixed_base_url_and_alien_extra_params():
         await svc.update_provider(_S(), "id", LlmProviderUpdate(base_url="http://u/v1"))
     with pytest.raises(ValueError):
         await svc.update_provider(_S(), "id", LlmProviderUpdate(extra_params={"temperature": 1}))
-    # label у fixed-типа менять можно
     out = await svc.update_provider(_S(), "id", LlmProviderUpdate(label="новый"))
     assert out.label == "новый"

@@ -1,7 +1,7 @@
 """Pure helpers: нормализация, стабильный content-hash, ссылки на сообщения, окно времени.
 
 Без I/O и импортов Telethon — полностью unit-тестируемо. Границей системы (Telethon)
-владеют ``listener.py`` / ``telegram_reader.py``.
+владеет ``listener.py``.
 """
 from __future__ import annotations
 
@@ -21,13 +21,12 @@ def is_telegram_url(url: str | None) -> bool:
     if not url:
         return False
     raw = url.strip()
-    if "://" not in raw:  # бессхемная ссылка (t.me/…) → урл-парсер иначе кладёт хост в path
+    if "://" not in raw:
         raw = "//" + raw
     host = urlparse(raw).netloc.lower()
-    host = host.split("@")[-1].split(":")[0]  # отбросить креды/порт
+    host = host.split("@")[-1].split(":")[0]
     return host in _TG_HOSTS or host.endswith(".t.me")
 
-# Рекламные маркеры. STRONG — любой → реклама (юр. токены/лейблы РФ). SOFT — 2+ → реклама (CTA-язык).
 _AD_STRONG = re.compile(
     r"\berid\b|erid[:=]|на правах рекламы|рекламодател|партн[её]рск\w* материал"
     r"|#реклама|промокод|по промокоду|условия акции|при поддержке", re.IGNORECASE)
@@ -38,8 +37,6 @@ _AD_SOFT = re.compile(
     r"|наш\w* (?:продукт|сервис|платформ\w*|облак\w*)|подпишись на|переходи в бот|попробовать\b", re.IGNORECASE)
 
 
-# CTA-одобрения из approval-флоу («Ответь "да" для публикации…») — это инструкция ДЛЯ ЛИЧКИ владельца,
-# в канал попасть НЕ должна. Срезаем такие хвостовые строки перед save_draft/publish.
 _APPROVAL_LINE = re.compile(
     r"(ответ|напиш|отправ)\w*\s*[«\"']?\s*да\b.*(публикац|правк)"
     r"|для публикации.*(правк|да)"
@@ -62,7 +59,6 @@ def strip_publish_meta(text: str | None) -> str:
     return "\n".join(lines).rstrip()
 
 
-# Строка «Источник: <url>» — для проверки владельцем (личка/черновик), в ПУБЛИЧНЫЙ канал не идёт.
 _SOURCE_LINE = re.compile(r"^\s*(источник|source|первоисточник|ссылка на источник)\s*[:：]", re.IGNORECASE)
 _MULTI_BLANK = re.compile(r"\n{3,}")
 

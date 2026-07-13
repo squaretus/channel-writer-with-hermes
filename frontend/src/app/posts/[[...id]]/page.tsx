@@ -26,10 +26,9 @@ export default function PostsPage() {
   const [tab, setTab] = useState<TabKey>("posted");
   const [posts, setPosts] = useState<Post[]>([]);
   const [loading, setLoading] = useState(false);
-  // прямой заход /posts/{id}: id, по которому поиск в другом табе уже сделан
+
   const [missChecked, setMissChecked] = useState<string | null>(null);
 
-  // деталка ↔ URL /posts/{id}: объект деривируется из списка текущего таба
   const route = useDialogRoute("/posts");
   const selected = route.param ? (posts.find((p) => p.id === route.param) ?? null) : null;
 
@@ -48,7 +47,6 @@ export default function PostsPage() {
     load();
   }, [load]);
 
-  // Прямой заход: пост может быть в другом табе — один поиск по всем статусам + переключение таба.
   useEffect(() => {
     const id = route.param;
     if (!id || loading || missChecked === id) return;
@@ -70,7 +68,6 @@ export default function PostsPage() {
 
   const notFound = Boolean(route.param) && !loading && !selected && missChecked === route.param;
 
-  // Полное удаление: НЕ оптимистично (побочка в канале) — ждём ответ, показываем warnings.
   const removePost = useCallback(
     async (p: Post) => {
       const q =
@@ -80,10 +77,10 @@ export default function PostsPage() {
       if (!(await confirmAction({ title: "Удаление поста", message: q, confirmLabel: "Удалить", variant: "destructive" }))) return;
       try {
         const res = await api.deletePost(p.id);
-        if (route.param === p.id) route.close(); // сначала URL, потом список
+        if (route.param === p.id) route.close();
         setPosts((cur) => cur.filter((x) => x.id !== p.id));
         toast.success(p.status === "posted" ? "Пост удалён из канала и из базы" : "Черновик удалён");
-        res.warnings.forEach((w) => toast.warning(w)); // отдельный тост на каждое событие
+        res.warnings.forEach((w) => toast.warning(w));
       } catch (e) {
         toast.error(`Удаление не удалось: ${e}`);
       }
@@ -91,7 +88,6 @@ export default function PostsPage() {
     [route],
   );
 
-  // Правка текста: НЕ оптимистично — сервер сначала правит пост в канале.
   const savePost = useCallback(async (id: string, text: string) => {
     const upd = await api.updatePost(id, { text });
     setPosts((cur) => cur.map((p) => (p.id === id ? upd : p)));

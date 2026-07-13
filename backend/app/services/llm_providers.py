@@ -49,7 +49,6 @@ async def list_providers(session: AsyncSession) -> list[LlmProvider]:
     return list(rows.scalars())
 
 
-# Пресеты провайдеров для сида — БЕЗ ключей (ключи владелец вставляет в админке).
 _SEED = [
     ("Gemini", "gemini", "https://generativelanguage.googleapis.com/v1beta/openai", "gemini-flash-latest", None, 0),
     ("OpenRouter", "openrouter", "https://openrouter.ai/api/v1", "qwen/qwen3-next-80b-a3b-instruct:free", None, 1),
@@ -111,7 +110,6 @@ async def move_provider(
     for pos, p in enumerate(same):
         p.position = pos
     await session.commit()
-    # Полный список в новом порядке: по категории, внутри — по (пересеквенированной) позиции.
     return sorted(providers, key=lambda p: ((p.category or ""), p.position))
 
 
@@ -131,7 +129,6 @@ async def update_provider(
         raise ValueError(f"base_url типа {p.provider_type} фиксирован и не редактируется")
     if data.get("extra_params") and not supports_extra_params(p.provider_type):
         raise ValueError("доп-параметры поддерживает только OpenAI-совместимый тип")
-    # Нельзя держать провайдера включённым без выбранной модели (актуально для клонов, model="").
     eff_model = data.get("model", p.model)
     eff_enabled = data.get("enabled", p.enabled)
     if eff_enabled and not (eff_model or "").strip():
@@ -140,9 +137,6 @@ async def update_provider(
         setattr(p, field, value)
     await session.commit()
     await session.refresh(p)
-    # Правка embedding-провайдера, влияющая на вектор/размерность (model/extra_params/base_url), может
-    # сменить размерность у ТОЙ ЖЕ модели → коллекция Qdrant другая. Чистим его ключ из indexed_by, чтобы
-    # индексатор переиндексировал под актуальную коллекцию (ключ = provider_type:model без dims).
     if (p.category or "chat") == "embedding" and {"model", "extra_params", "base_url"} & set(data):
         await _clear_index_key(session, f"{p.provider_type}:{p.model}")
     return p
@@ -216,7 +210,7 @@ def ordered_candidates(
     now = now or datetime.now(timezone.utc)
     usable = [p for p in providers
               if (p.category or "chat") == category and p.enabled and _has_key(p) and p.base_url and p.model]
-    usable.sort(key=lambda p: p.position)  # стабильная сортировка → равные position в порядке добавления
+    usable.sort(key=lambda p: p.position)
     avail = [p for p in usable if _available(p, now)]
     rest = [p for p in usable if not _available(p, now)]
     return avail + rest
@@ -267,9 +261,9 @@ def build_agent_config(providers: list[LlmProvider], now: datetime | None = None
     now = now or datetime.now(timezone.utc)
     usable = [p for p in providers
               if (p.category or "chat") == "chat" and p.enabled and _has_key(p) and p.base_url and p.model]
-    usable.sort(key=lambda p: p.position)  # стабильная сортировка → равные position в порядке добавления
+    usable.sort(key=lambda p: p.position)
     avail = [p for p in usable if _available(p, now)]
-    chain = avail if avail else usable  # все недоступны → пробуем по позиции
+    chain = avail if avail else usable
     primary = _runtime(chain[0]) if chain else None
     fallbacks = [_runtime(p) for p in chain[1:]]
 

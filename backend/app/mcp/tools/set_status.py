@@ -36,7 +36,7 @@ async def set_status(
             except ValueError:
                 errors.append(f"{raw}: неверный message_id")
                 continue
-            if mid in seen:  # дубль в списке — не считаем дважды
+            if mid in seen:
                 continue
             seen.add(mid)
             try:

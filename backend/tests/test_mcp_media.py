@@ -53,7 +53,7 @@ def test_newest_image_picks_most_recent(tmp_path):
     new = tmp_path / "new.png"
     new.write_bytes(b"y")
     os.utime(new, (2000, 2000))
-    (tmp_path / "note.txt").write_bytes(b"z")  # не картинка — игнор
+    (tmp_path / "note.txt").write_bytes(b"z")
     assert _newest_image(str(tmp_path)) == str(new)
 
 
@@ -79,4 +79,4 @@ def test_msg_dict_exposes_recency_now_and_age():
     )
     d = _msg_dict(m)
     assert d["age_days"] == 5
-    assert d["now"]  # ISO-строка сегодняшнего времени присутствует
+    assert d["now"]

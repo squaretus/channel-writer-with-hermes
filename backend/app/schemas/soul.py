@@ -19,7 +19,7 @@ class SoulUpdate(BaseModel):
 
 class SoulVersionItem(BaseModel):
     id: str
-    author: str          # owner | agent
+    author: str
     note: str | None = None
     char_count: int
     created_at: datetime

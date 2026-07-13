@@ -21,7 +21,7 @@ from qdrant_client.models import (
     VectorParams,
 )
 
-_QDRANT_HOST = "qdrant"  # имя сервиса в compose-сети
+_QDRANT_HOST = "qdrant"
 _QDRANT_PORT = 6333
 
 _client: AsyncQdrantClient | None = None

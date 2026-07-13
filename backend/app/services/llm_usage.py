@@ -17,8 +17,6 @@ from ..models.llm_usage import LlmUsage
 
 SOURCES = ("proxy", "test", "probe")
 
-# Кап тел запроса/ответа (пишутся только при ошибке): тело Hermes-запроса 30–100КБ проходит
-# целиком, но патологию (гигантский ответ/зацикленный стрим) в БД не тащим.
 _BODY_CAP = 200_000
 _CAP_MARK = "\n…[обрезано]"
 
@@ -116,7 +114,7 @@ async def record_usage(
 ) -> None:
     """Fire-and-forget запись строки учёта. Ошибка БД НЕ пробрасывается — трафик важнее учёта.
     Тела запроса/ответа передаются ТОЛЬКО ошибочными ветками (у успешных — пусто)."""
-    from ..database import SessionLocal  # локально: модуль импортируется из pure-тестов без БД
+    from ..database import SessionLocal
 
     try:
         async with SessionLocal() as session:

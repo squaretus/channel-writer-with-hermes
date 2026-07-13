@@ -17,7 +17,7 @@ import { ToolDetailDialog } from "@/components/ToolDetailDialog";
 export default function ToolsPage() {
   const [tools, setTools] = useState<McpTool[]>([]);
   const [loading, setLoading] = useState(false);
-  // деталка ↔ URL /tools/{name}: объект деривируется из списка, локального selected нет
+
   const route = useDialogRoute("/tools");
   const selected = route.param ? (tools.find((t) => t.name === route.param) ?? null) : null;
   const notFound = Boolean(route.param) && !loading && tools.length > 0 && !selected;
@@ -37,7 +37,6 @@ export default function ToolsPage() {
     load();
   }, [load]);
 
-  // Группируем по категории, сохраняя порядок из API (он уже отсортирован по категориям, затем по имени).
   const groups: { category: string; tools: McpTool[] }[] = [];
   for (const t of tools) {
     let g = groups.find((x) => x.category === t.category);

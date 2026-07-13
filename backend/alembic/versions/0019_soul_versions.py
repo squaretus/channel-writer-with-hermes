@@ -21,7 +21,7 @@ def upgrade() -> None:
         "soul_versions",
         sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
         sa.Column("content", sa.Text(), nullable=False),
-        sa.Column("author", sa.String(length=16), nullable=False),  # owner | agent
+        sa.Column("author", sa.String(length=16), nullable=False),
         sa.Column("note", sa.String(length=300), nullable=True),
         sa.Column("char_count", sa.Integer(), nullable=False),
         sa.Column(

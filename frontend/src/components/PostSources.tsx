@@ -19,8 +19,6 @@ function hostname(url: string | null): string {
   }
 }
 
-/** Источники поста (has_many): 0 — «неизвестен», 1 — прямая ссылка, >1 — dropdown «Источники · N».
- * Элемент без url ведёт на деталку новости в ленте (/feed/{id}). */
 export function PostSources({ sources }: { sources: PostSource[] }) {
   if (sources.length === 0) {
     return <span className="text-text-tertiary/70">источник неизвестен</span>;

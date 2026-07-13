@@ -39,7 +39,7 @@ class _FakeSession:
     async def delete(self, obj):
         self.deleted.append(obj)
 
-    async def execute(self, _q):  # guard-запрос post_sources в delete_message → «не привязана»
+    async def execute(self, _q):
         class _Res:
             def first(self):
                 return None
@@ -77,7 +77,7 @@ async def test_set_status_partial_errors_are_per_id(monkeypatch):
     from app.mcp.tools import set_status as m
 
     good = _msg()
-    posted = _msg(status="posted")  # posted → archived запрещён (можно только в pending)
+    posted = _msg(status="posted")
     _patch(monkeypatch, m, _FakeSession({good.id: good, posted.id: posted}))
     res = await m.set_status(
         "archived", message_ids=["не-uuid", str(uuid.uuid4()), str(posted.id), str(good.id)]
@@ -131,7 +131,7 @@ async def test_delete_messages_guard_post_source(monkeypatch):
     msg = _msg()
 
     class _LinkedSession(_FakeSession):
-        async def execute(self, _q):  # guard-запрос находит привязку post_sources
+        async def execute(self, _q):
             class _Res:
                 def first(self):
                     return (uuid.uuid4(),)

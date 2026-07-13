@@ -15,18 +15,25 @@ const ACC: Record<string, { label: string; color: string }> = {
   error: { label: "ошибка", color: "var(--color-danger)" },
 };
 
+export const STATUS_PILL_CLASS =
+  "inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-medium whitespace-nowrap";
+
+export function statusPillStyle(color: string): React.CSSProperties {
+  return {
+    color,
+    borderColor: `color-mix(in srgb, ${color} 35%, transparent)`,
+    background: `color-mix(in srgb, ${color} 12%, transparent)`,
+  };
+}
+
+export function StatusDot({ color }: { color: string }) {
+  return <span className="h-1.5 w-1.5 rounded-full" style={{ background: color }} />;
+}
+
 function Pill({ color, label, title }: { color: string; label: string; title?: string }) {
   return (
-    <span
-      title={title}
-      className="inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-medium whitespace-nowrap"
-      style={{
-        color,
-        borderColor: `color-mix(in srgb, ${color} 35%, transparent)`,
-        background: `color-mix(in srgb, ${color} 12%, transparent)`,
-      }}
-    >
-      <span className="h-1.5 w-1.5 rounded-full" style={{ background: color }} />
+    <span title={title} className={STATUS_PILL_CLASS} style={statusPillStyle(color)}>
+      <StatusDot color={color} />
       {label}
     </span>
   );

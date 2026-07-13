@@ -13,7 +13,6 @@ depends_on = None
 
 
 def upgrade() -> None:
-    # off = не слать reasoning (не-reasoning модели); none|low|medium|high — для reasoning-моделей.
     op.add_column("llm_providers",
                   sa.Column("reasoning_effort", sa.String(20), nullable=False, server_default="off"))
 

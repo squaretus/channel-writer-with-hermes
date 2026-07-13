@@ -1,10 +1,7 @@
 "use client";
 
-// Зеркало серверной PROTECTED_BODY_KEYS (services/provider_types.py) — быстрая подсветка на фронте,
-// бэк валидирует ещё раз (защита в глубину).
 const PROTECTED_BODY_KEYS = ["model", "messages", "stream", "tools", "tool_choice", "stream_options"];
 
-/** Разбор текста доп-параметров: пусто → {}, невалидный JSON / не объект / служебные ключи → error. */
 export function parseExtraParams(
   text: string,
 ): { value: Record<string, unknown> } | { error: string } {
@@ -24,8 +21,6 @@ export function parseExtraParams(
   return { value: parsed as Record<string, unknown> };
 }
 
-/** JSON-textarea доп-параметров тела запроса (только OpenAI-совместимый тип).
- * Контролируется текстом; валидность родитель берёт из parseExtraParams(text). */
 export function ExtraParamsField({
   text,
   onText,
@@ -33,7 +28,7 @@ export function ExtraParamsField({
 }: {
   text: string;
   onText: (v: string) => void;
-  onBlur?: () => void; // inline-сохранение по потере фокуса
+  onBlur?: () => void;
 }) {
   const res = parseExtraParams(text);
   const error = "error" in res ? res.error : null;

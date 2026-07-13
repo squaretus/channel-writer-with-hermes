@@ -3,7 +3,7 @@
 import types
 from datetime import datetime, timezone
 
-from app.quota_monitor import run_provider_test
+from app.services.quota_monitor import run_provider_test
 
 NOW = datetime(2026, 7, 8, 12, 0, tzinfo=timezone.utc)
 
@@ -77,7 +77,7 @@ async def test_provider_test_ollama_without_key_and_max_tokens():
 async def test_embedding_test_returns_vector():
     """embedding: 200 → ok, размерность+превью вектора, latency; запрос уходит на /embeddings со строкой,
     попутно quota-статус (та же кнопка «Проверить», что и у чата)"""
-    from app.quota_monitor import _EMBED_TEST_INPUT, run_embedding_test
+    from app.services.quota_monitor import _EMBED_TEST_INPUT, run_embedding_test
 
     resp = _FakeResp(200, headers={"x-ratelimit-remaining-requests": "9"},
                      json_data={"data": [{"embedding": [0.1, -0.2, 0.3, 0.4]}],
@@ -94,7 +94,7 @@ async def test_embedding_test_returns_vector():
 
 async def test_embedding_test_empty_vector_is_not_ok():
     """embedding: пустой вектор от провайдера → ok=False с пояснением"""
-    from app.quota_monitor import run_embedding_test
+    from app.services.quota_monitor import run_embedding_test
 
     client = _FakeClient(resp=_FakeResp(200, json_data={"data": []}))
     result, _ = await run_embedding_test(client, _provider(), NOW)
@@ -138,7 +138,7 @@ async def test_provider_test_error_carries_bodies():
 
 async def test_probe_provider_error_carries_bodies():
     """Не-200 у quota-пробы → _bodies (payload + ответ); 200 — без тел; сеть упала — только запрос"""
-    from app.quota_monitor import probe_provider
+    from app.services.quota_monitor import probe_provider
 
     client = _FakeClient(resp=_FakeResp(429, headers={"retry-after": "30"}, text="limited"))
     res = await probe_provider(client, _provider(), NOW)
@@ -154,8 +154,6 @@ async def test_probe_provider_error_carries_bodies():
     assert down["_bodies"][0] and down["_bodies"][1] == ""
 
 
-# --- PATCH провайдера: смена модели триггерит проверку лимита НА СЕРВЕРЕ (раньше это делал фронт
-# составной операцией update → check) ---
 
 def _db_provider():
     import uuid as _uuid
@@ -178,8 +176,10 @@ class _RouteSession:
 
 
 async def test_patch_model_triggers_server_side_check(monkeypatch):
-    """PATCH {model} → после сохранения сервер сам дёргает check_provider (best-effort)"""
-    import app.quota_monitor as qm
+    """PATCH {model} → сервер планирует ФОНОВУЮ пробу check_provider (best-effort, не блокирует ответ)"""
+    import asyncio
+
+    import app.services.quota_monitor as qm
     from app.api.v1 import admin_llm
     from app.schemas.llm_provider import LlmProviderUpdate
 
@@ -196,15 +196,19 @@ async def test_patch_model_triggers_server_side_check(monkeypatch):
     monkeypatch.setattr(qm, "check_provider", fake_check)
 
     await admin_llm.update_provider(p.id, LlmProviderUpdate(model="m2"), _RouteSession())
+    await asyncio.gather(*list(qm._check_tasks))
     assert checks == [p.id]
 
     await admin_llm.update_provider(p.id, LlmProviderUpdate(label="без модели"), _RouteSession())
-    assert checks == [p.id]  # без model — проверка не дёргается
+    await asyncio.gather(*list(qm._check_tasks))
+    assert checks == [p.id]
 
 
 async def test_patch_model_check_failure_is_swallowed(monkeypatch):
-    """Упавший check не ломает PATCH — ошибка глотается, ответ отдаётся"""
-    import app.quota_monitor as qm
+    """Упавшая фоновая проба не ломает PATCH — ошибка глотается, ответ отдаётся сразу"""
+    import asyncio
+
+    import app.services.quota_monitor as qm
     from app.api.v1 import admin_llm
     from app.schemas.llm_provider import LlmProviderUpdate
 
@@ -220,4 +224,5 @@ async def test_patch_model_check_failure_is_swallowed(monkeypatch):
     monkeypatch.setattr(qm, "check_provider", fake_check)
 
     out = await admin_llm.update_provider(p.id, LlmProviderUpdate(model="m2"), _RouteSession())
-    assert out.model == "m"  # ответ собран, исключение не всплыло
+    assert out.model == "m"
+    await asyncio.gather(*list(qm._check_tasks))

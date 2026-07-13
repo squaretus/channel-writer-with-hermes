@@ -15,5 +15,5 @@ from ..database import Base
 class McpToolUsage(Base):
     __tablename__ = "mcp_tool_usage"
 
-    name: Mapped[str] = mapped_column(String(100), primary_key=True)  # имя тула
+    name: Mapped[str] = mapped_column(String(100), primary_key=True)
     last_used_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

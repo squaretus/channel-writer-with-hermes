@@ -27,12 +27,12 @@ async def delete_messages(message_ids: list[str]) -> dict:
             except ValueError:
                 errors.append(f"{raw}: неверный message_id")
                 continue
-            if mid in seen:  # дубль в списке — не считаем дважды
+            if mid in seen:
                 continue
             seen.add(mid)
             try:
                 ok = await messages_svc.delete_message(session, mid)
-            except ValueError as e:  # guard: новость — источник поста
+            except ValueError as e:
                 errors.append(f"{raw}: {e}")
                 continue
             if ok:

@@ -1,61 +1,41 @@
 "use client";
 
 import * as Dialog from "@radix-ui/react-dialog";
-import { X } from "lucide-react";
 
+import { formatDateTimeSec } from "@/lib/format";
 import type { IndexingRun } from "@/lib/types";
 import { CodeBlock } from "@/components/ui/CodeBlock";
-import { Pill, type PillTone } from "@/components/ui/Pill";
+import { Modal } from "@/components/ui/Modal";
+import { Pill } from "@/components/ui/Pill";
+import { runDuration, runStatus } from "@/components/indexing/status";
 
-const STATUS: Record<string, { t: string; tone: PillTone }> = {
-  ok: { t: "успех", tone: "success" },
-  skipped: { t: "пропущено", tone: "muted" },
-  error: { t: "ошибка", tone: "danger" },
-};
+const fmt = (iso: string | null): string => (iso ? formatDateTimeSec(iso) : "—");
 
-function fmt(iso: string | null): string {
-  return iso ? new Date(iso).toLocaleString("ru") : "—";
-}
-
-function duration(run: IndexingRun): string {
-  if (!run.finished_at) return "—";
-  const ms = new Date(run.finished_at).getTime() - new Date(run.started_at).getTime();
-  return ms < 1000 ? `${ms} мс` : `${(ms / 1000).toFixed(1)} с`;
-}
-
-/** Деталка одного прогона индексатора: полный error (не обрезанный) + метрики. Данные — из списка
- *  (доп. запрос не нужен), поэтому просто принимаем объект run. */
 export function RunDetailDialog({ run, onClose }: { run: IndexingRun | null; onClose: () => void }) {
-  const st = run ? STATUS[run.status] ?? { t: run.status, tone: "muted" as PillTone } : null;
+  const st = run ? runStatus(run.status) : null;
   return (
-    <Dialog.Root open={Boolean(run)} onOpenChange={(o) => !o && onClose()}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm" />
-        <Dialog.Content className="fixed left-1/2 top-1/2 z-50 flex max-h-[85vh] w-[min(600px,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl border border-border-subtle bg-bg-secondary shadow-2xl shadow-black/50 outline-none">
-          <div className="flex items-start justify-between gap-3 border-b border-border-subtle px-5 py-4">
-            <div className="min-w-0">
-              <Dialog.Title className="text-[15px] font-semibold text-text-primary">Прогон индексации</Dialog.Title>
-              {run && (
-                <div className="mt-1 flex items-center gap-2 text-[11px] text-text-tertiary">
-                  {st && <Pill tone={st.tone}>{st.t}</Pill>}
-                  <span>{fmt(run.started_at)}</span>
-                </div>
-              )}
-            </div>
-            <Dialog.Close
-              aria-label="Закрыть"
-              className="shrink-0 cursor-pointer rounded-md p-1.5 text-text-tertiary transition-colors hover:bg-bg-tertiary hover:text-text-primary"
-            >
-              <X size={16} />
-            </Dialog.Close>
-          </div>
-
+    <Modal
+      open={Boolean(run)}
+      onClose={onClose}
+      width={600}
+      title={
+        <div className="min-w-0">
+          <Dialog.Title className="text-[15px] font-semibold text-text-primary">Прогон индексации</Dialog.Title>
           {run && (
-            <div className="space-y-4 overflow-y-auto px-5 py-4">
+            <div className="mt-1 flex items-center gap-2 text-[11px] text-text-tertiary">
+              {st && <Pill tone={st.tone}>{st.t}</Pill>}
+              <span>{fmt(run.started_at)}</span>
+            </div>
+          )}
+        </div>
+      }
+    >
+      {run && (
+        <div className="space-y-4 overflow-y-auto px-5 py-4">
               <dl className="divide-y divide-border-subtle/60 rounded-lg border border-border-subtle">
                 <Row label="Начат" value={fmt(run.started_at)} />
                 <Row label="Завершён" value={fmt(run.finished_at)} />
-                <Row label="Длительность" value={duration(run)} />
+                <Row label="Длительность" value={runDuration(run)} />
                 <Row label="Бэклог на старте" value={String(run.backlog_before)} />
                 <Row label="Новостей проиндексировано" value={String(run.messages_indexed)} />
                 <Row label="Постов проиндексировано" value={String(run.posted_reindexed)} />
@@ -80,13 +60,10 @@ export function RunDetailDialog({ run, onClose }: { run: IndexingRun | null; onC
               )}
             </div>
           )}
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+    </Modal>
   );
 }
 
-// Строка «метка — значение» одна под другой (по просьбе владельца: сетка была нечитаемой).
 function Row({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
   return (
     <div className="flex items-center justify-between gap-4 px-3 py-2">

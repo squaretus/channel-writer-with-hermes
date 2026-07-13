@@ -32,7 +32,6 @@ class _FakeSession:
         return self._get_obj
 
 
-# --- read_soul ---
 
 
 async def test_read_soul_returns_file_content(tmp_path):
@@ -52,7 +51,6 @@ async def test_read_soul_unavailable_on_missing_or_empty_path(tmp_path):
     assert (await soul_svc.read_soul(""))["unavailable"] is True
 
 
-# --- write_soul: файл (источник истины) + версия ---
 
 
 async def test_write_soul_writes_file_and_records_version(tmp_path):
@@ -60,7 +58,7 @@ async def test_write_soul_writes_file_and_records_version(tmp_path):
     p = tmp_path / "SOUL.md"
     session = _FakeSession()
     v = await soul_svc.write_soul(session, str(p), "  Новая персона.  ", author="owner")
-    assert p.read_text(encoding="utf-8") == "Новая персона."  # strip + атомарная запись
+    assert p.read_text(encoding="utf-8") == "Новая персона."
     assert isinstance(v, SoulVersion) and v.author == "owner"
     assert v.char_count == len("Новая персона.")
     assert isinstance(session.added[0], SoulVersion)
@@ -98,7 +96,6 @@ async def test_write_soul_raises_when_path_not_configured(tmp_path):
         await soul_svc.write_soul(_FakeSession(), "", "Персона", author="owner")
 
 
-# --- revert: пишет содержимое версии как НОВУЮ версию ---
 
 
 async def test_revert_writes_source_version_as_new_version(tmp_path):
@@ -122,7 +119,6 @@ async def test_revert_missing_version_returns_none(tmp_path):
     assert p.read_text(encoding="utf-8") == "персона"
 
 
-# --- роуты: unavailable / 422 / 404 ---
 
 
 async def test_update_soul_route_maps_soulerror_to_422(monkeypatch, tmp_path):

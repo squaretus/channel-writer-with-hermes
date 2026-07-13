@@ -5,8 +5,6 @@ import { useRef, useState } from "react";
 
 import { cn } from "@/lib/utils";
 
-/** Click-to-edit: текст → инпут по клику, Enter/blur — коммит (если изменилось и валидно),
- * Escape — отмена. Невалидное значение подсвечивается и на blur откатывается. */
 export function InlineEdit({
   value,
   onCommit,
@@ -33,7 +31,7 @@ export function InlineEdit({
   function start() {
     setDraft(value);
     setEditing(true);
-    // autofocus + select после маунта инпута
+
     requestAnimationFrame(() => {
       inputRef.current?.focus();
       inputRef.current?.select();
@@ -44,7 +42,7 @@ export function InlineEdit({
     if (!editing) return;
     setEditing(false);
     const v = draft.trim();
-    if (invalid || v === value.trim()) return; // невалидное/неизменённое — откат без записи
+    if (invalid || v === value.trim()) return; 
     void onCommit(v);
   }
 

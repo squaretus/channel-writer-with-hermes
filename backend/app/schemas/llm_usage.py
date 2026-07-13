@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict
 
 
 class UsageSummaryItem(BaseModel):
-    provider_id: uuid.UUID | None  # None — провайдер удалён (история со снапшот-лейблом)
+    provider_id: uuid.UUID | None
     provider_label: str
     requests: int
     errors: int
@@ -37,8 +37,8 @@ class UsageRecentItem(BaseModel):
     latency_ms: int | None
     prompt_tokens: int | None
     completion_tokens: int | None
-    error_detail: str = ""  # текст ошибки (в т.ч. in-stream при статусе 200); пусто — ок
-    has_bodies: bool = False  # есть тела запроса/ответа → деталка покажет «что произошло»
+    error_detail: str = ""
+    has_bodies: bool = False
 
 
 class UsageDetailOut(BaseModel):
@@ -63,7 +63,7 @@ class UsageDetailOut(BaseModel):
 
 
 class LlmUsageOut(BaseModel):
-    bucket: str  # hour | day — гранулярность таймлайна (по длине периода)
+    bucket: str
     summary: list[UsageSummaryItem]
     timeline: list[UsageTimelinePoint]
     recent: list[UsageRecentItem]

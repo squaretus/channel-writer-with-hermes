@@ -1,45 +1,39 @@
 @import "tailwindcss";
 
-/* ── Дизайн-токены (тёмная «сигнальная» тема; акцент — азур, ближе к миру Telegram) ── */
 @theme {
-  --color-bg: #0a0d13;            /* глубокий ink-фон (не чистый OLED-чёрный) */
-  --color-bg-secondary: #10141d;  /* панели/поверхности */
-  --color-bg-tertiary: #191f2c;   /* поднятые контролы */
+  --color-bg: #0a0d13;
+  --color-bg-secondary: #10141d;
+  --color-bg-tertiary: #191f2c;
   --color-border-subtle: #232b3b;
 
   --color-text-primary: #e9eef7;
   --color-text-secondary: #97a3b8;
   --color-text-tertiary: #5d6a80;
 
-  --color-accent: #3aa8f5;        /* азур — интерактив/live */
-  --color-on-accent: #06121f;     /* тёмный текст на акценте */
+  --color-accent: #3aa8f5;
+  --color-on-accent: #06121f;
 
-  /* смысловая система статусов */
-  --color-st-pending: #f2b750;    /* ожидает */
-  --color-st-rejected: #6b7688;   /* отклонено */
-  --color-st-posted: #37d39a;     /* использовано в публикации */
-  --color-st-archived: #8b93f8;   /* архив (старьё для ретро) */
+  --color-st-pending: #f2b750;
+  --color-st-rejected: #6b7688;
+  --color-st-posted: #37d39a;
+  --color-st-archived: #8b93f8;
   --color-danger: #f2726f;
 
-  /* ── shadcn-совместимый слой токенов (мап на тёмную палитру) — чтобы компоненты
-     с 21st.dev/shadcn (button, dropdown-menu…) заводились почти как есть.
-     Бренд-азур остаётся `accent` (существующие usages); shadcn-«accent» (нейтральный
-     hover) в компонентах заменён на `muted`, чтобы не конфликтовать. ── */
-  --color-primary: #3aa8f5;            /* = accent (бренд) */
-  --color-primary-foreground: #06121f; /* = on-accent */
-  --color-secondary: #191f2c;          /* = bg-tertiary */
+  --color-primary: #3aa8f5;
+  --color-primary-foreground: #06121f;
+  --color-secondary: #191f2c;
   --color-secondary-foreground: #e9eef7;
-  --color-destructive: #f2726f;        /* = danger */
+  --color-destructive: #f2726f;
   --color-destructive-foreground: #0a0d13;
-  --color-muted: #191f2c;              /* нейтральная поверхность (hover/highlight) */
-  --color-muted-foreground: #97a3b8;   /* = text-secondary */
-  --color-popover: #10141d;            /* = bg-secondary */
+  --color-muted: #191f2c;
+  --color-muted-foreground: #97a3b8;
+  --color-popover: #10141d;
   --color-popover-foreground: #e9eef7;
-  --color-background: #0a0d13;          /* = bg */
-  --color-foreground: #e9eef7;         /* = text-primary */
-  --color-border: #232b3b;             /* = border-subtle */
+  --color-background: #0a0d13;
+  --color-foreground: #e9eef7;
+  --color-border: #232b3b;
   --color-input: #232b3b;
-  --color-ring: #3aa8f5;               /* = accent */
+  --color-ring: #3aa8f5;
 
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-display: var(--font-space-grotesk), var(--font-inter), sans-serif;
@@ -58,7 +52,6 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* тонкий скроллбар */
 * {
   scrollbar-width: thin;
   scrollbar-color: var(--color-border-subtle) transparent;
@@ -72,7 +65,6 @@ body {
   border-radius: 8px;
 }
 
-/* «on-air» пульс live-индикатора — сигнатурный элемент */
 @keyframes tc-pulse {
   0% {
     box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-accent) 55%, transparent);
@@ -97,13 +89,11 @@ body {
   }
 }
 
-/* нативные date/time инпуты — тёмная схема */
 input[type="date"],
 input[type="time"] {
   color-scheme: dark;
 }
 
-/* форматированный контент сообщения (HTML из Telegram-разметки) */
 .tg-content {
   white-space: pre-wrap;
   word-break: break-word;
@@ -148,7 +138,6 @@ input[type="time"] {
   padding: 0 0.2em;
 }
 
-/* Появление тоста (правый нижний угол): подъём + фейд, 200мс ease-out */
 @keyframes tc-toast-in {
   from {
     opacity: 0;

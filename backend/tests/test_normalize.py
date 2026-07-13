@@ -122,7 +122,7 @@ def test_is_telegram_url_detects_telegram_links(url):
     "https://arxiv.org/abs/2401.12345",
     "https://astro.build/blog/astro-7/",
     "https://blog.google/technology/ai/",
-    "https://not-t.me.evil.com/x",  # host заканчивается на .com, а не .t.me
+    "https://not-t.me.evil.com/x",
     "",
     None,
 ])

@@ -103,7 +103,7 @@ async def test_record_usage_swallows_db_errors(monkeypatch):
             return False
 
     monkeypatch.setattr(database, "SessionLocal", lambda: _BrokenSession())
-    await record_usage(  # не должно кинуть
+    await record_usage(
         provider_id=None, provider_label="x", model="m", source="proxy", status_code=200,
     )
 
@@ -116,7 +116,7 @@ async def test_record_usage_bg_survives_task_cancellation(monkeypatch):
 
     import pytest
 
-    from app import llm_proxy
+    from app.services import llm_proxy
 
     recorded = asyncio.Event()
 
@@ -130,14 +130,14 @@ async def test_record_usage_bg_survives_task_cancellation(monkeypatch):
             provider_id=None, provider_label="x", model="m",
             source="proxy", status_code=200, streamed=True,
         )
-        await asyncio.sleep(10)  # «стрим-уборка»: сюда прилетает cancel
+        await asyncio.sleep(10)
 
     task = asyncio.create_task(_doomed_request())
-    await asyncio.sleep(0)  # таска стартовала и запланировала запись
+    await asyncio.sleep(0)
     task.cancel()
     with pytest.raises(asyncio.CancelledError):
         await task
-    await asyncio.wait_for(recorded.wait(), timeout=1)  # запись всё равно выполнилась
+    await asyncio.wait_for(recorded.wait(), timeout=1)
 
 
 def test_llm_usage_fk_cascades_on_provider_delete():
@@ -160,7 +160,7 @@ def test_pick_bucket_short_periods_hourly():
 def test_inject_stream_usage_only_for_stream():
     """stream_options.include_usage добавляется ТОЛЬКО stream-запросам; явно заданный клиентом
     stream_options не перетирается; не-stream тело не трогается"""
-    from app.llm_proxy import _inject_stream_usage
+    from app.services.llm_proxy import _inject_stream_usage
 
     assert _inject_stream_usage({"stream": True})["stream_options"] == {"include_usage": True}
     custom = _inject_stream_usage({"stream": True, "stream_options": {"include_usage": False}})
@@ -205,7 +205,6 @@ async def test_usage_route_passes_recent_limit(monkeypatch):
     assert recent_kwargs["limit"] == 200
 
 
-# --- Тела запроса/ответа при ошибках (деталка на /usage) ---
 
 
 def test_cap_body_caps_with_marker():
@@ -259,7 +258,6 @@ async def test_usage_detail_route_404(monkeypatch):
     assert e.value.status_code == 404
 
 
-# --- Прокси пишет тела ТОЛЬКО в ошибочных ветках ---
 
 import types  # noqa: E402
 
@@ -305,7 +303,7 @@ class _FakeProxyClient:
 
 
 def _patch_proxy(monkeypatch, prov, client):
-    from app import llm_proxy
+    from app.services import llm_proxy
 
     recorded: dict = {}
 
@@ -318,28 +316,32 @@ def _patch_proxy(monkeypatch, prov, client):
     async def _rec(**kw):
         recorded.update(kw)
 
+    async def _noop_guard(_url):
+        return None
+
     monkeypatch.setattr(llm_proxy, "_ordered_candidates", _cands)
     monkeypatch.setattr(llm_proxy, "_update_status", _noop_status)
     monkeypatch.setattr(llm_proxy, "record_usage", _rec)
+    monkeypatch.setattr(llm_proxy, "assert_public_url_async", _noop_guard)
     monkeypatch.setattr(llm_proxy, "_client", client)
     return recorded
 
 
 async def test_proxy_non200_records_bodies(monkeypatch):
     """Не-200 от провайдера → в учёте тело запроса (как ушёл) и тело ответа (ошибка)"""
-    from app import llm_proxy
+    from app.services import llm_proxy
 
     client = _FakeProxyClient(resp=_ProxyResp(429, body=b'{"error":"rate limit"}'))
     recorded = _patch_proxy(monkeypatch, _proxy_provider(), client)
     out = await llm_proxy.proxy_chat({"messages": [{"role": "user", "content": "hi"}]})
-    assert out.status_code == 502  # единственный кандидат упал
+    assert out.status_code == 502
     assert '"messages"' in recorded["request_body"]
     assert recorded["response_body"] == '{"error":"rate limit"}'
 
 
 async def test_proxy_network_error_records_request_body(monkeypatch):
     """Сетевая ошибка → тело запроса есть (что пытались отправить), ответа нет"""
-    from app import llm_proxy
+    from app.services import llm_proxy
 
     client = _FakeProxyClient(exc=RuntimeError("connection refused"))
     recorded = _patch_proxy(monkeypatch, _proxy_provider(), client)
@@ -350,7 +352,7 @@ async def test_proxy_network_error_records_request_body(monkeypatch):
 
 async def test_proxy_stream_error_records_bodies(monkeypatch):
     """Ошибка КАДРОМ в 200-стриме → тела пишутся: запрос + хвост потока с кадром ошибки"""
-    from app import llm_proxy
+    from app.services import llm_proxy
 
     chunks = [
         b'data: {"choices":[{"delta":{"content":"x"}}]}\n\n',
@@ -361,11 +363,11 @@ async def test_proxy_stream_error_records_bodies(monkeypatch):
     )
     recorded = _patch_proxy(monkeypatch, _proxy_provider(), client)
     out = await llm_proxy.proxy_chat({"stream": True, "messages": [{"role": "user", "content": "hi"}]})
-    async for _ in out.body_iterator:  # доедаем стрим → finally пишет учёт фоновой таской
+    async for _ in out.body_iterator:
         pass
     import asyncio
 
-    for _ in range(50):  # ждём фоновую запись
+    for _ in range(50):
         if recorded:
             break
         await asyncio.sleep(0.01)
@@ -376,7 +378,7 @@ async def test_proxy_stream_error_records_bodies(monkeypatch):
 
 async def test_proxy_clean_stream_no_bodies(monkeypatch):
     """Чистый 200-стрим (usage-кадр, без ошибок) → тела НЕ пишутся (решение владельца)"""
-    from app import llm_proxy
+    from app.services import llm_proxy
 
     chunks = [
         b'data: {"choices":[{"delta":{"content":"ok"}}]}\n\n',

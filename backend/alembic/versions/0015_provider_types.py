@@ -17,13 +17,11 @@ down_revision = "0014"
 branch_labels = None
 depends_on = None
 
-# (SQL-условие по base_url, тип) — порядок важен, первое совпадение выигрывает.
 _BACKFILL = (
     ("base_url ILIKE '%groq.com%'", "groq"),
     ("base_url ILIKE '%openrouter%'", "openrouter"),
     ("base_url ILIKE '%googleapis.com%' OR base_url ILIKE '%google%'", "gemini"),
     ("base_url ILIKE '%opencode.ai%'", "opencode"),
-    # порт без двоеточия: «:11434» в сырой строке op.execute SQLAlchemy принял бы за bind-параметр
     ("base_url ILIKE '%11434%' OR base_url ILIKE '%ollama%'", "ollama"),
 )
 

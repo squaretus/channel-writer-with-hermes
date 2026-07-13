@@ -20,12 +20,11 @@ class IndexingRun(Base):
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid7)
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    # ok — проиндексировали батч; skipped — нет embedding-провайдера / Qdrant недоступен; error — сбой.
     status: Mapped[str] = mapped_column(String(20), default="ok")
-    messages_indexed: Mapped[int] = mapped_column(Integer, default=0)  # новостей проиндексировано
-    posted_reindexed: Mapped[int] = mapped_column(Integer, default=0)  # постов проиндексировано (title-only)
-    chunks: Mapped[int] = mapped_column(Integer, default=0)  # всего точек залито в Qdrant
+    messages_indexed: Mapped[int] = mapped_column(Integer, default=0)
+    posted_reindexed: Mapped[int] = mapped_column(Integer, default=0)
+    chunks: Mapped[int] = mapped_column(Integer, default=0)
     model: Mapped[str | None] = mapped_column(String(120), nullable=True)
     collection: Mapped[str | None] = mapped_column(String(160), nullable=True)
-    backlog_before: Mapped[int] = mapped_column(Integer, default=0)  # сколько ждало индексации на старте
+    backlog_before: Mapped[int] = mapped_column(Integer, default=0)
     error: Mapped[str] = mapped_column(Text, default="")

@@ -15,26 +15,24 @@ import httpx
 from fastapi import Response
 from fastapi.responses import JSONResponse, StreamingResponse
 
-from .database import SessionLocal
-from .models.llm_provider import LlmProvider
-from .services import llm_providers as prov_svc
-from .services.llm_adapt import adapt_request
-from .services.provider_types import auth_headers
-from .services.llm_usage import (
+from ..database import SessionLocal
+from ..models.llm_provider import LlmProvider
+from . import llm_providers as prov_svc
+from .llm_adapt import adapt_request
+from .net_guard import UnsafeUrlError, assert_public_url_async
+from .provider_types import provider_endpoint, provider_headers
+from .llm_usage import (
     extract_stream_error,
     extract_stream_usage,
     extract_usage,
     record_usage,
 )
-from .services.quota import parse_probe
+from .quota import apply_probe_status, parse_probe
 
-# Хвост SSE-стрима для поиска usage-кадра (финальный кадр маленький — 16КБ с запасом).
 _USAGE_TAIL_BYTES = 16384
 
-# Общий async-клиент (backend — один воркер). read большой: LLM-стрим долгий.
 _client = httpx.AsyncClient(timeout=httpx.Timeout(connect=10.0, read=300.0, write=30.0, pool=10.0))
 
-# Заголовки ответа провайдера, которые НЕ релеим (hop-by-hop / рассинхрон длины).
 _DROP_RESP_HEADERS = {"content-length", "content-encoding", "transfer-encoding", "connection"}
 
 
@@ -49,26 +47,13 @@ async def _ordered_candidates() -> list[LlmProvider]:
 async def _update_status(provider_id, status_code: int, headers: httpx.Headers, body_text: str) -> None:
     now = datetime.now(timezone.utc)
     res = parse_probe(status_code, {k.lower(): v for k, v in headers.items()}, body_text, now)
-    async with SessionLocal() as session:
-        obj = await session.get(LlmProvider, provider_id)
-        if obj is None:
-            return
-        obj.status = res["status"]
-        obj.status_detail = res["status_detail"]
-        obj.cooldown_until = res["cooldown_until"]
-        obj.remaining_requests = res["remaining_requests"]
-        obj.remaining_tokens = res["remaining_tokens"]
-        obj.limit_requests = res.get("limit_requests")
-        obj.limit_tokens = res.get("limit_tokens")
-        obj.checked_at = now
-        await session.commit()
+    await apply_probe_status(provider_id, res, now)
 
 
 def _passthrough_headers(h: httpx.Headers) -> dict:
     return {k: v for k, v in h.items() if k.lower() not in _DROP_RESP_HEADERS}
 
 
-# Ссылки на фоновые записи учёта — иначе create_task-таску может собрать GC до выполнения.
 _bg_tasks: set[asyncio.Task] = set()
 
 
@@ -90,8 +75,6 @@ def _dump_body(adapted: dict) -> str:
         return str(adapted)
 
 
-# Мосты нативного Tool Search Hermes (прогрессивное раскрытие тулов): через них модель зовёт
-# отложенные тулы. Прямые тулы остаются в схеме запроса и зовутся по имени.
 _TOOL_SEARCH_BRIDGES = {"tool_search", "tool_describe", "tool_call"}
 
 
@@ -146,13 +129,9 @@ async def proxy_chat(body: dict) -> Response:
         return JSONResponse(status_code=503, content={"error": {"message": "нет настроенных LLM-провайдеров"}})
 
     want_stream = bool(body.get("stream"))
-    # Диагностика: какие tools РЕАЛЬНО пришли от Hermes (Groq валидирует tool-вызовы по этому
-    # списку; «attempted to call tool X which was not in request.tools» = X тут отсутствовал).
     tool_names = [
         (t.get("function") or {}).get("name", "?") for t in (body.get("tools") or [])
     ]
-    # Tool Search on: подстраховать роутинг тулов контрактом в system (гасит loop на «not a
-    # deferrable tool»). No-op, если моста tool_call в запросе нет.
     routed = _inject_routing_contract(body)
     print(
         f"[proxy] msgs={len(body.get('messages') or [])} stream={want_stream} "
@@ -167,9 +146,15 @@ async def proxy_chat(body: dict) -> Response:
             provider_type=prov.provider_type, reasoning_effort=prov.reasoning_effort,
             extra_params=prov.extra_params,
         ))
-        url = prov.base_url.rstrip("/") + "/chat/completions"
-        # Ollama без ключа — без Authorization (auth_headers сам решает).
-        auth = {**auth_headers(prov.api_key), "Content-Type": "application/json"}
+        if prov.provider_type == "openai_compat":
+            try:
+                await assert_public_url_async(prov.base_url)
+            except UnsafeUrlError as e:
+                await _update_status(prov.id, 0, httpx.Headers(), f"адрес заблокирован: {e}")
+                errors.append(f"{prov.label}: адрес заблокирован")
+                continue
+        url = provider_endpoint(prov, "/chat/completions")
+        auth = provider_headers(prov)
         t0 = time.monotonic()
         try:
             req = _client.build_request("POST", url, json=adapted, headers=auth)
@@ -187,15 +172,10 @@ async def proxy_chat(body: dict) -> Response:
             continue
 
         if resp.status_code == 200:
-            # Успех — статус обновляем из заголовков (Groq remaining), фиксируем провайдера и стримим.
             await _update_status(prov.id, 200, resp.headers, "")
             headers = _passthrough_headers(resp.headers)
             if want_stream:
                 async def _gen():
-                    # aiter_bytes (не aiter_raw): httpx распаковывает gzip → отдаём чистый SSE
-                    # (content-encoding мы сняли в _DROP_RESP_HEADERS, так что данные должны быть распакованы).
-                    # Копим хвост стрима: провайдер кладёт usage в финальный data-кадр
-                    # (stream_options.include_usage) — учёт пишем ПОСЛЕ конца стрима.
                     tail = b""
                     try:
                         async for chunk in resp.aiter_bytes():
@@ -204,8 +184,6 @@ async def proxy_chat(body: dict) -> Response:
                     finally:
                         tail_text = tail.decode("utf-8", "replace")
                         pt, ct, tt = extract_stream_usage(tail_text)
-                        # Ошибка КАДРОМ внутри 200-стрима (Groq: tool validation и т.п.) —
-                        # HTTP-статусом её не видно, ловим по хвосту.
                         stream_err = extract_stream_error(tail_text) if tt is None else ""
                         _record_usage_bg(
                             provider_id=prov.id, provider_label=prov.label, model=prov.model,
@@ -213,7 +191,6 @@ async def proxy_chat(body: dict) -> Response:
                             latency_ms=int((time.monotonic() - t0) * 1000),
                             prompt_tokens=pt, completion_tokens=ct, total_tokens=tt,
                             error_detail=stream_err,
-                            # Тела — только при in-stream ошибке: запрос + хвост потока (кадр ошибки там).
                             request_body=_dump_body(adapted) if stream_err else "",
                             response_body=tail_text if stream_err else "",
                         )
@@ -241,7 +218,6 @@ async def proxy_chat(body: dict) -> Response:
             return Response(content=content, status_code=200,
                             media_type=resp.headers.get("content-type", "application/json"))
 
-        # Не-200 — читаем тело, пишем статус (429→кулдаун, 4xx→ошибка), пробуем следующего.
         err_body = await resp.aread()
         await resp.aclose()
         err_text = err_body.decode("utf-8", "replace")
@@ -255,7 +231,6 @@ async def proxy_chat(body: dict) -> Response:
         )
         errors.append(f"{prov.label}: HTTP {resp.status_code}")
 
-    # Все провайдеры недоступны.
     return JSONResponse(
         status_code=502,
         content={"error": {"message": "все LLM-провайдеры недоступны: " + "; ".join(errors)}},

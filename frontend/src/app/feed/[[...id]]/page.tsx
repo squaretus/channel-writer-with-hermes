@@ -4,13 +4,14 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { ImageIcon, Inbox, RefreshCw, Trash2 } from "lucide-react";
 
 import { api } from "@/lib/api";
-import { DISPLAY_TZ } from "@/lib/format";
+import { formatDateTime } from "@/lib/format";
 import { maxId, periodParam } from "@/lib/period";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import type { ChannelOption, Message } from "@/lib/types";
 import { useDialogRoute } from "@/lib/use-dialog-route";
 import { useMessageStream } from "@/lib/use-message-stream";
+import { PAGINATION_THRESHOLD, usePagedSlice } from "@/lib/use-paged-slice";
 import { MessageDialog } from "@/components/MessageDialog";
 import { NotFoundDialog } from "@/components/NotFoundDialog";
 import { PageHeader } from "@/components/PageHeader";
@@ -23,16 +24,6 @@ import { MultiSearchSelect } from "@/components/ui/MultiSearchSelect";
 import { Pagination } from "@/components/ui/Pagination";
 import { Switch } from "@/components/ui/Switch";
 
-function fmtDate(iso: string): string {
-  return new Date(iso).toLocaleString("ru-RU", {
-    timeZone: DISPLAY_TZ,
-    day: "2-digit",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
-
 export default function FeedPage() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [channelOpts, setChannelOpts] = useState<ChannelOption[]>([]);
@@ -44,19 +35,16 @@ export default function FeedPage() {
   const [loading, setLoading] = useState(false);
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(10);
-  // прямой заход /feed/{id} на новость вне периода: id, по которому ретрай без периода уже сделан
+
   const [missChecked, setMissChecked] = useState<string | null>(null);
 
-  // деталка ↔ URL /feed/{id}: объект деривируется из списка (модалка видит оптимистичные правки)
   const route = useDialogRoute("/feed");
   const selected = route.param ? (messages.find((m) => m.id === route.param) ?? null) : null;
 
   useEffect(() => setLive(localStorage.getItem("tgchan.live") === "1"), []);
   useEffect(() => localStorage.setItem("tgchan.live", live ? "1" : "0"), [live]);
-  useEffect(() => setPage(0), [statuses, channels, range]); // сброс страницы при смене фильтра/периода
+  useEffect(() => setPage(0), [statuses, channels, range]); 
 
-  // Фильтры статус/канал — СЕРВЕРНЫЕ (смена фильтра = перезагрузка выборки, а не срез
-  // клиентского окна в 200 строк); опции каналов — из всей таблицы тем же заходом.
   const load = useCallback(async () => {
     setLoading(true);
     try {
@@ -78,7 +66,6 @@ export default function FeedPage() {
     load();
   }, [load]);
 
-  // Прямой заход на /feed/{id}: новость может не попасть в выборку периода — один ретрай без периода.
   useEffect(() => {
     const id = route.param;
     if (!id || loading || missChecked === id) return;
@@ -100,7 +87,6 @@ export default function FeedPage() {
 
   const notFound = Boolean(route.param) && !loading && !selected && missChecked === route.param;
 
-  // Live-вставка уважает активные серверные фильтры (лёгкий предикат: SSE не фильтруется на бэке).
   const onStream = useCallback(
     (m: Message) => {
       if (statuses.length > 0 && !statuses.includes(m.status)) return;
@@ -113,20 +99,18 @@ export default function FeedPage() {
 
   const removeMessage = useCallback(
     async (id: string) => {
-      if (route.param === id) route.close(); // сначала URL, потом список — не оставляем /feed/{id} без объекта
-      setMessages((prev) => prev.filter((m) => m.id !== id)); // оптимистично
+      if (route.param === id) route.close();
+      setMessages((prev) => prev.filter((m) => m.id !== id));
       try {
         await api.deleteMessage(id);
       } catch (e) {
         toast.error(`Не удалось удалить новость: ${e}`);
-        load(); // откат — перезагрузка
+        load();
       }
     },
     [load, route],
   );
 
-  // Inline-смена статуса: оптимистично → PATCH → реконсиляция ответом → откат при ошибке
-  // (сервер проверяет переход по MANUAL_TRANSITIONS → 422 упадёт в тост).
   const changeStatus = useCallback(
     async (id: string, status: string) => {
       let prev: Message[] = [];
@@ -136,7 +120,7 @@ export default function FeedPage() {
       });
       try {
         const updated = await api.updateMessage(id, { status });
-        // Активный фильтр по статусу: строка с новым статусом больше не подходит — убираем.
+
         if (statuses.length > 0 && !statuses.includes(updated.status)) {
           if (route.param === id) route.close();
           setMessages((cur) => cur.filter((m) => m.id !== id));
@@ -151,7 +135,6 @@ export default function FeedPage() {
     [statuses, route],
   );
 
-  // Опции фильтра по источнику — с сервера (вся таблица, а не окно выборки).
   const channelOptions = useMemo(
     () =>
       channelOpts
@@ -160,12 +143,9 @@ export default function FeedPage() {
     [channelOpts],
   );
 
-  // Фильтрует сервер; visible — просто загруженная выборка (плюс live-вставки по предикату).
   const visible = messages;
-  // Клиентская пагинация поверх отфильтрованного списка.
-  const pageCount = Math.max(1, Math.ceil(visible.length / pageSize));
-  const safePage = Math.min(page, pageCount - 1);
-  const pageRows = visible.slice(safePage * pageSize, safePage * pageSize + pageSize);
+
+  const { pageRows, safePage } = usePagedSlice(visible, pageSize, page);
 
   return (
     <div className="space-y-5">
@@ -236,7 +216,7 @@ export default function FeedPage() {
                     </div>
                   </td>
                   <td className="px-4 py-3 text-right whitespace-nowrap font-mono text-xs text-text-tertiary">
-                    {fmtDate(m.received_at)}
+                    {formatDateTime(m.received_at)}
                   </td>
                   <td className="px-3 py-3 text-right align-top">
                     <button
@@ -269,7 +249,7 @@ export default function FeedPage() {
             </tbody>
           </table>
         </div>
-        {visible.length > 10 && (
+        {visible.length > PAGINATION_THRESHOLD && (
           <div className="border-t border-border-subtle px-4 py-2.5">
             <Pagination
               page={safePage}

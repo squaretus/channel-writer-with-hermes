@@ -62,7 +62,7 @@ async def test_refresh_error_keeps_old_cache(monkeypatch):
 
     monkeypatch.setattr(model_cache, "list_models", boom)
     await model_cache.refresh_provider_models(uuid.uuid4())
-    assert p.models_cache == [{"id": "old", "free": True}]  # не затёрт
+    assert p.models_cache == [{"id": "old", "free": True}]
     assert "net down" in p.models_error
 
 

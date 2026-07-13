@@ -32,7 +32,6 @@ async def delete_post(post: str) -> dict:
         row = await posts_svc.post_by_external_id(session, str(msg_id))
         if row is not None:
             row.status = "deleted"
-            # вернуть все новости-источники в оборот для чистой перепубликации
             await post_actions.release_sources(session, row.id)
             await session.commit()
     return {"ok": True, "deleted_message_id": msg_id, "known_post": row is not None}

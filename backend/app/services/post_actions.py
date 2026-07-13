@@ -16,6 +16,14 @@ from ..telegram import bot as tg_bot
 from . import posts as posts_svc
 
 
+class PostingNotConfigured(RuntimeError):
+    """Постинг в канал не настроен (нет tg_bot_token/tg_target_channel) — конфликт состояния (409)."""
+
+
+class PostNotEditable(RuntimeError):
+    """Пост нельзя править в канале (нет external_id) — необрабатываемая сущность (422)."""
+
+
 def channel_message_ids(post: Post) -> list[int]:
     """PURE: id сообщений поста в канале, которые надо удалить, — external_id + photo_external_id.
     Дедуп (у фото+подпись они равны), None/нечисловые пропускаем."""
@@ -73,8 +81,16 @@ async def hard_delete_post(session: AsyncSession, post: Post) -> list[str]:
     return warnings
 
 
-# Лимит обычного текстового сообщения Telegram (caption-лимит — tg_bot.TG_CAPTION_LIMIT = 1024).
 TG_TEXT_LIMIT = 4096
+
+
+def channel_text_too_long(text: str) -> str | None:
+    """MCP-граница (save_draft/publish): текст, который уйдёт в канал, длиннее лимита Telegram →
+    сообщение об ошибке для тула, иначе None. Пустоту тут не гейтим (у тулов свои сценарии) —
+    только жёсткий лимит, чтобы отказать ДО реальной отправки, а не глушить обрезкой у бота."""
+    if len(text) > TG_TEXT_LIMIT:
+        return f"текст длиннее лимита Telegram {TG_TEXT_LIMIT} символов (сейчас {len(text)})"
+    return None
 
 
 def validate_post_text(post: Post, text: str) -> None:
@@ -82,7 +98,6 @@ def validate_post_text(post: Post, text: str) -> None:
 
     Пустой текст запрещён; длину проверяем по тому, что РЕАЛЬНО уйдёт в канал
     (strip_for_channel), т.к. bot.py молча режет caption до 1024 — отказываем ДО бота."""
-    # Локальный импорт: app.mcp.helpers на уровне модуля затянул бы app.mcp → tools → цикл.
     from app.mcp.helpers import _post_layout
     from app.telegram.normalize import strip_for_channel
 
@@ -104,31 +119,38 @@ def validate_post_text(post: Post, text: str) -> None:
         )
 
 
+async def refresh_preview_url(post: Post) -> str | None:
+    """Перезалить локальную картинку поста-с-превью на публичный хост (uguu-ссылка протухает) —
+    чтобы правка текста не сбросила картинку сверху. Нет локального файла / заливка не удалась →
+    None (вызывающий оставляет прежний preview_url). Общий путь admin edit_posted_text и MCP edit_post."""
+    import os
+
+    local = posts_svc.draft_media_path(post)
+    if local and os.path.isfile(local):
+        return await tg_bot.upload_image_public(local)
+    return None
+
+
 async def edit_posted_text(session: AsyncSession, post: Post, text: str) -> None:
     """Правка ТЕКСТА опубликованного поста: сначала канал, потом БД (ошибка Telegram → RuntimeError,
     БД не трогаем). Переиспользует bot.edit_post (text → caption → plain; у фото+подпись caption
     режется до 1024). Для поста-с-превью перезаливаем локальную картинку (uguu-ссылка протухает),
     чтобы правка текста не сбросила картинку сверху — как в MCP edit_post."""
-    # Локальный импорт: app.mcp.helpers на уровне модуля затянул бы app.mcp → tools → циклический импорт.
     from app.mcp.helpers import _post_preview_url
     from app.telegram.normalize import strip_for_channel
 
     token, channel = settings.tg_bot_token, settings.tg_target_channel
     if not token or not channel:
-        raise RuntimeError("постинг не настроен (нет tg_bot_token/tg_target_channel)")
+        raise PostingNotConfigured("постинг не настроен (нет tg_bot_token/tg_target_channel)")
     if not post.external_id:
-        raise RuntimeError("у поста нет external_id — в канале править нечего")
+        raise PostNotEditable("у поста нет external_id — в канале править нечего")
 
     new_text = strip_for_channel(text)
     lp = _post_preview_url(post)
     if lp is not None:
-        import os
-
-        local = posts_svc.draft_media_path(post)
-        if local and os.path.isfile(local):
-            fresh = await tg_bot.upload_image_public(local)
-            if fresh:
-                lp = fresh
+        fresh = await refresh_preview_url(post)
+        if fresh:
+            lp = fresh
     try:
         await tg_bot.edit_post(token, channel, int(post.external_id), new_text, link_preview_url=lp)
     except Exception as e:  # noqa: BLE001

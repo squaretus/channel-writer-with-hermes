@@ -19,9 +19,6 @@ const STYLE: Record<ToastKind, { icon: typeof Info; border: string; icon_cls: st
   error: { icon: CircleAlert, border: "border-danger/50", icon_cls: "text-danger" },
 };
 
-/** Стек всплывающих уведомлений в правом нижнем углу (стиль reui alert). Монтируется один раз
- * в корневом layout; события публикуются через `toast.*` из lib/toast. aria-live=polite —
- * скринридер озвучивает, фокус не крадётся. */
 export function Toaster() {
   const toasts = useSyncExternalStore(subscribeToasts, getToasts, getServerToasts);
   if (toasts.length === 0) return null;

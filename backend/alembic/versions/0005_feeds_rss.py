@@ -14,7 +14,6 @@ depends_on = None
 
 
 def upgrade() -> None:
-    # messages: RSS-новости не привязаны к TG-аккаунту.
     op.add_column("messages", sa.Column("source_type", sa.String(10), nullable=False, server_default="tg"))
     op.create_index("ix_messages_source_type", "messages", ["source_type"])
     op.alter_column("messages", "account_id", existing_type=UUID(as_uuid=True), nullable=True)

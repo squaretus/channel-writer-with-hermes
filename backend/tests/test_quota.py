@@ -78,6 +78,5 @@ def test_parse_chat_content_falls_back_to_reasoning():
 
     data = {"choices": [{"message": {"content": "", "reasoning_content": "We are asked..."}}]}
     assert parse_chat_content(data) == "[ответ не успел, это reasoning] We are asked..."
-    # content есть → reasoning игнорируется
     both = {"choices": [{"message": {"content": "Ответ.", "reasoning_content": "мысли"}}]}
     assert parse_chat_content(both) == "Ответ."

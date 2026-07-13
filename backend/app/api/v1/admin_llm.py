@@ -1,4 +1,4 @@
-"""Админ-роутер LLM-провайдеров: CRUD + внутренний agent-config для синк-цикла hermes."""
+"""Админ-роутер LLM-провайдеров: CRUD."""
 from __future__ import annotations
 
 import uuid
@@ -10,7 +10,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ...database import get_session
 from ...models.llm_provider import LlmProvider
 from ...schemas.llm_provider import (
-    AgentConfig,
     LlmProviderCreate,
     LlmProviderOut,
     LlmProviderTestOut,
@@ -42,7 +41,7 @@ async def list_providers(session: AsyncSession = Depends(get_session)):
 @router.post("/llm-providers", response_model=LlmProviderOut, status_code=201)
 async def create_provider(body: LlmProviderCreate, session: AsyncSession = Depends(get_session)):
     p = await svc.create_provider(session, body)
-    schedule_models_refresh(p.id)  # прогреть кэш моделей в фоне
+    schedule_models_refresh(p.id)
     return svc.to_out(p)
 
 
@@ -52,22 +51,17 @@ async def update_provider(
 ):
     try:
         p = await svc.update_provider(session, provider_id, body)
-    except ValueError as e:  # запрет типа / включение без модели
+    except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e))
     if p is None:
         raise HTTPException(status_code=404, detail="провайдер не найден")
     data = body.model_dump(exclude_unset=True)
     if {"model", "api_key", "base_url"} & data.keys():
-        schedule_models_refresh(provider_id)  # состав моделей мог измениться → обновить кэш
+        schedule_models_refresh(provider_id)
     if "model" in data and (p.category or "chat") == "chat":
-        # Смена модели → сразу проверить лимит ИМЕННО этой модели (chat-only проба, best-effort).
-        from ...quota_monitor import check_provider as do_check
+        from ...services.quota_monitor import schedule_provider_check
 
-        try:
-            await do_check(provider_id)
-            await session.refresh(p)
-        except Exception:  # noqa: BLE001
-            pass
+        schedule_provider_check(provider_id)
     return svc.to_out(p)
 
 
@@ -93,7 +87,7 @@ async def test_provider(provider_id: uuid.UUID, session: AsyncSession = Depends(
     """ЕДИНАЯ проверка провайдера НАПРЯМУЮ (не через прокси-цепочку): chat → вопрос модели, embedding →
     вектор строки; latency + попутное обновление quota-статуса (заменяет отдельную проверку лимита).
     speech пока не поддержан (нужен аудио-вход)."""
-    from ...quota_monitor import test_provider as do_test
+    from ...services.quota_monitor import test_provider as do_test
 
     p = await session.get(LlmProvider, provider_id)
     if p is None:
@@ -124,7 +118,7 @@ async def _models_response(kind: str, base_url: str, api_key: str, category: str
     try:
         async with httpx.AsyncClient(timeout=15) as client:
             out = await list_models(client, kind=kind, base_url=base_url, api_key=api_key, category=category)
-        out.sort(key=lambda x: (not x["free"], x["id"]))  # бесплатные — сверху
+        out.sort(key=lambda x: (not x["free"], x["id"]))
         return {"models": out}
     except Exception as e:  # noqa: BLE001
         return {"models": [], "error": str(e)[:200]}
@@ -165,10 +159,3 @@ async def refresh_models(provider_id: uuid.UUID, session: AsyncSession = Depends
     await session.refresh(p)
     return {"models": p.models_cache or [], "error": (p.models_error or None),
             "fetched_at": p.models_fetched_at}
-
-
-@router.get("/agent-config", response_model=AgentConfig)
-async def agent_config(session: AsyncSession = Depends(get_session)):
-    """Внутренний контракт для синк-цикла hermes: resolved primary + фолбэки С КЛЮЧАМИ + revision.
-    Не для UI (отдаёт сырые ключи) — только backend↔hermes во внутренней сети compose."""
-    return svc.build_agent_config(await svc.list_providers(session))

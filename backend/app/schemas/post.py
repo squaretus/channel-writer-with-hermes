@@ -8,20 +8,20 @@ from pydantic import BaseModel
 
 class PostSourceOut(BaseModel):
     message_id: str
-    url: str | None = None      # ссылка на новость-первоисточник
-    channel: str | None = None  # название канала/ленты-источника
+    url: str | None = None
+    channel: str | None = None
 
 
 class PostOut(BaseModel):
     id: str
-    status: str  # draft | posted | rejected | deleted | failed
+    status: str
     text: str
     created_at: datetime
-    channel_url: str | None = None   # ссылка на пост в нашем канале (у опубликованных)
-    sources: list[PostSourceOut] = []  # новости-источники (has_many, в порядке привязки)
+    channel_url: str | None = None
+    sources: list[PostSourceOut] = []
     has_media: bool = False
-    summary: str | None = None       # память агента: краткое саммари (для дедупа/нарратива)
-    topics: list[str] = []           # теги (люди/компании/темы)
+    summary: str | None = None
+    topics: list[str] = []
 
 
 class PostTextUpdate(BaseModel):

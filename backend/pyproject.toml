@@ -18,13 +18,12 @@ python-socks = { extras = ["asyncio"], version = "^2.4" }
 python-multipart = "^0.0.12"
 mcp = ">=1.12,<2"
 httpx = "^0.28"
-# CDP-клиент для read_url (коннект к сервису cloak); браузеры НЕ ставим (playwright install не запускаем).
+feedparser = "^6.0"
+trafilatura = "^1.12"
 playwright = "^1.48"
 uuid6 = "*"
-# Векторизация новостей: Postgres-очередь (аналог Celery) + Qdrant. Воркер-контейнер на том же образе.
 procrastinate = "^3.0"
 qdrant-client = "^1.12"
-# psycopg3 с бинарным libpq — коннектор Procrastinate (PsycopgConnector).
 psycopg = { extras = ["binary"], version = "^3.1" }
 
 [tool.poetry.group.dev.dependencies]

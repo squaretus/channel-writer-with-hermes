@@ -18,13 +18,18 @@ _ARTICLE_HTML = """
 
 
 def _patch_record(monkeypatch):
-    """Заглушить запись last_used_at (граница БД в @tool-обёртке)."""
+    """Заглушить запись last_used_at (граница БД в @tool-обёртке) и SSRF-DNS-гард (граница сети)."""
     from app.mcp import registry
+    from app.services import net_guard
 
     async def _noop(_name):
         return None
 
+    async def _guard_ok(_url):
+        return None
+
     monkeypatch.setattr(registry, "_record_usage", _noop)
+    monkeypatch.setattr(net_guard, "assert_public_url_async", _guard_ok)
 
 
 def test_extract_article_parses_title_and_text():
@@ -78,6 +83,26 @@ async def test_read_url_telegram_guard_does_not_fetch(monkeypatch):
     res = await m.read_url("https://t.me/somechannel/123")
     assert res["ok"] is False
     assert "телеграм" in res["error"].lower()
+
+
+@pytest.mark.asyncio
+async def test_read_url_blocks_private_address(monkeypatch):
+    """SSRF: приватный/loopback адрес отбивается ДО фетча (реальный гард, IP-литерал без DNS)."""
+    from app.mcp import registry
+    from app.mcp.tools import read_url as m
+
+    async def _noop(_name):
+        return None
+
+    async def _boom(_url):
+        raise AssertionError("фетчер не должен вызываться для приватного адреса")
+
+    monkeypatch.setattr(registry, "_record_usage", _noop)
+    monkeypatch.setattr(m, "_fetch_cloak", _boom)
+    monkeypatch.setattr(m, "_fetch_httpx", _boom)
+    res = await m.read_url("http://169.254.169.254/latest/meta-data/")
+    assert res["ok"] is False
+    assert "заблокирован" in res["error"].lower()
 
 
 @pytest.mark.asyncio

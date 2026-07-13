@@ -9,11 +9,9 @@ import { cn } from "@/lib/utils";
 export interface SearchSelectOption {
   value: string;
   label: string;
-  group?: string; // подкатегория (напр. «Бесплатно» / «Платно») — заголовок над группой в списке
+  group?: string; 
 }
 
-/** Красивый выпадающий список с поиском (Popover + фильтр + клавиши ↑↓/Enter/Esc, check у выбранного).
- * Без внешних зависимостей — только Radix Popover, который уже в проекте. Стиль — токены проекта. */
 export function SearchSelect({
   value,
   onChange,
@@ -45,17 +43,12 @@ export function SearchSelect({
     return q ? options.filter((o) => o.label.toLowerCase().includes(q)) : options;
   }, [options, query]);
 
-  // Заголовки подкатегорий показываем только если реально есть >1 группы среди видимых опций
-  // (иначе одинокий «Бесплатно» над списком, где всё бесплатно — лишний шум).
   const hasGroups = useMemo(() => {
     const g = new Set<string>();
     for (const o of filtered) if (o.group) g.add(o.group);
     return g.size > 1;
   }, [filtered]);
 
-  // Сброс поиска/подсветки — ТОЛЬКО на фронте открытия (false→true). Раньше зависели от `options`
-  // (новая ссылка на каждый рендер) → тик кулдауна перерисовывал родителя, эффект перезапускался и
-  // список прокручивался вниз. Теперь ре-рендеры при открытом списке его не трогают.
   useEffect(() => {
     if (open && !wasOpen.current) {
       setQuery("");
@@ -92,9 +85,7 @@ export function SearchSelect({
   }
 
   return (
-    // modal: внутри Radix Dialog обычный (portal) popover не скроллится — scroll-lock диалога
-    // (react-remove-scroll) глушит wheel вне своего поддерева. Модальный popover ставит СВОЙ
-    // scroll-lock с whitelist на свой контент → колесо работает и в диалоге, и вне его.
+
     <Popover.Root open={open} onOpenChange={(o) => !disabled && setOpen(o)} modal>
       <Popover.Trigger asChild>
         <button
@@ -133,8 +124,7 @@ export function SearchSelect({
               <div className="px-2 py-6 text-center text-xs text-text-tertiary">{empty}</div>
             ) : (
               filtered.map((o, i) => {
-                // Заголовок группы — перед первой опцией новой подкатегории (опции родитель
-                // отдаёт уже сгруппированными: сначала «Бесплатно», затем «Платно»).
+
                 const showHeader = hasGroups && !!o.group && filtered[i - 1]?.group !== o.group;
                 return (
                   <Fragment key={o.value}>

@@ -5,6 +5,7 @@ import { Plus, RefreshCw, Rss, Trash2 } from "lucide-react";
 
 import { api } from "@/lib/api";
 import { confirmAction } from "@/lib/confirm";
+import { formatDateTime } from "@/lib/format";
 import { toast } from "@/lib/toast";
 import type { Feed } from "@/lib/types";
 import { PageHeader } from "@/components/PageHeader";
@@ -13,6 +14,7 @@ import { ExpandingSearch } from "@/components/ui/ExpandingSearch";
 import { InlineEdit } from "@/components/ui/InlineEdit";
 import { Pagination } from "@/components/ui/Pagination";
 import { Switch } from "@/components/ui/Switch";
+import { PAGINATION_THRESHOLD, usePagedSlice } from "@/lib/use-paged-slice";
 
 const URL_RE = /^https?:\/\/.+/;
 
@@ -21,17 +23,17 @@ export default function SourcesPage() {
   const [loading, setLoading] = useState(false);
   const [url, setUrl] = useState("");
   const [title, setTitle] = useState("");
-  const [query, setQuery] = useState(""); // серверный ?q= (ilike по url/названию)
+  const [query, setQuery] = useState(""); 
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(10);
-  const seqRef = useRef(0); // гонкозащита: отбрасываем устаревшие ответы поиска
+  const seqRef = useRef(0); 
 
   const load = useCallback(async () => {
     const seq = ++seqRef.current;
     setLoading(true);
     try {
       const rows = await api.listFeeds(query);
-      if (seq !== seqRef.current) return; // пришёл более свежий запрос — этот ответ устарел
+      if (seq !== seqRef.current) return; 
       setFeeds(rows);
     } catch (e) {
       if (seq === seqRef.current) toast.error(`Не удалось загрузить источники: ${e}`);
@@ -57,7 +59,6 @@ export default function SourcesPage() {
     }
   }
 
-  // Оптимистичный PATCH (title/url/enabled): мгновенно в UI → запрос → реконсиляция/откат.
   const patchFeed = useCallback(
     async (id: string, body: { title?: string; url?: string; enabled?: boolean }) => {
       let prev: Feed[] = [];
@@ -86,10 +87,7 @@ export default function SourcesPage() {
     }
   }
 
-  // Клиентская пагинация (сервер уже отдал отфильтрованное по q).
-  const pageCount = Math.max(1, Math.ceil(feeds.length / pageSize));
-  const safePage = Math.min(page, pageCount - 1);
-  const pageRows = feeds.slice(safePage * pageSize, safePage * pageSize + pageSize);
+  const { pageRows, safePage } = usePagedSlice(feeds, pageSize, page);
 
   return (
     <div className="space-y-5">
@@ -152,7 +150,7 @@ export default function SourcesPage() {
               ) : (
                 f.last_ok_at && (
                   <div className="text-[11px] text-text-tertiary">
-                    ок: {new Date(f.last_ok_at).toLocaleString("ru")}
+                    ок: {formatDateTime(f.last_ok_at)}
                   </div>
                 )
               )}
@@ -181,7 +179,7 @@ export default function SourcesPage() {
         )}
       </div>
 
-      {feeds.length > 10 && (
+      {feeds.length > PAGINATION_THRESHOLD && (
         <div className="rounded-xl border border-border-subtle bg-bg-secondary px-4 py-2.5">
           <Pagination
             page={safePage}

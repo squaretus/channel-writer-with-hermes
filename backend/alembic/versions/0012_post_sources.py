@@ -34,8 +34,6 @@ def upgrade() -> None:
     op.create_index("ix_post_sources_post_id", "post_sources", ["post_id"])
     op.create_index("ix_post_sources_message_id", "post_sources", ["message_id"])
 
-    # Бэкфилл существующей 1:1-связи. id генерим uuid7 в Python (правило проекта: UUIDv7 app-side;
-    # порядок id несёт смысл «первый источник — главный»).
     bind = op.get_bind()
     rows = bind.execute(
         sa.text("SELECT id, message_id FROM posts WHERE message_id IS NOT NULL")
@@ -48,7 +46,6 @@ def upgrade() -> None:
             [{"id": str(uuid7()), "pid": str(r[0]), "mid": str(r[1])} for r in rows],
         )
 
-    # FK и индекс колонки падают вместе с ней.
     op.drop_column("posts", "message_id")
 
 
@@ -63,7 +60,6 @@ def downgrade() -> None:
         ),
     )
     op.create_index("ix_posts_message_id", "posts", ["message_id"])
-    # Возвращаем ПЕРВЫЙ источник (min id в post_sources — uuid7 монотонен = порядок вставки).
     op.execute(
         """UPDATE posts p SET message_id = s.message_id FROM (
             SELECT DISTINCT ON (post_id) post_id, message_id FROM post_sources ORDER BY post_id, id

@@ -6,11 +6,10 @@ from __future__ import annotations
 
 import asyncio
 
-from .config import settings
-from .database import SessionLocal
-from .services import messages as messages_svc
+from ..config import settings
+from ..database import SessionLocal
+from ..services import messages as messages_svc
 
-# Как часто крутить архивацию (раз в час достаточно — порог измеряется днями).
 _ARCHIVE_INTERVAL = 3600.0
 
 

@@ -6,11 +6,6 @@ import type { Message } from "./types";
 
 const BACKOFF = [1, 2, 4, 8, 15, 30];
 
-/**
- * SSE-лайв через fetch-reader (паттерн blik `use-telemetry-stream`).
- * afterId — стабильный курсор на момент включения (не менять на каждое сообщение,
- * иначе реконнект-шторм). Сервер сам ведёт курсор внутри соединения.
- */
 export function useMessageStream(
   enabled: boolean,
   afterId: string | null,

@@ -17,7 +17,6 @@ class _Fake:
     """Фейк границы БД: execute здесь не зовём (recent_drafts/post_source_ids подменяются)."""
 
 
-# --- сервис find_recent_duplicate_draft ---
 
 
 async def test_duplicate_by_same_source_ids(monkeypatch):
@@ -28,14 +27,14 @@ async def test_duplicate_by_same_source_ids(monkeypatch):
     async def fake_recent(_s, *, minutes=30, limit=25):
         return [existing]
 
-    async def fake_src(_s, _pid):
-        return [a, b]
+    async def fake_map(_s, _pids):
+        return {existing.id: {a, b}}
 
     monkeypatch.setattr(posts_svc, "recent_drafts", fake_recent)
-    monkeypatch.setattr(posts_svc, "post_source_ids", fake_src)
+    monkeypatch.setattr(posts_svc, "post_sources_map", fake_map)
 
     dup = await posts_svc.find_recent_duplicate_draft(_Fake(), text="новый вариант", message_ids=[b, a])
-    assert dup is existing  # порядок источников не важен — сравнение по множеству
+    assert dup is existing
 
 
 async def test_duplicate_by_same_normalized_text(monkeypatch):
@@ -60,11 +59,11 @@ async def test_no_duplicate_when_text_and_sources_differ(monkeypatch):
     async def fake_recent(_s, *, minutes=30, limit=25):
         return [existing]
 
-    async def fake_src(_s, _pid):
-        return [uuid.uuid4()]
+    async def fake_map(_s, _pids):
+        return {existing.id: {uuid.uuid4()}}
 
     monkeypatch.setattr(posts_svc, "recent_drafts", fake_recent)
-    monkeypatch.setattr(posts_svc, "post_source_ids", fake_src)
+    monkeypatch.setattr(posts_svc, "post_sources_map", fake_map)
 
     dup = await posts_svc.find_recent_duplicate_draft(
         _Fake(), text="Вторая новость", message_ids=[uuid.uuid4()]
@@ -82,7 +81,6 @@ async def test_no_duplicate_when_window_empty(monkeypatch):
     assert await posts_svc.find_recent_duplicate_draft(_Fake(), text="что угодно", message_ids=None) is None
 
 
-# --- save_draft отдаёт дубль без create/notify ---
 
 
 class _Ctx:
@@ -137,6 +135,6 @@ async def test_save_draft_returns_existing_draft_without_create_or_notify(monkey
     assert res["ok"] is True
     assert res["duplicate"] is True
     assert res["draft_id"] == str(dup_post.id)
-    assert res["has_media"] is True  # draft_media_path прочитал media дубля
+    assert res["has_media"] is True
     assert res["owner_notified"] is False
     assert calls == {"create": 0, "notify": 0}

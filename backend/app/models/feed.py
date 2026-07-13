@@ -19,8 +19,8 @@ class Feed(Base):
     __tablename__ = "feeds"
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid7)
-    url: Mapped[str] = mapped_column(String(500), unique=True)   # URL RSS/Atom-ленты
-    title: Mapped[str] = mapped_column(String(300), default="")  # отображаемое имя (или из ленты)
+    url: Mapped[str] = mapped_column(String(500), unique=True)
+    title: Mapped[str] = mapped_column(String(300), default="")
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
 
     last_ok_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

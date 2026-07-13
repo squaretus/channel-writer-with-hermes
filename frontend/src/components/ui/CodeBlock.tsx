@@ -5,15 +5,6 @@ import { Check, ChevronDown, Code2, Copy } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 
-/**
- * Свёрнутый по умолчанию блок кода/JSON: тоггл + copy-кнопка + моноширинный <pre>.
- * Текст рендерится ТОЛЬКО текстовым узлом (не dangerouslySetInnerHTML) — XSS-поверхность нулевая.
- * Общий для: исходник тула (ToolDetailDialog), тела запроса/ответа (UsageDetailDialog),
- * аргументы/результаты тулов (Админ-чат).
- *
- * resetKey — при его смене блок сворачивается заново (например смена выбранного объекта).
- * defaultOpen — стартовать раскрытым (для деталок, где тело и есть главный контент).
- */
 export function CodeBlock({
   code,
   showLabel = "Показать",

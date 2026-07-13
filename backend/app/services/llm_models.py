@@ -10,10 +10,6 @@ import httpx
 
 from .provider_types import auth_headers
 
-# Паттерны НЕ-чатовых/спец-моделей — отсеиваем по id. Для Gemini это ЕДИНСТВЕННЫЙ способ убрать
-# спец-семейства (robotics, deep-research и т.п.): в API нет поля deprecated/availability, поэтому
-# депрекнутые модели числятся с generateContent, но 404 на вызове (подтверждено докой Google).
-# guard/safeguard/moderation — модерация; compound — Groq без кастомных tools; embed/imagen/tts/… — не чат.
 _NONCHAT = ("embed", "whisper", "tts", "guard", "safeguard", "moderation", "deep-research",
             "imagen", "rerank", "veo", "lyria", "native-audio", "-image", "-ocr", "compound",
             "robotics", "gemma-3n", "learnlm")
@@ -24,8 +20,6 @@ def _is_chat(mid: str) -> bool:
     return not any(x in m for x in _NONCHAT)
 
 
-# Эмбеддинг-модели: у всех типов, КРОМЕ Gemini, отличаются только по подстроке id (структурного
-# признака нет — зеркало blocklist _NONCHAT). Ведётся вручную, как _OLLAMA_CLOUD_FREE.
 _EMBEDDING = ("embed", "text-embedding", "bge", "arctic-embed", "gte-", "e5-",
               "voyage", "jina-embed", "rerank")
 
@@ -35,8 +29,6 @@ def _is_embedding(mid: str) -> bool:
     return any(x in m for x in _EMBEDDING)
 
 
-# Speech-to-text модели: структурного признака в /models нет (Groq отдаёт whisper вперемешку с чатом) →
-# подстрочный allowlist, как _EMBEDDING. Ведётся вручную.
 _SPEECH = ("whisper", "distil-whisper", "transcribe")
 
 
@@ -52,8 +44,6 @@ def _pricing_free(m: dict, mid: str) -> bool:
         or (str(pr.get("prompt", "0")) in ("0", "0.0") and str(pr.get("completion", "0")) in ("0", "0.0"))
 
 
-# Ollama Cloud НЕ отдаёт признак free/paid ни в /v1/models, ни в /api/tags (проверено 11.07.2026) —
-# список бесплатных ведём ВРУЧНУЮ, правим по мере наблюдений. Источник — владелец.
 _OLLAMA_CLOUD_FREE = frozenset({
     "devstral-2:123b", "devstral-small-2:24b",
     "gemma3:4b", "gemma3:12b", "gemma3:27b", "gemma4:31b",
@@ -72,8 +62,7 @@ async def list_models(
     want_speech = category == "speech"
     if kind == "gemini":
         if want_speech:
-            return []  # gemini не speech-провайдер (форма его туда не пустит; защита от stale-строк)
-        # У OpenAI-compat /models нет возможностей → берём НАТИВНЫЙ endpoint с supportedGenerationMethods.
+            return []
         base = base_url.rstrip("/")
         base = base[:-len("/openai")] if base.endswith("/openai") else base
         r = await client.get(base + "/models", params={"pageSize": 1000},
@@ -86,14 +75,11 @@ async def list_models(
             mid = str(m.get("name", "")).removeprefix("models/")
             if not mid:
                 continue
-            if not want_embed and not _is_chat(mid):  # для эмбеддингов capability авторитетна
+            if not want_embed and not _is_chat(mid):
                 continue
-            out.append({"id": mid, "free": True})  # ключ free-tier; цену Gemini не отдаёт
+            out.append({"id": mid, "free": True})
         return out
 
-    # OpenRouter НЕ отдаёт эмбеддинги в дефолтном /models — нужен фильтр по output-модальности
-    # (подтверждено докой + API: `?output_modalities=embeddings`). Эндпоинт авторитетен →
-    # подстрочный _is_embedding для openrouter не нужен (ловит и `sentence-transformers/...`).
     params = {"output_modalities": "embeddings"} if (want_embed and kind == "openrouter") else None
     r = await client.get(base_url.rstrip("/") + "/models", headers=auth_headers(api_key), params=params)
     out = []
@@ -102,14 +88,12 @@ async def list_models(
         if not mid:
             continue
         if want_embed:
-            # openrouter уже отфильтрован эндпоинтом по модальности; у остальных признак — подстрока id.
             if kind != "openrouter" and not _is_embedding(mid):
                 continue
             free = _pricing_free(m, mid) if kind in ("openrouter", "kilocode") else True
             out.append({"id": mid, "free": free})
             continue
         if want_speech:
-            # speech-to-text: признак — подстрока id (whisper/transcribe); openrouter-only фильтры не нужны.
             if not _is_speech(mid):
                 continue
             free = _pricing_free(m, mid) if kind in ("openrouter", "kilocode") else True
@@ -118,8 +102,6 @@ async def list_models(
         if not _is_chat(mid):
             continue
         if kind == "openrouter":
-            # По докам OpenRouter: пригодная чат-модель = текстовый вывод + supported_parameters содержит
-            # "tools" (function-calling, нужно агенту) + не истёкшая (expiration_date == null).
             if m.get("expiration_date"):
                 continue
             arch = m.get("architecture") or {}
@@ -129,12 +111,10 @@ async def list_models(
                 continue
             free = _pricing_free(m, mid)
         elif kind == "kilocode":
-            # KiloCode-гейтвей отдаёт OpenRouter-стиль (pricing + :free-суффикс), но БЕЗ
-            # supported_parameters — по tools отфильтровать нельзя, берём все чат-модели.
             free = _pricing_free(m, mid)
         elif kind == "ollama_cloud":
-            free = mid in _OLLAMA_CLOUD_FREE  # API признака не даёт → ручной список выше
+            free = mid in _OLLAMA_CLOUD_FREE
         else:
-            free = True  # groq/opencode/ollama/openai_compat: цен в /models нет — не помечаем платным
+            free = True
         out.append({"id": mid, "free": free})
     return out

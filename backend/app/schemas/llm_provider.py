@@ -20,7 +20,6 @@ ProviderTypeId = Literal[
     "gemini", "openrouter", "groq", "opencode", "ollama", "ollama_cloud", "kilocode", "openai_compat"
 ]
 
-# Вкладка провайдера: текстовые (chat) | эмбеддинг | распознавание речи. Immutable после создания.
 ProviderCategory = Literal["chat", "embedding", "speech"]
 
 
@@ -85,7 +84,7 @@ class LlmProviderUpdate(BaseModel):
 
     label: str | None = None
     base_url: str | None = None
-    api_key: str | None = None  # None → не менять; "" → очистить
+    api_key: str | None = None
     model: str | None = None
     max_tokens: int | None = None
     enabled: bool | None = None
@@ -124,16 +123,12 @@ class LlmProviderOut(BaseModel):
     position: int
     enabled: bool
     created_at: datetime
-    api_key_set: bool  # ключ задан?
-    api_key_head: str  # первые 8 символов для распознавания (или "")
-    reasoning_effort: str = "off"  # off | none | low | medium | high
-    # Роль в цепочке — С СЕРВЕРА, quota-aware (та же логика, что реальный роутинг llm-прокси):
-    # primary | fallback (+role_index=N) | no_key | disabled. None — в одиночных ответах
-    # (PATCH/POST), где нет контекста всего списка.
+    api_key_set: bool
+    api_key_head: str
+    reasoning_effort: str = "off"
     role: str | None = None
     role_index: int | None = None
-    # Статус/квота (quota-монитор)
-    status: str = "unknown"          # unknown | ok | limited | error
+    status: str = "unknown"
     status_detail: str = ""
     cooldown_until: datetime | None = None
     remaining_requests: int | None = None
@@ -142,7 +137,7 @@ class LlmProviderOut(BaseModel):
     limit_tokens: int | None = None
     checked_at: datetime | None = None
     monitor_enabled: bool = True
-    models_fetched_at: datetime | None = None  # когда кэш моделей обновлялся (стейл-бейдж в UI)
+    models_fetched_at: datetime | None = None
 
 
 class ProviderTypeOut(BaseModel):
@@ -150,12 +145,12 @@ class ProviderTypeOut(BaseModel):
 
     id: str
     title: str
-    base_url: str | None            # фиксированный/дефолтный; None — обязателен от клиента
+    base_url: str | None
     base_url_editable: bool
     needs_key: bool
-    token_param: str                # max_tokens | max_completion_tokens (подпись поля капа в UI)
+    token_param: str
     supports_extra_params: bool
-    categories: list[str]           # вкладки, для которых тип годится (chat | embedding | speech)
+    categories: list[str]
 
 
 class ModelsByTypeIn(BaseModel):
@@ -163,8 +158,8 @@ class ModelsByTypeIn(BaseModel):
     (форма добавления). POST — чтобы ключ не попадал в URL/логи."""
 
     api_key: str = ""
-    base_url: str | None = None  # для editable-типов (ollama/openai_compat)
-    category: ProviderCategory = "chat"  # какие модели листать: текст | эмбеддинг | распознавание речи
+    base_url: str | None = None
+    category: ProviderCategory = "chat"
 
 
 class LlmProviderTestOut(BaseModel):
@@ -172,21 +167,20 @@ class LlmProviderTestOut(BaseModel):
     попутное обновление quota-статуса. chat → ответ модели; embedding → вектор строки."""
 
     ok: bool
-    kind: str = "chat"                       # chat | embedding — что за тест (форма результата в UI)
-    content: str | None = None               # chat: ответ модели; embedding: краткое описание вектора
-    embedding_dims: int | None = None        # embedding: размерность вектора
-    embedding_preview: list[float] | None = None  # embedding: первые компоненты вектора
+    kind: str = "chat"
+    content: str | None = None
+    embedding_dims: int | None = None
+    embedding_preview: list[float] | None = None
     error: str | None = None
     latency_ms: int | None = None
 
 
-# --- внутренний контракт для синк-цикла hermes (с сырыми ключами) ---
 
 class ProviderRuntime(BaseModel):
     provider: str = "custom"
     base_url: str
     api_key: str
-    key_env: str  # имя env-ключа, выведенное из host base_url (GROQ_API_KEY, OPENROUTER_API_KEY…)
+    key_env: str
     model: str
     max_tokens: int | None = None
 
@@ -194,4 +188,4 @@ class ProviderRuntime(BaseModel):
 class AgentConfig(BaseModel):
     primary: ProviderRuntime | None = None
     fallbacks: list[ProviderRuntime] = []
-    revision: str  # хэш конфига — синк применяет, только если изменился
+    revision: str

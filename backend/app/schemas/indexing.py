@@ -8,11 +8,11 @@ from pydantic import BaseModel, ConfigDict
 
 
 class IndexingStatus(BaseModel):
-    embedding_provider: str | None  # активный embedding-провайдер (или None → вектор не настроен)
+    embedding_provider: str | None
     embedding_model: str | None
-    collection: str | None  # коллекция Qdrant текущей модели (из последнего прогона)
-    qdrant_ok: bool  # отвечает ли Qdrant (qdrant:6333 в compose-сети)
-    backlog: int  # сколько новостей ждёт (пере)индексации
+    collection: str | None
+    qdrant_ok: bool
+    backlog: int
 
 
 class IndexingRunOut(BaseModel):
@@ -21,7 +21,7 @@ class IndexingRunOut(BaseModel):
     id: uuid.UUID
     started_at: datetime
     finished_at: datetime | None
-    status: str  # ok | skipped | error
+    status: str
     messages_indexed: int
     posted_reindexed: int
     chunks: int
@@ -38,10 +38,10 @@ class IndexingOverviewOut(BaseModel):
 
 class IndexingRunTrigger(BaseModel):
     ok: bool
-    queued: bool  # false — прогон уже был в очереди (не дублируем)
+    queued: bool
     detail: str
 
 
 class BackfillResult(BaseModel):
     ok: bool
-    updated: int  # скольким постам проставлен title из источника
+    updated: int

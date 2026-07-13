@@ -21,7 +21,7 @@ async def approve_draft(draft_id: str | None = None) -> dict:
             return {"ok": False, "error": err}
         mids = await posts_svc.post_source_ids(session, draft.id)
         media_path = posts_svc.draft_media_path(draft)
-        if not media_path and mids:  # не терять картинку из исходной новости
+        if not media_path and mids:
             media_path = await _resolve_media_path(mids, None)
         try:
             sent = await _send_to_channel(draft.text, media_path)
@@ -29,12 +29,12 @@ async def approve_draft(draft_id: str | None = None) -> dict:
             return {"ok": False, "error": f"отправка не удалась: {e}"}
         from datetime import datetime, timezone
         draft.status = "posted"
-        draft.posted_at = datetime.now(timezone.utc)  # момент реальной публикации (для окна recent_posts)
+        draft.posted_at = datetime.now(timezone.utc)
         draft.external_id = sent.main_id
         draft.photo_external_id = sent.photo_id
-        if sent.preview_url:  # пост одним сообщением с картинкой-превью — сохраним url для будущей правки
+        if sent.preview_url:
             draft.media = [{"path": media_path, "preview_url": sent.preview_url}]
-        for mid in mids:  # пометить использованными ВСЕ новости-источники
+        for mid in mids:
             try:
                 await messages_svc.set_message_status(session, mid, "posted")
             except ValueError:

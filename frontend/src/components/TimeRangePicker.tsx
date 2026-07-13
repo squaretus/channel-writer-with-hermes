@@ -10,12 +10,6 @@ import { ChevronDown, Clock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
-/**
- * Date-range picker (портирован из blik-server, тема — под наш проект).
- * Значение: preset-строка (`'1h'`…) или ISO-tuple `[startISO, endISO]`.
- * Presets / calendar / recent в поповере. Коммит — «Применить».
- */
-
 interface Props {
   value: string | [string, string];
   onChange: (next: string | [string, string]) => void;

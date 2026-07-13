@@ -5,7 +5,7 @@
 Прокси добавляет короткий контракт в system, только когда мост tool_call реально в запросе. Pure —
 без сети.
 """
-from app.llm_proxy import _inject_routing_contract
+from app.services.llm_proxy import _inject_routing_contract
 
 
 def _tools(*names):
@@ -23,11 +23,11 @@ def test_injects_contract_when_tool_call_bridge_present():
     }
     assert _inject_routing_contract(body) is True
     sys = body["messages"][0]["content"]
-    assert sys.startswith("SOUL персона.")  # исходный system не потёрт
+    assert sys.startswith("SOUL персона.")
     assert "Контракт вызова тулов" in sys
-    assert "mcp__tgchan__web_search" in sys  # прямой тул назван точным именем
-    assert "tool_search" not in sys.split("Прямые тулы этого запроса:")[1].split(".")[0]  # мосты не в списке прямых
-    assert len(body["messages"]) == 2  # новый system не добавлен, дописан в существующий
+    assert "mcp__tgchan__web_search" in sys
+    assert "tool_search" not in sys.split("Прямые тулы этого запроса:")[1].split(".")[0]
+    assert len(body["messages"]) == 2
 
 
 def test_noop_without_tool_call_bridge():

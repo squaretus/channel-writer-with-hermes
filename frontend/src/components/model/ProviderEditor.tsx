@@ -8,8 +8,6 @@ import { Button } from "@/components/ui/button";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { ExtraParamsField, parseExtraParams } from "./ExtraParamsField";
 
-// Единая высота контролов (h-9) → инпут и SearchSelect совпадают, поля не «пляшут» при смене
-// инпут↔список моделей. Метки в одну строку (truncate) → контролы левой/правой колонки всегда на одной линии.
 const inputCls =
   "h-9 w-full rounded-lg border border-input bg-bg-primary px-2.5 text-sm text-text-primary outline-none focus:border-ring";
 
@@ -24,9 +22,6 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
   );
 }
 
-/** Форма добавления провайдера: сначала ВЫБОР ТИПА из серверного реестра, поля — по правилам типа
- * (base_url только у editable-типов, ключ скрыт у ollama, JSON-параметры только у openai_compat).
- * Модели подтягиваются автоматически: ollama — сразу, остальные — после вставки ключа (debounce). */
 export function ProviderEditor({
   types,
   category = "chat",
@@ -34,7 +29,7 @@ export function ProviderEditor({
   onCancel,
 }: {
   types: ProviderTypeInfo[];
-  category?: ProviderCategory; // на какой вкладке добавляем → какие модели листать
+  category?: ProviderCategory; 
   onSave: (b: LlmProviderInput) => void | Promise<void>;
   onCancel: () => void;
 }) {
@@ -47,8 +42,6 @@ export function ProviderEditor({
   const [models, setModels] = useState<{ id: string; free: boolean }[]>([]);
   const [modelsError, setModelsError] = useState("");
 
-  // На вкладке доступны только типы, способные к её категории (embedding — openrouter/gemini/ollama/
-  // openai_compat; speech — groq/openai_compat; chat — все).
   const typeOptions = useMemo(
     () => types.filter((x) => x.categories.includes(category)),
     [types, category],
@@ -59,7 +52,7 @@ export function ProviderEditor({
     const nt = types.find((x) => x.id === id);
     if (!nt) return;
     setTypeId(id);
-    // Префиллы по типу; label не перетираем, если пользователь уже вписал своё.
+
     setLabel((prev) => (prev && prev !== t?.title ? prev : nt.title));
     setBaseUrl(nt.base_url ?? "");
     setModel("");
@@ -67,8 +60,6 @@ export function ProviderEditor({
     setModelsError("");
   }
 
-  // Автозагрузка моделей: тип выбран и (ключ вставлен ИЛИ типу он не нужен) и base_url есть,
-  // если тип его требует. Debounce 600мс — не дёргать провайдера на каждый символ ключа.
   useEffect(() => {
     if (!t) return;
     if (t.needs_key && !key) return;
@@ -171,7 +162,7 @@ export function ProviderEditor({
               }
               searchPlaceholder="Поиск модели…"
               options={[...models]
-                .sort((a, b) => Number(b.free) - Number(a.free)) // бесплатные — сверху
+                .sort((a, b) => Number(b.free) - Number(a.free))
                 .map((m) => ({
                   value: m.id,
                   label: m.id,
