@@ -4,7 +4,7 @@ from __future__ import annotations
 import uuid
 from collections.abc import Sequence
 
-from sqlalchemy import Text, and_, cast, func, not_, or_, select
+from sqlalchemy import Text, and_, cast, func, not_, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from uuid6 import uuid7
 
@@ -161,6 +161,30 @@ async def posts_by_ids(session: AsyncSession, ids: list[uuid.UUID]) -> dict[uuid
         return {}
     rows = (await session.execute(select(Post).where(Post.id.in_(ids)))).scalars()
     return {p.id: p for p in rows}
+
+
+async def backfill_titles(session: AsyncSession) -> int:
+    """Проставить title постам, у которых он пуст (созданы до title-only фичи): заголовок ГЛАВНОГО
+    источника-новости, иначе summary, иначе обрезка текста — чтобы вся история попала в дедуп. После
+    этого их подхватит индексатор (indexed_by у них пуст). Возвращает число обновлённых. Идемпотентно."""
+    first_src_title = (
+        select(Message.title)
+        .join(PostSource, PostSource.message_id == Message.id)
+        .where(PostSource.post_id == Post.id)
+        .order_by(PostSource.id.asc())
+        .limit(1)
+        .scalar_subquery()
+    )
+    new_title = func.coalesce(first_src_title, Post.summary, func.left(Post.text, 300))
+    stmt = (
+        update(Post)
+        .where(Post.title.is_(None), Post.status.in_(("draft", "posted")), new_title.isnot(None))
+        .values(title=new_title)
+        .execution_options(synchronize_session=False)
+    )
+    res = await session.execute(stmt)
+    await session.commit()
+    return res.rowcount or 0
 
 
 def _norm_body(text: str) -> str:

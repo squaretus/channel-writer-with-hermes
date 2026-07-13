@@ -40,3 +40,8 @@ class IndexingRunTrigger(BaseModel):
     ok: bool
     queued: bool  # false — прогон уже был в очереди (не дублируем)
     detail: str
+
+
+class BackfillResult(BaseModel):
+    ok: bool
+    updated: int  # скольким постам проставлен title из источника

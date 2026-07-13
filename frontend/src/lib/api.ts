@@ -168,6 +168,12 @@ export const api = {
       method: "POST",
     }),
 
+  // Разовый бэкфилл заголовков постам, созданным до title-only фичи (из источника-новости)
+  backfillPostTitles: () =>
+    jsonFetch<{ ok: boolean; updated: number }>(`${BASE}/admin/indexing/backfill-titles`, {
+      method: "POST",
+    }),
+
   // Админ-чат: список сессий Hermes (TG-диалог + cron-прогоны) из state.db
   listChatSessions: () =>
     jsonFetch<ChatSessionsResponse>(`${BASE}/admin/chat/sessions`),

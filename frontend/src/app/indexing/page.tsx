@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { AlertTriangle, Boxes, ChevronRight, Database, Layers, Play, RefreshCw, Ruler } from "lucide-react";
+import { AlertTriangle, Boxes, ChevronRight, Database, Layers, Play, RefreshCw, Ruler, Tags } from "lucide-react";
 
 import { api } from "@/lib/api";
 import { toast } from "@/lib/toast";
@@ -45,6 +45,7 @@ export default function IndexingPage() {
   const [data, setData] = useState<IndexingOverview | null>(null);
   const [loading, setLoading] = useState(true);
   const [running, setRunning] = useState(false);
+  const [backfilling, setBackfilling] = useState(false);
   const [selected, setSelected] = useState<IndexingRun | null>(null);
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(25);
@@ -78,6 +79,20 @@ export default function IndexingPage() {
     }
   };
 
+  const backfill = async () => {
+    if (!window.confirm("Проставить заголовки старым постам (из источника-новости) для дедупа? Затем их подхватит индексатор.")) return;
+    setBackfilling(true);
+    try {
+      const r = await api.backfillPostTitles();
+      toast.success(`Заголовки проставлены постам: ${r.updated}`);
+      setTimeout(load, 1500);
+    } catch (e) {
+      toast.error(`${e}`);
+    } finally {
+      setBackfilling(false);
+    }
+  };
+
   const s = data?.status;
   const qdrant = s?.qdrant_ok ? "online" : "offline";
   // размерность вектора зашита в хвост имени коллекции (news__provider__model__DIMS)
@@ -93,17 +108,25 @@ export default function IndexingPage() {
         info={
           <div className="space-y-1.5">
             <p>
-              Фоновый воркер векторизует новости в <b>Qdrant</b> для семантического поиска агента
-              (RAG). Заголовки ожидающих новостей и полный текст опубликованных индексируются
-              выбранной <b>embedding-моделью</b> (настраивается на «Провайдерах»).
+              Фоновый воркер векторизует в <b>Qdrant</b> <b>заголовки</b> новостей и постов (title-only)
+              для семантического поиска и <b>дедупа</b> — чтобы агент не предлагал одну тему повторно.
+              Модель выбирается на «Провайдерах».
             </p>
             <p>
               Нет embedding-провайдера или Qdrant недоступен — прогон «пропущено», поиск работает по
-              ilike. Смена модели → новая коллекция под её размерность.
+              ilike. Смена модели → переиндексация под новую коллекцию/размерность.
+            </p>
+            <p className="text-text-tertiary">
+              «Заголовки постов» — разовый бэкфилл заголовков старым постам (до фичи), чтобы история
+              попала в дедуп.
             </p>
           </div>
         }
       >
+        <Button variant="outline" onClick={backfill} disabled={backfilling} className="gap-1.5" title="Проставить заголовки старым постам для дедупа">
+          <Tags size={15} className={backfilling ? "animate-pulse" : ""} />
+          {backfilling ? "…" : "Заголовки постов"}
+        </Button>
         <Button onClick={runNow} disabled={running} className="gap-1.5">
           <Play size={15} className={running ? "animate-pulse" : ""} />
           {running ? "Запуск…" : "Запустить сейчас"}
@@ -164,7 +187,7 @@ export default function IndexingPage() {
                       <th className="px-4 py-2 font-normal">Статус</th>
                       <th className="px-4 py-2 font-normal">Длит.</th>
                       <th className="px-4 py-2 font-normal">Проиндекс.</th>
-                      <th className="px-4 py-2 font-normal">Чанки</th>
+                      <th className="px-4 py-2 font-normal">Точек</th>
                       <th className="px-4 py-2 font-normal">Модель</th>
                       <th className="w-8 px-4 py-2" />
                     </tr>
