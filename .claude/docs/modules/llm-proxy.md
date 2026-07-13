@@ -74,7 +74,7 @@ providers are managed from the admin UI (types, keys, order, reasoning, usage da
 - Reasoning: strip everything Hermes added, then set the per-type form — Gemini top-level `reasoning_effort` (none disables), OpenRouter object `reasoning:{effort}`, Groq only for reasoning models (+`reasoning_format: hidden` with tools unless gpt-oss); `off` → send nothing
 - Ollama has `needs_key=false` → no `Authorization` header (`auth_headers` returns {})
 - Providers have a `category` (`chat | embedding | speech`, immutable, indexed `String(20)` — **no CHECK, so `speech` needed no migration**; default/legacy `None` treated as `chat`). The three tabs are **independent** — there is no cross-category clone/import (removed): each tab adds providers directly.
-- `provider_roles` computes primary→fallback **independently per category**: it loops over the distinct categories present and calls `ordered_candidates(providers, now, category=cat)` for each, so every tab has its own chain/roles/reorder. **Only chat is actually consumed by Hermes** — `build_agent_config` and the chat proxy call `ordered_candidates` with the default `category="chat"`; embedding/speech chains are UI-only groundwork for future features
+- `provider_roles` computes primary→fallback **independently per category**: it loops over the distinct categories present and calls `ordered_candidates(providers, now, category=cat)` for each, so every tab has its own chain/roles/reorder. **chat** is consumed by Hermes (`build_agent_config` + chat proxy call `ordered_candidates` default `category="chat"`); **embedding** is now consumed by the RAG indexer/search — `services/embeddings.get_embedding_provider` = `ordered_candidates(category="embedding")[0]`, POST `/embeddings` on that provider (see modules/indexing.md); **speech** remains UI-only groundwork
 - Chain order is server-owned: `ordered_candidates(providers, now, category)` = same-category + enabled + has-key + base_url + model, sorted by `position`, available (not error/cooldown) first; `provider_roles`/UI derive from the same function
 - Position is assigned/resequenced **within a category**: create → tail of same-category; `POST /{id}/move` swaps + resequences among same-category providers, returns list sorted by `(category, position)`
 - Enable guard: `update_provider` with `enabled=True` and empty `model` raises → 422 (can't enable a provider with no model)
@@ -96,3 +96,4 @@ providers are managed from the admin UI (types, keys, order, reasoning, usage da
 
 ## Related docs
 - (see ARCHITECTURE.md module index: hermes, mcp)
+- modules/indexing.md (consumes the embedding-category provider chain for RAG)

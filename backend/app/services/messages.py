@@ -5,7 +5,7 @@ import shutil
 import uuid
 from pathlib import Path
 
-from sqlalchemy import func, select, update
+from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from uuid6 import uuid7
@@ -207,6 +207,59 @@ async def delete_message(session: AsyncSession, message_id: uuid.UUID) -> bool:
     await session.delete(msg)
     await session.commit()
     return True
+
+
+async def search_by_text(
+    session: AsyncSession, *, query: str, statuses: list[str], limit: int = 20
+) -> list[Message]:
+    """ilike-поиск новостей по заголовку/тексту с фильтром статуса (фолбэк и часть гибрида RAG-поиска).
+    Пустой query → []."""
+    q = (query or "").strip()
+    if not q:
+        return []
+    like = f"%{q}%"
+    stmt = (
+        select(Message)
+        .where(
+            Message.status.in_(statuses),
+            or_(Message.title.ilike(like), Message.text.ilike(like)),
+        )
+        .order_by(Message.received_at.desc())
+        .limit(limit)
+    )
+    return list((await session.execute(stmt)).scalars().all())
+
+
+async def get_messages_by_ids(session: AsyncSession, ids: list[uuid.UUID]) -> dict[uuid.UUID, Message]:
+    """Добрать новости по id (для вектор-ветки поиска). Возвращает {id: Message} — актуальные из БД."""
+    if not ids:
+        return {}
+    rows = (await session.execute(select(Message).where(Message.id.in_(ids)))).scalars()
+    return {m.id: m for m in rows}
+
+
+# Новость нуждается в (пере)индексации, если ещё не индексировалась ИЛИ стала posted, но вектор был
+# по заголовку (pending) → нужен переиндекс чанками. Только pending/posted (архив/rejected не ищем).
+def _needs_index_clause():
+    return and_(
+        Message.status.in_(("pending", "posted")),
+        or_(
+            Message.embedded_at.is_(None),
+            and_(Message.status == "posted", Message.embedded_status == "pending"),
+        ),
+    )
+
+
+async def list_to_index(session: AsyncSession, limit: int = 50) -> list[Message]:
+    """Батч новостей для фонового индексатора (свежие первыми)."""
+    q = select(Message).where(_needs_index_clause()).order_by(Message.received_at.desc()).limit(limit)
+    return list((await session.execute(q)).scalars().all())
+
+
+async def count_to_index(session: AsyncSession) -> int:
+    """Бэклог индексации (для вкладки «Индексация»)."""
+    q = select(func.count()).select_from(Message).where(_needs_index_clause())
+    return int((await session.execute(q)).scalar_one())
 
 
 async def save_message(session: AsyncSession, account_id: uuid.UUID, fields: dict) -> uuid.UUID | None:

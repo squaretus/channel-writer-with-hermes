@@ -8,12 +8,21 @@ from app.services import posts as posts_svc
 
 
 @tool(category="Сбор/лента")
-async def get_posted(limit: int = 10) -> list[dict]:
+async def get_posted(limit: int = 10, query: str | None = None) -> list[dict]:
     """Верни новости, уже использованные в публикациях (status=posted), свежие первыми.
+    query задан → поиск по опубликованным (ilike + семантика/RAG), лучшие первыми.
     Плюс post_id, post_url (ссылка на НАШ пост) и summary/topics поста — проверить, не постили ли тему,
     и найти пост для edit_post/delete_post. Для быстрой проверки дублей за день удобнее recent_posts."""
+    from app.services import news_search
+
+    q = (query or "").strip()
     async with SessionLocal() as session:
-        rows = await messages_svc.list_posted(session, limit=limit)
+        if q:
+            rows = await news_search.search_messages_live(
+                session, query=q, statuses=["posted"], limit=limit
+            )
+        else:
+            rows = await messages_svc.list_posted(session, limit=limit)
         pmap = await posts_svc.posts_by_message_ids(session, [m.id for m in rows])
     out: list[dict] = []
     for m in rows:

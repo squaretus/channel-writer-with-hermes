@@ -36,3 +36,11 @@ class Message(Base):
 
     received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    # Векторизация для RAG-поиска (заполняет фоновый индексатор, app/tasks/indexing.py).
+    # embedded_at — когда проиндексировано (NULL = ещё не); embedded_status — под какой статус
+    # (pending=title-вектор, posted=чанки полного текста; переиндекс при pending→posted);
+    # embed_model — какой моделью (для инфо; смена модели авто-реиндекс не триггерит).
+    embedded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True, nullable=True)
+    embedded_status: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    embed_model: Mapped[str | None] = mapped_column(String(120), nullable=True)

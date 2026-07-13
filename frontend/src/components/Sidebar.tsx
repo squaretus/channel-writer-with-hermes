@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CalendarClock, ChartColumn, Cpu, Megaphone, MessagesSquare, Newspaper, Rss, ScrollText, Send, Users, Wrench } from "lucide-react";
+import { CalendarClock, ChartColumn, Cpu, Database, Megaphone, MessagesSquare, Newspaper, Rss, ScrollText, Send, Users, Wrench } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 
@@ -13,6 +13,7 @@ const NAV = [
   { href: "/posts", label: "Публикации", icon: Megaphone },
   { href: "/model", label: "Провайдеры", icon: Cpu },
   { href: "/usage", label: "Использование", icon: ChartColumn },
+  { href: "/indexing", label: "Индексация", icon: Database },
   { href: "/chat", label: "Админ-чат", icon: MessagesSquare },
   { href: "/cron", label: "Расписание", icon: CalendarClock },
   { href: "/soul", label: "Персона", icon: ScrollText },

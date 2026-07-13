@@ -1,0 +1,163 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { Boxes, Database, Layers, RotateCw } from "lucide-react";
+
+import { api } from "@/lib/api";
+import { toast } from "@/lib/toast";
+import type { IndexingOverview, IndexingRun } from "@/lib/types";
+import { PageHeader } from "@/components/PageHeader";
+import { Button } from "@/components/ui/button";
+import { Pill, type PillTone } from "@/components/ui/Pill";
+
+const STATUS: Record<string, { t: string; tone: PillTone }> = {
+  ok: { t: "успех", tone: "success" },
+  skipped: { t: "пропущено", tone: "muted" },
+  error: { t: "ошибка", tone: "danger" },
+};
+
+function fmtTime(iso: string): string {
+  return new Date(iso).toLocaleString("ru", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+}
+
+function duration(run: IndexingRun): string {
+  if (!run.finished_at) return "—";
+  const ms = new Date(run.finished_at).getTime() - new Date(run.started_at).getTime();
+  return ms < 1000 ? `${ms} мс` : `${(ms / 1000).toFixed(1)} с`;
+}
+
+function Stat({ icon, label, value, hint }: { icon: React.ReactNode; label: string; value: string; hint?: string }) {
+  return (
+    <div className="rounded-xl border border-border-subtle bg-bg-secondary px-4 py-3">
+      <div className="flex items-center gap-1.5 text-xs text-text-tertiary">
+        {icon}
+        {label}
+      </div>
+      <div className="mt-1 truncate font-mono text-sm text-text-primary" title={value}>{value}</div>
+      {hint && <div className="mt-0.5 truncate text-[11px] text-text-tertiary">{hint}</div>}
+    </div>
+  );
+}
+
+export default function IndexingPage() {
+  const [data, setData] = useState<IndexingOverview | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      setData(await api.getIndexing());
+    } catch (e) {
+      toast.error(`Не удалось загрузить индексацию: ${e}`);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const s = data?.status;
+  const qdrant = s?.qdrant_ok ? "online" : "offline";
+
+  return (
+    <div className="space-y-5">
+      <PageHeader
+        title="Индексация"
+        info={
+          <div className="space-y-1.5">
+            <p>
+              Фоновый воркер векторизует новости в <b>Qdrant</b> для семантического поиска агента
+              (RAG). Заголовки ожидающих новостей и полный текст опубликованных индексируются
+              выбранной <b>embedding-моделью</b> (настраивается на «Провайдерах»).
+            </p>
+            <p>
+              Нет embedding-провайдера или Qdrant недоступен — прогон «пропущено», поиск работает по
+              ilike. Смена модели → новая коллекция под её размерность.
+            </p>
+          </div>
+        }
+      >
+        <Button variant="outline" onClick={load} disabled={loading} className="gap-1.5">
+          <RotateCw size={15} className={loading ? "animate-spin" : ""} />
+          Обновить
+        </Button>
+      </PageHeader>
+
+      {loading && data == null ? (
+        <div className="h-40 animate-pulse rounded-xl border border-border-subtle bg-bg-secondary" />
+      ) : (
+        <>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <Stat
+              icon={<Boxes size={13} />}
+              label="Embedding-модель"
+              value={s?.embedding_model || "не настроена"}
+              hint={s?.embedding_provider || "добавьте провайдер на «Провайдерах»"}
+            />
+            <Stat icon={<Database size={13} />} label="Qdrant" value={qdrant} />
+            <Stat
+              icon={<Layers size={13} />}
+              label="Бэклог"
+              value={`${s?.backlog ?? 0}`}
+              hint="новостей ждёт (пере)индексации"
+            />
+            <Stat icon={<Boxes size={13} />} label="Коллекция" value={s?.collection || "—"} />
+          </div>
+
+          <div className="overflow-hidden rounded-xl border border-border-subtle bg-bg-secondary">
+            <div className="border-b border-border-subtle px-4 py-2.5 text-sm font-medium text-text-primary">
+              История прогонов
+            </div>
+            {data && data.runs.length > 0 ? (
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-border-subtle text-left text-xs text-text-tertiary">
+                      <th className="px-4 py-2 font-normal">Время</th>
+                      <th className="px-4 py-2 font-normal">Статус</th>
+                      <th className="px-4 py-2 font-normal">Длит.</th>
+                      <th className="px-4 py-2 font-normal">Проиндекс.</th>
+                      <th className="px-4 py-2 font-normal">Чанки</th>
+                      <th className="px-4 py-2 font-normal">Модель</th>
+                      <th className="px-4 py-2 font-normal">Детали</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.runs.map((r) => {
+                      const st = STATUS[r.status] ?? { t: r.status, tone: "muted" as PillTone };
+                      return (
+                        <tr key={r.id} className="border-b border-border-subtle/50 last:border-0">
+                          <td className="whitespace-nowrap px-4 py-2 font-mono text-xs text-text-secondary">
+                            {fmtTime(r.started_at)}
+                          </td>
+                          <td className="px-4 py-2"><Pill tone={st.tone}>{st.t}</Pill></td>
+                          <td className="whitespace-nowrap px-4 py-2 text-xs text-text-secondary">{duration(r)}</td>
+                          <td className="whitespace-nowrap px-4 py-2 text-xs text-text-secondary">
+                            {r.messages_indexed} нов. · {r.posted_reindexed} опубл.
+                          </td>
+                          <td className="px-4 py-2 text-xs text-text-secondary">{r.chunks}</td>
+                          <td className="max-w-[160px] truncate px-4 py-2 font-mono text-xs text-text-tertiary" title={r.model || ""}>
+                            {r.model || "—"}
+                          </td>
+                          <td className="max-w-[220px] truncate px-4 py-2 text-xs text-danger" title={r.error}>
+                            {r.error || ""}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div className="px-4 py-10 text-center text-sm text-text-tertiary">
+                Прогонов ещё не было — индексатор запускается раз в минуту, когда есть что индексировать.
+              </div>
+            )}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

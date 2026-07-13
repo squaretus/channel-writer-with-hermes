@@ -1,0 +1,74 @@
+"""embeddings: батч-векторизация через OpenAI-совместимый /embeddings (граница httpx — фейк) +
+выбор основного embedding-провайдера из quota-aware цепочки."""
+import types
+
+from app.services import embeddings
+
+
+class _Resp:
+    def __init__(self, payload):
+        self._payload = payload
+
+    def raise_for_status(self):
+        return None
+
+    def json(self):
+        return self._payload
+
+
+class _Client:
+    def __init__(self, payload):
+        self._payload = payload
+        self.calls = []
+
+    async def post(self, url, json, headers, timeout):
+        self.calls.append({"url": url, "json": json, "headers": headers})
+        return _Resp(self._payload)
+
+
+def _provider():
+    return types.SimpleNamespace(
+        provider_type="openrouter", model="text-embedding-3-small",
+        api_key="sk-x", base_url="https://openrouter.ai/api/v1",
+    )
+
+
+async def test_embed_texts_returns_vectors_in_order():
+    # data специально не по порядку index → embed_texts должен упорядочить
+    payload = {"data": [
+        {"index": 1, "embedding": [0.4, 0.5]},
+        {"index": 0, "embedding": [0.1, 0.2]},
+    ]}
+    client = _Client(payload)
+    vecs = await embeddings.embed_texts(client, _provider(), ["a", "b"])
+    assert vecs == [[0.1, 0.2], [0.4, 0.5]]
+    assert client.calls[0]["url"].endswith("/embeddings")
+    assert client.calls[0]["json"] == {"model": "text-embedding-3-small", "input": ["a", "b"]}
+
+
+async def test_embed_texts_empty_input_no_call():
+    client = _Client({"data": []})
+    assert await embeddings.embed_texts(client, _provider(), []) == []
+    assert client.calls == []
+
+
+async def test_get_embedding_provider_picks_primary(monkeypatch):
+    prov = _provider()
+
+    async def fake_list(_s):
+        return [prov]
+
+    monkeypatch.setattr(embeddings, "list_providers", fake_list)
+    monkeypatch.setattr(embeddings, "ordered_candidates", lambda providers, category="chat": (
+        [prov] if category == "embedding" else []
+    ))
+    assert await embeddings.get_embedding_provider(object()) is prov
+
+
+async def test_get_embedding_provider_none_when_no_chain(monkeypatch):
+    async def fake_list(_s):
+        return []
+
+    monkeypatch.setattr(embeddings, "list_providers", fake_list)
+    monkeypatch.setattr(embeddings, "ordered_candidates", lambda providers, category="chat": [])
+    assert await embeddings.get_embedding_provider(object()) is None

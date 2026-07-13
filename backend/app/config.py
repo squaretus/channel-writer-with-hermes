@@ -56,6 +56,18 @@ class Settings(BaseSettings):
     # RSS-поллер (фоновая задача backend): как часто опрашивать включённые ленты (сек).
     rss_poll_interval: float = 600.0
 
+    # Индексатор (воркер): сколько messages брать за один прогон скана.
+    index_batch_size: int = 50
+
+    @property
+    def procrastinate_dsn(self) -> str:
+        """libpq-conninfo для Procrastinate (psycopg3): снять SQLAlchemy-диалектный префикс."""
+        url = self.database_url
+        for prefix in ("postgresql+asyncpg://", "postgresql+psycopg://"):
+            if url.startswith(prefix):
+                return "postgresql://" + url[len(prefix):]
+        return url
+
     # Quota-монитор: как часто пробовать провайдеров минимальным запросом (сек). Экономно —
     # провайдеры с крошечным дневным лимитом лучше выключать из опроса (monitor_enabled=false).
     quota_probe_interval: float = 300.0
