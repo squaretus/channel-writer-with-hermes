@@ -23,10 +23,18 @@ def _schema_sql() -> str:
 
 
 def upgrade() -> None:
+    import sqlalchemy as sa
     from sqlalchemy.util import await_only
 
+    bind = op.get_bind()
+    # Идемпотентность: если старая версия воркера уже накатила схему (`procrastinate schema --apply`),
+    # объекты procrastinate_* уже есть, а schema.sql создаёт их БЕЗ IF NOT EXISTS → повторное применение
+    # упало бы. В этом случае пропускаем (схема уже стоит).
+    if "procrastinate_jobs" in sa.inspect(bind).get_table_names():
+        return
+
     sql_text = _schema_sql()
-    asyncpg_conn = op.get_bind().connection.connection.driver_connection
+    asyncpg_conn = bind.connection.connection.driver_connection
 
     async def _apply():
         await asyncpg_conn.execute(sql_text)

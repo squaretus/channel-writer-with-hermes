@@ -2,8 +2,10 @@
 
 messages.embedded_at/embedded_status/embed_model — состояние индексации новости (фоновый воркер
 скана в Qdrant). indexing_runs — доменная история прогонов индексатора для вкладки «Индексация»
-(своя проекция, а не чтение внутренних procrastinate_jobs). Схему очереди Procrastinate накатывает
-сам воркер-контейнер (`procrastinate schema --apply`) — здесь её нет.
+(своя проекция, а не чтение внутренних procrastinate_jobs). Схема очереди Procrastinate — в отдельной
+миграции 0022 (раньше её накатывал сам воркер, перенесли в Alembic для воспроизводимости).
+Примечание: embedded_status/embed_model далее заменены на набор indexed_by в миграции 0023 (title-only,
+индексация и новостей, и постов).
 
 Revision ID: 0021
 Revises: 0020
