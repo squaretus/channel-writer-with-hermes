@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Plus, RefreshCw, Trash2, UserRound } from "lucide-react";
 
 import { api } from "@/lib/api";
+import { confirmAction } from "@/lib/confirm";
 import { toast } from "@/lib/toast";
 import type { Account } from "@/lib/types";
 import { Button } from "@/components/ui/button";
@@ -37,7 +38,7 @@ export default function AccountsPage() {
   }, [load]);
 
   async function remove(id: string) {
-    if (!confirm("Удалить аккаунт из платформы?")) return;
+    if (!(await confirmAction({ title: "Удаление аккаунта", message: "Удалить аккаунт из платформы?", confirmLabel: "Удалить", variant: "destructive" }))) return;
     try {
       await api.deleteAccount(id);
       await load();

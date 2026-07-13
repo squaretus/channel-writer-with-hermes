@@ -7,18 +7,29 @@ from app.services import messages as messages_svc
 
 
 @tool(category="Сбор/лента")
-async def get_pending(limit: int = 5, offset: int = 0) -> dict:
+async def get_pending(limit: int = 5, offset: int = 0, query: str | None = None) -> dict:
     """Верни неразобранные новости ленты источников (status=pending), свежие первыми.
-    ВАЖНО: смотри total_pending в ответе — это ВСЯ лента; тебе показано только окно limit/offset.
-    Нужно больше — передай limit (1..30) и листай offset (limit, 2*limit, …), не решай
-    «новостей нет» по одному дефолтному вызову.
+    query задан → поиск по ленте (ilike + семантика/RAG), лучшие первыми (offset игнорируется).
+    ВАЖНО: смотри total_pending — это ВСЯ лента; без query показано окно limit/offset. Нужно больше —
+    передай limit (1..30) и листай offset, не решай «новостей нет» по одному дефолтному вызову.
     text — превью 300 символов (text_truncated=true → полный текст через read_message(id)).
     id новости → source_message_ids, media_path → media_path в save_draft/publish.
     Возвращает {news: [...], showing, total_pending, has_more}."""
+    from app.services import news_search
     from app.telegram.normalize import is_ad
 
     limit = max(1, min(int(limit), 30))
     offset = max(0, min(int(offset), 300))
+    q = (query or "").strip()
+    if q:
+        async with SessionLocal() as session:
+            rows = await news_search.search_messages_live(
+                session, query=q, statuses=["pending"], limit=limit
+            )
+            total = await messages_svc.count_pending(session)
+        news = [m for m in rows if not is_ad(m.title, m.text)]
+        return {"news": [_msg_dict(m) for m in news], "showing": len(news),
+                "total_pending": total, "has_more": False}
     # Фильтруем рекламу/промо ДО агента: тянем с запасом (окно покрывает и offset), отсеиваем is_ad.
     async with SessionLocal() as session:
         rows = await messages_svc.list_pending(session, limit=(offset + limit) * 6)

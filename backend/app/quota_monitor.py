@@ -127,8 +127,10 @@ async def run_embedding_test(
     """Живой тест эмбеддинг-провайдера (та же кнопка «Проверить»): POST /embeddings со строкой →
     вектор (размерность + превью первых компонент) + latency, попутно quota-статус (parse_probe).
     Возвращает (результат для UI, probe_res для _write_status)."""
+    from .services.embeddings import build_embedding_body
+
     url = provider.base_url.rstrip("/") + "/embeddings"
-    body = {"model": provider.model, "input": _EMBED_TEST_INPUT}
+    body = build_embedding_body(provider, _EMBED_TEST_INPUT)  # + extra_params (encoding_format и т.п.)
     headers = {**auth_headers(provider.api_key), "Content-Type": "application/json"}
     t0 = time.monotonic()
     try:

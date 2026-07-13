@@ -6,6 +6,7 @@ import type {
   CronJobRunsResponse,
   CronJobsResponse,
   Feed,
+  IndexingOverview,
   LlmProvider,
   LlmProviderInput,
   LlmUsageResponse,
@@ -157,6 +158,21 @@ export const api = {
   // Деталка запроса (клик по строке «Последних запросов»): тела запроса/ответа (у ошибок)
   getUsageDetail: (id: string) =>
     jsonFetch<UsageDetail>(`${BASE}/admin/llm-usage/${id}`),
+
+  // Индексация (RAG): статус фонового индексатора новостей + история прогонов
+  getIndexing: () => jsonFetch<IndexingOverview>(`${BASE}/admin/indexing`),
+
+  // Ручной запуск индексатора «сейчас» (ставит задачу в очередь Procrastinate; дубли не плодит)
+  runIndexing: () =>
+    jsonFetch<{ ok: boolean; queued: boolean; detail: string }>(`${BASE}/admin/indexing/run`, {
+      method: "POST",
+    }),
+
+  // Разовый бэкфилл заголовков постам, созданным до title-only фичи (из источника-новости)
+  backfillPostTitles: () =>
+    jsonFetch<{ ok: boolean; updated: number }>(`${BASE}/admin/indexing/backfill-titles`, {
+      method: "POST",
+    }),
 
   // Админ-чат: список сессий Hermes (TG-диалог + cron-прогоны) из state.db
   listChatSessions: () =>

@@ -9,7 +9,7 @@ Telethon is never imported here — the only network boundary is `app/telegram/`
 via `bot` for channel edits/deletes).
 
 ## Key files
-- `backend/app/api/v1/router.py` (mounts all `/api/v1/admin/*` routers)
+- `backend/app/api/v1/router.py` (mounts all `/api/v1/admin/*` routers, incl. `admin_indexing` — see modules/indexing.md)
 - `backend/app/api/v1/admin_accounts.py`
 - `backend/app/api/v1/admin_messages.py` (list + `/channels` + PATCH status + DELETE + SSE `/stream`)
 - `backend/app/api/v1/admin_posts.py`
@@ -73,3 +73,4 @@ via `bot` for channel edits/deletes).
 - modules/approval.md
 - modules/mcp.md
 - modules/frontend-admin.md
+- modules/indexing.md (`GET /admin/indexing` overview; RAG worker/search)

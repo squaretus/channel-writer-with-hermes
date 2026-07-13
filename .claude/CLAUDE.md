@@ -70,6 +70,11 @@ docker compose up -d db
   браузере (curl без gzip при этом работает — обманка). Диагностируй лайв через браузер с `Accept-Encoding: gzip`.
 - **Listener — отдельный процесс** (не Procrastinate-джоба): долгоживущие коннекты. Web и listener
   развязаны через Postgres.
+- **Фоновые задачи — Procrastinate** (Postgres-очередь): сервис `worker` (тот же backend-образ,
+  `python -m procrastinate --app=app.tasks.task_app worker`). Пока одна задача — индексатор новостей в
+  Qdrant (`app/tasks/indexing.py`, periodic). Схему очереди воркер накатывает сам (в Alembic её нет).
+- **RAG-поиск новостей — Qdrant** (`services/vector_store.py`, адрес `qdrant:6333` хардкодом, коллекция
+  на модель+dims): нет embedding-провайдера / Qdrant недоступен → поиск на ilike-фолбэке, без падений.
 - **Секреты `parse_tg/` и `backend/.env` не коммитим** (creds, `.session`, tdata, пароль БД).
 
 ## Тесты

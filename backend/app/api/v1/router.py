@@ -5,6 +5,7 @@ from . import (
     admin_chat,
     admin_cron,
     admin_feeds,
+    admin_indexing,
     admin_llm,
     admin_mcp,
     admin_messages,
@@ -26,3 +27,4 @@ api_v1_router.include_router(admin_usage.router)
 api_v1_router.include_router(admin_chat.router)
 api_v1_router.include_router(admin_cron.router)
 api_v1_router.include_router(admin_soul.router)
+api_v1_router.include_router(admin_indexing.router)

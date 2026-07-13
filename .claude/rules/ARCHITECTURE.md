@@ -8,7 +8,14 @@
 - **Оркестрация (Срез 2) — Hermes Agent** в Docker: генерация через локальную Ollama (хост,
   `host.docker.internal:11434/v1`, модель `hermes-q25` = qwen2.5:7b-instruct @ 64k), наши ручки —
   MCP-сервер (`mcp_main.py`, FastMCP HTTP), родной cron Hermes. **n8n не используется.**
-- Деплой — **Docker Compose** (db + backend + listener + mcp + hermes + frontend + caddy + searxng + cloak;
+- **Фоновые задачи — Procrastinate** (Postgres-очередь, аналог Celery): отдельный сервис `worker`
+  (тот же backend-образ, `python -m procrastinate --app=app.tasks.task_app worker`). Индексатор новостей
+  в Qdrant (`app/tasks/indexing.py`, periodic). Схему очереди воркер накатывает сам (в Alembic её нет).
+  Listener остаётся отдельным процессом (не Procrastinate-джоба).
+- **Векторное хранилище — Qdrant** (сервис `qdrant`, адрес `qdrant:6333` хардкодом в `vector_store.py` —
+  все контейнеры в одной сети, env-переменной нет): RAG-поиск новостей, коллекция на (provider, model,
+  dims). Нет embedding-провайдера / Qdrant недоступен → поиск на ilike-фолбэке.
+- Деплой — **Docker Compose** (db + backend + listener + mcp + hermes + worker + qdrant + frontend + caddy + searxng + cloak;
   `compose.yaml`, ВСЕ переменные — в `.env` через `env_file` (inline `environment:` не используем, кроме
   self-конфига стороннего образа searxng); порты на 127.0.0.1). Single-instance: контейнер на сервис +
   Postgres advisory-lock в listener.
@@ -39,8 +46,8 @@ telegram-channel/
 ├── .env / .env.example       # переменные и порты (порты на 127.0.0.1)
 ├── parse_tg/                 # бандлы аккаунтов (creds/session/tdata) — В GITIGNORE
 ├── backend/
-│   ├── app/                  # main, config, database, models, schemas, services, api/v1, telegram/
-│   ├── alembic/              # async-миграции (head 0020 = provider category + кэш моделей; 0019 = soul_versions)
+│   ├── app/                  # main, config, database, models, schemas, services, api/v1, telegram/, tasks/
+│   ├── alembic/              # async-миграции (head 0023 = title-only indexed_by + posts.title; 0022 = procrastinate schema; 0021 = vector-индексация)
 │   ├── tests/                # pytest
 │   ├── listener_main.py      # процесс listener'ов (advisory-lock = single-instance)
 │   ├── mcp_main.py           # тонкий вход MCP-сервера (реестр+тулы в app/mcp/)
@@ -263,6 +270,27 @@ telegram-channel/
   schedule interval|cron|once + `friendly` RU + статусы next/last_run/last_error) / `job_runs` (история = cron-сессии
   из state.db по префиксу `title LIKE '<name> %'` → линк в «Админ-чат»). Роуты `api/v1/admin_cron.py`:
   `GET /admin/cron/jobs`, `GET /admin/cron/jobs/{name}/runs` (404 если задачи нет). Путь — `HERMES_CRON_DIR`.
+- **indexing** — RAG-векторизация для семантического поиска и ДЕДУПА (чтобы агент не предлагал одну
+  новость повторно). **TITLE-ONLY**: у новостей (`messages`) и постов (`posts`) векторизуем только
+  ЗАГОЛОВОК (минимум данных/нагрузки на API) — 1 точка на запись. Фоновый воркер (`app/tasks/indexing.py`,
+  Procrastinate periodic раз в минуту, отдельный контейнер `worker`) индексирует записи, у которых нет
+  индекса под текущую модель. **Отслеживание — набор `indexed_by`** (миграция 0023, JSONB `[provider:model]`
+  на `messages` и `posts`): «нужно (пере)индексировать» = текущего ключа НЕТ в наборе → смена модели =
+  новый ключ = переиндекс всего; смена туда-обратно НЕ дублирует (ключ уже в наборе); частичная
+  индексация под старую модель гасится сама (периодик под текущую). Постам добавлена колонка `title`
+  (из заголовка главного источника в `create_post`). Эмбеддинг — `services/embeddings.py`:
+  **стабильный основной провайдер** `primary_provider(category="embedding")` (по позиции, БЕЗ quota-ротации —
+  кулдаун не меняет модель-владельца коллекции; общий для индексации и поиска) → OpenAI-совместимый
+  `/embeddings` (+`extra_params`, напр. `encoding_format='float'` для строгого vLLM за LiteLLM).
+  Хранилище — `services/vector_store.py` (qdrant-client 1.14+ `query_points`; адрес `qdrant:6333` хардкодом;
+  **коллекция на (provider,model,dims)** `collection_name`; точка payload `{obj_type: message|post, obj_id}`).
+  Гибрид-поиск `services/news_search.py`: `search_messages`/`search_posts` (ilike ∪ вектор по заголовкам,
+  вектор первым, актуальный статус из БД; нет провайдера / кулдаун / Qdrant → **ilike-фолбэк**). MCP:
+  `get_pending`/`get_posted` (`query=` → поиск новостей), `find_posts` (гибрид по постам, черновики+
+  опубликованные — дедуп перед черновиком). История — таблица `indexing_runs` (своя проекция); read-обзор
+  `services/index_status.py`, роут `GET /admin/indexing`, ручной запуск `POST /admin/indexing/run` (defer в
+  очередь, тот же lock). Экран «Индексация». Черновик по id — MCP-тул `get_draft` (форма как
+  `get_latest_draft`, но по draft_id; `get_latest_draft` остаётся только-последним).
 - **frontend-admin** — Next.js. **Деталки с URL**: страницы feed/posts/model/tools лежат в optional
   catch-all (`[[...id]]/page.tsx`), модалка ↔ `/feed/{uuid}` через `history.pushState` + `usePathname`
   (`lib/use-dialog-route.ts`, БЕЗ ремоунта → SSE живёт; выбранный объект деривируется из списка;
@@ -319,7 +347,10 @@ telegram-channel/
   `ProviderTypeInfo.categories` под вкладку: embedding — gemini/openrouter/ollama/openai_compat; speech —
   groq/openai_compat); per-type поля, автозагрузка моделей после «тип+ключ» через
   `POST /llm-provider-types/{type}/models` (Ollama — сразу, +категория вкладки), JSON-доп-параметры —
-  `model/ExtraParamsField` с зеркальной валидацией PROTECTED_BODY_KEYS), **Инструменты** (`ToolDetailDialog` + свёрнутый блок исходника тула).
+  `model/ExtraParamsField` с зеркальной валидацией PROTECTED_BODY_KEYS), **Инструменты** (`ToolDetailDialog` + свёрнутый блок исходника тула),
+  **Индексация** (`app/indexing/page.tsx` — плоская read-only: stat-карточки (embedding-модель/провайдер,
+  Qdrant online/offline, бэклог, коллекция) + таблица истории прогонов индексатора из `indexing_runs`
+  (статус ok/пропущено/ошибка — `ui/Pill`, длительность, проиндексировано/чанки, модель, error); `GET /admin/indexing`).
   **Общий `ui/CodeBlock`** (collapse+copy+`pre`) — исходник тула, тела запросов /usage, вставки чата.
   Навигация — `components/Sidebar.tsx` (`NAV`).
   **Уведомления — ЕДИНАЯ система тостов**: `lib/toast.ts` (`toast.error/warning/success/info`, модульный

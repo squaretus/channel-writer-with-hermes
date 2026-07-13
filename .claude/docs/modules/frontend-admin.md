@@ -36,6 +36,10 @@ Screens (each is an optional catch-all `[[...id]]/page.tsx`, so `/feed/{uuid}` d
 - `app/cron/[[...id]]/page.tsx` — read-only schedule viewer (`CronDetailDialog`).
 - `app/soul/page.tsx` — SOUL.md persona editor + version history/revert.
 - `app/tools/[[...name]]/page.tsx` — MCP tools showcase (`ToolDetailDialog`).
+- `app/indexing/page.tsx` — flat read-only RAG indexer overview (`api.getIndexing` → `GET /admin/indexing`):
+  stat cards (embedding model/provider, Qdrant online/offline/not-configured, backlog, current collection) +
+  `indexing_runs` history table (status pill ok/пропущено/ошибка, duration, indexed/chunks, model, error).
+  No live; "Обновить" refetch. See modules/indexing.md.
 - `lib/api.ts::api` — single client object; every network call goes through it (except SSE stream + upload).
 
 ## Dependencies
@@ -105,3 +109,4 @@ Screens (each is an optional catch-all `[[...id]]/page.tsx`, so `/feed/{uuid}` d
 - modules/llm-proxy.md (if present)
 - modules/persona.md
 - modules/rss-sources.md
+- modules/indexing.md

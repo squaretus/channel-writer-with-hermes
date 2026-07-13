@@ -11,7 +11,8 @@ RUN pip install \
     "asyncpg>=0.30,<1" "alembic>=1.13,<2" "pydantic-settings>=2.6,<3" \
     "telethon>=1.36,<2" "python-socks[asyncio]>=2.4,<3" "python-multipart>=0.0.12,<1" \
     "mcp>=1.12,<2" "httpx>=0.28,<1" "feedparser>=6.0,<7" "trafilatura>=1.12,<2" uuid6 \
-    "playwright>=1.48,<2"
+    "playwright>=1.48,<2" "procrastinate>=3.0,<4" "qdrant-client>=1.12,<2" \
+    "psycopg[binary]>=3.1,<4"
 # playwright — тонкий CDP-КЛИЕНТ для read_url (коннект к сервису cloak по connect_over_cdp).
 # НЕ запускаем `playwright install` — локальный Chromium не нужен, браузер живёт в контейнере cloak.
 

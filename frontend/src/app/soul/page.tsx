@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ChevronRight, RotateCcw, ScrollText, Save } from "lucide-react";
 
 import { api } from "@/lib/api";
+import { confirmAction } from "@/lib/confirm";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import type { Soul, SoulVersion } from "@/lib/types";
@@ -61,7 +62,12 @@ export default function SoulPage() {
   };
 
   const revert = async (id: string) => {
-    if (!window.confirm("Откатить персону к этой версии? Текущий текст сохранится в истории.")) return;
+    const ok = await confirmAction({
+      title: "Откат персоны",
+      message: "Откатить персону к этой версии? Текущий текст сохранится в истории.",
+      confirmLabel: "Откатить",
+    });
+    if (!ok) return;
     try {
       const s = await api.revertSoul(id);
       setSoul(s);

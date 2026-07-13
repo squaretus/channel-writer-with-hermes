@@ -140,7 +140,30 @@ async def update_provider(
         setattr(p, field, value)
     await session.commit()
     await session.refresh(p)
+    # Правка embedding-провайдера, влияющая на вектор/размерность (model/extra_params/base_url), может
+    # сменить размерность у ТОЙ ЖЕ модели → коллекция Qdrant другая. Чистим его ключ из indexed_by, чтобы
+    # индексатор переиндексировал под актуальную коллекцию (ключ = provider_type:model без dims).
+    if (p.category or "chat") == "embedding" and {"model", "extra_params", "base_url"} & set(data):
+        await _clear_index_key(session, f"{p.provider_type}:{p.model}")
     return p
+
+
+async def _clear_index_key(session: AsyncSession, key: str) -> None:
+    """Удалить ключ коллекции из indexed_by всех messages/posts (JSONB `- элемент`) → пометить на
+    переиндекс. Разовая админ-операция (правка embedding-провайдера)."""
+    from sqlalchemy import update
+
+    from ..models.message import Message
+    from ..models.post import Post
+
+    for model in (Message, Post):
+        await session.execute(
+            update(model)
+            .where(model.indexed_by.op("@>")([key]))
+            .values(indexed_by=model.indexed_by.op("-")(key))
+            .execution_options(synchronize_session=False)
+        )
+    await session.commit()
 
 
 async def delete_provider(session: AsyncSession, provider_id: uuid.UUID) -> bool:
@@ -197,6 +220,22 @@ def ordered_candidates(
     avail = [p for p in usable if _available(p, now)]
     rest = [p for p in usable if not _available(p, now)]
     return avail + rest
+
+
+def primary_provider(
+    providers: list[LlmProvider], category: str = "chat"
+) -> LlmProvider | None:
+    """Основной провайдер категории — годный (enabled+ключ+base_url+model) с МИНИМАЛЬНОЙ позицией,
+    БЕЗ учёта кулдауна. Стабильный выбор: кулдаун/лимит не должен менять модель — для эмбеддингов
+    модель определяет коллекцию Qdrant, и она обязана совпадать у индексации и поиска."""
+    usable = [p for p in providers
+              if (p.category or "chat") == category and p.enabled and _has_key(p) and p.base_url and p.model]
+    return min(usable, key=lambda p: p.position) if usable else None
+
+
+def provider_available(p: LlmProvider, now: datetime | None = None) -> bool:
+    """Публичная обёртка _available: провайдер отвечает прямо сейчас (не error, не в кулдауне)."""
+    return _available(p, now or datetime.now(timezone.utc))
 
 
 def provider_roles(

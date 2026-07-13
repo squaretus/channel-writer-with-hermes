@@ -136,7 +136,7 @@ async def test_find_posts_tool_searches_and_empty_query_is_empty(monkeypatch):
 
     called = {"q": None}
 
-    async def fake_find(_s, query, limit):
+    async def fake_find(_s, *, query, statuses, limit):
         called["q"] = query
         return [_post()]
 
@@ -144,7 +144,7 @@ async def test_find_posts_tool_searches_and_empty_query_is_empty(monkeypatch):
         return None
 
     monkeypatch.setattr(fp, "SessionLocal", lambda: _Ctx())
-    monkeypatch.setattr(fp.posts_svc, "find_posted", fake_find)
+    monkeypatch.setattr(fp.news_search, "search_posts_live", fake_find)
     monkeypatch.setattr(registry, "_record_usage", fake_record)
 
     assert await fp.find_posts("   ") == [] and called["q"] is None  # пусто → без поиска

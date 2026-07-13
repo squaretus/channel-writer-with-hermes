@@ -4,7 +4,7 @@ from __future__ import annotations
 import uuid
 from collections.abc import Sequence
 
-from sqlalchemy import Text, cast, or_, select
+from sqlalchemy import Text, and_, cast, func, not_, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from uuid6 import uuid7
 
@@ -105,14 +105,21 @@ async def create_post(
     summary/topics — память агента (дедуп + нарратив): summary авто-заполняется из текста, если пуст;
     topics нормализуются в lower-case."""
     sm = (summary or "").strip() or _summary_from_text(text)
+    # Заголовок для дедуп-индекса: берём у главного источника-новости; нет источника → саммари.
+    mids = list(message_ids or [])
+    title: str | None = None
+    if mids:
+        src = await session.get(Message, mids[0])
+        title = (src.title if src else None) or None
+    title = title or (sm or None)
     post = Post(
         id=uuid7(), text=text, target=target, lang=lang, media=media or [],
         external_id=external_id, photo_external_id=photo_external_id, status=status,
-        summary=sm or None, topics=_norm_topics(topics),
+        summary=sm or None, topics=_norm_topics(topics), title=title,
     )
     session.add(post)
     seen: set[uuid.UUID] = set()
-    for mid in message_ids or []:
+    for mid in mids:
         if mid in seen:
             continue
         seen.add(mid)
@@ -126,6 +133,58 @@ async def post_source_ids(session: AsyncSession, post_id: uuid.UUID) -> list[uui
     """id новостей-источников поста в порядке привязки (первый — главный)."""
     q = select(PostSource.message_id).where(PostSource.post_id == post_id).order_by(PostSource.id.asc())
     return list((await session.execute(q)).scalars().all())
+
+
+# Индексация заголовков постов (дедуп): черновики + опубликованные с заголовком, у которых нет индекса
+# под текущий ключ коллекции. key=None → ещё-не-индексированные (пустой набор).
+def _posts_needs_index_clause(key: str | None):
+    if key is None:
+        cond = func.coalesce(func.jsonb_array_length(Post.indexed_by), 0) == 0
+    else:
+        cond = not_(Post.indexed_by.contains([key]))
+    return and_(Post.status.in_(("draft", "posted")), Post.title.isnot(None), cond)
+
+
+async def list_posts_to_index(session: AsyncSession, key: str | None = None, limit: int = 50) -> list[Post]:
+    q = select(Post).where(_posts_needs_index_clause(key)).order_by(Post.created_at.desc()).limit(limit)
+    return list((await session.execute(q)).scalars().all())
+
+
+async def count_posts_to_index(session: AsyncSession, key: str | None = None) -> int:
+    q = select(func.count()).select_from(Post).where(_posts_needs_index_clause(key))
+    return int((await session.execute(q)).scalar_one())
+
+
+async def posts_by_ids(session: AsyncSession, ids: list[uuid.UUID]) -> dict[uuid.UUID, Post]:
+    """Добрать посты по id (для вектор-ветки дедуп-поиска)."""
+    if not ids:
+        return {}
+    rows = (await session.execute(select(Post).where(Post.id.in_(ids)))).scalars()
+    return {p.id: p for p in rows}
+
+
+async def backfill_titles(session: AsyncSession) -> int:
+    """Проставить title постам, у которых он пуст (созданы до title-only фичи): заголовок ГЛАВНОГО
+    источника-новости, иначе summary, иначе обрезка текста — чтобы вся история попала в дедуп. После
+    этого их подхватит индексатор (indexed_by у них пуст). Возвращает число обновлённых. Идемпотентно."""
+    first_src_title = (
+        select(Message.title)
+        .join(PostSource, PostSource.message_id == Message.id)
+        .where(PostSource.post_id == Post.id)
+        .order_by(PostSource.id.asc())
+        .limit(1)
+        .scalar_subquery()
+    )
+    new_title = func.coalesce(first_src_title, Post.summary, func.left(Post.text, 300))
+    stmt = (
+        update(Post)
+        .where(Post.title.is_(None), Post.status.in_(("draft", "posted")), new_title.isnot(None))
+        .values(title=new_title)
+        .execution_options(synchronize_session=False)
+    )
+    res = await session.execute(stmt)
+    await session.commit()
+    return res.rowcount or 0
 
 
 def _norm_body(text: str) -> str:
@@ -243,6 +302,32 @@ async def find_posted(
         .limit(limit)
     )
     return list((await session.execute(q)).scalars().all())
+
+
+async def search_by_text(
+    session: AsyncSession, *, query: str, statuses: list[str], limit: int = 10
+) -> list[Post]:
+    """ilike-поиск постов по title/summary/text/topics с фильтром статуса (дедуп: черновики+опубликованные).
+    Часть гибрида search_posts (вектор ∪ ilike) и ilike-фолбэк. Пустой query → []."""
+    q = (query or "").strip()
+    if not q:
+        return []
+    like = f"%{q}%"
+    stmt = (
+        select(Post)
+        .where(
+            Post.status.in_(statuses),
+            or_(
+                Post.title.ilike(like),
+                Post.summary.ilike(like),
+                Post.text.ilike(like),
+                cast(Post.topics, Text).ilike(like),
+            ),
+        )
+        .order_by(Post.created_at.desc())
+        .limit(limit)
+    )
+    return list((await session.execute(stmt)).scalars().all())
 
 
 async def overlapping_recent_post(

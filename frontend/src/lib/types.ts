@@ -320,6 +320,35 @@ export interface ProviderTestResult {
   latency_ms?: number | null;
 }
 
+// --- Индексация (RAG-векторизация новостей): GET /admin/indexing ---
+
+export interface IndexingStatus {
+  embedding_provider: string | null; // активный embedding-провайдер (null → вектор не настроен)
+  embedding_model: string | null;
+  collection: string | null; // коллекция Qdrant текущей модели (из последнего прогона)
+  qdrant_ok: boolean; // отвечает ли Qdrant (qdrant:6333 в compose-сети)
+  backlog: number; // сколько новостей ждёт (пере)индексации
+}
+
+export interface IndexingRun {
+  id: string;
+  started_at: string;
+  finished_at: string | null;
+  status: string; // ok | skipped | error
+  messages_indexed: number; // pending-title-вектора
+  posted_reindexed: number; // posted → чанки
+  chunks: number; // всего точек залито
+  model: string | null;
+  collection: string | null;
+  backlog_before: number;
+  error: string;
+}
+
+export interface IndexingOverview {
+  status: IndexingStatus;
+  runs: IndexingRun[];
+}
+
 // JSON-schema входа тула (pydantic): properties + required. Опциональные типы часто в anyOf.
 export interface McpToolParamSchema {
   type?: string;
