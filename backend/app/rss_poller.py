@@ -18,11 +18,13 @@ from .database import SessionLocal
 from .services import feeds as feeds_svc
 from .services import messages as messages_svc
 from .services import rss
+from .services.net_guard import assert_public_url_async
 
 
 async def _download_image(client: httpx.AsyncClient, url: str, hash8: str) -> list:
     """Скачать картинку записи в media_dir/rss_<hash8>/0.jpg → media-реф как у TG. Ошибка → []."""
     try:
+        await assert_public_url_async(url)
         r = await client.get(url, timeout=20, follow_redirects=True)
         if r.status_code != 200 or not r.content:
             return []
@@ -40,6 +42,7 @@ async def _download_image(client: httpx.AsyncClient, url: str, hash8: str) -> li
 async def poll_feed(client: httpx.AsyncClient, feed) -> int:
     """Опросить одну ленту, сохранить новые записи. Возвращает число добавленных."""
     now = datetime.now(timezone.utc)
+    await assert_public_url_async(feed.url)
     resp = await client.get(feed.url, timeout=25, follow_redirects=True)
     resp.raise_for_status()
     parsed = feedparser.parse(resp.content)

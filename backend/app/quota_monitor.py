@@ -17,8 +17,14 @@ from .database import SessionLocal
 from .models.llm_provider import LlmProvider
 from .services.llm_adapt import adapt_request
 from .services.llm_usage import extract_usage, record_usage
+from .services.net_guard import assert_public_url_async
 from .services.provider_types import auth_headers, needs_key, token_param
 from .services.quota import parse_chat_content, parse_probe
+
+
+async def _guard_base_url(provider: LlmProvider) -> None:
+    if provider.provider_type == "openai_compat":
+        await assert_public_url_async(provider.base_url)
 
 
 async def probe_provider(client: httpx.AsyncClient, provider: LlmProvider, now: datetime) -> dict:
@@ -32,6 +38,7 @@ async def probe_provider(client: httpx.AsyncClient, provider: LlmProvider, now: 
     }
     headers = {**auth_headers(provider.api_key), "Content-Type": "application/json"}
     try:
+        await _guard_base_url(provider)
         r = await client.post(url, json=payload, headers=headers, timeout=20)
     except Exception as e:  # noqa: BLE001
         return {"status": "error", "status_detail": f"нет связи: {e}"[:200],
@@ -92,6 +99,7 @@ async def run_provider_test(
     headers = {**auth_headers(provider.api_key), "Content-Type": "application/json"}
     t0 = time.monotonic()
     try:
+        await _guard_base_url(provider)
         r = await client.post(url, json=body, headers=headers, timeout=30)
     except Exception as e:  # noqa: BLE001
         latency = int((time.monotonic() - t0) * 1000)
@@ -134,6 +142,7 @@ async def run_embedding_test(
     headers = {**auth_headers(provider.api_key), "Content-Type": "application/json"}
     t0 = time.monotonic()
     try:
+        await _guard_base_url(provider)
         r = await client.post(url, json=body, headers=headers, timeout=30)
     except Exception as e:  # noqa: BLE001
         latency = int((time.monotonic() - t0) * 1000)

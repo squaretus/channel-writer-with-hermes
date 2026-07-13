@@ -318,9 +318,13 @@ def _patch_proxy(monkeypatch, prov, client):
     async def _rec(**kw):
         recorded.update(kw)
 
+    async def _noop_guard(_url):
+        return None
+
     monkeypatch.setattr(llm_proxy, "_ordered_candidates", _cands)
     monkeypatch.setattr(llm_proxy, "_update_status", _noop_status)
     monkeypatch.setattr(llm_proxy, "record_usage", _rec)
+    monkeypatch.setattr(llm_proxy, "assert_public_url_async", _noop_guard)
     monkeypatch.setattr(llm_proxy, "_client", client)
     return recorded
 

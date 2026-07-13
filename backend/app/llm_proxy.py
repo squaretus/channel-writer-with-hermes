@@ -19,6 +19,7 @@ from .database import SessionLocal
 from .models.llm_provider import LlmProvider
 from .services import llm_providers as prov_svc
 from .services.llm_adapt import adapt_request
+from .services.net_guard import UnsafeUrlError, assert_public_url_async
 from .services.provider_types import auth_headers
 from .services.llm_usage import (
     extract_stream_error,
@@ -167,6 +168,13 @@ async def proxy_chat(body: dict) -> Response:
             provider_type=prov.provider_type, reasoning_effort=prov.reasoning_effort,
             extra_params=prov.extra_params,
         ))
+        if prov.provider_type == "openai_compat":
+            try:
+                await assert_public_url_async(prov.base_url)
+            except UnsafeUrlError as e:
+                await _update_status(prov.id, 0, httpx.Headers(), f"адрес заблокирован: {e}")
+                errors.append(f"{prov.label}: адрес заблокирован")
+                continue
         url = prov.base_url.rstrip("/") + "/chat/completions"
         # Ollama без ключа — без Authorization (auth_headers сам решает).
         auth = {**auth_headers(prov.api_key), "Content-Type": "application/json"}
