@@ -18,6 +18,8 @@ python-socks = { extras = ["asyncio"], version = "^2.4" }
 python-multipart = "^0.0.12"
 mcp = ">=1.12,<2"
 httpx = "^0.28"
+feedparser = "^6.0"
+trafilatura = "^1.12"
 playwright = "^1.48"
 uuid6 = "*"
 procrastinate = "^3.0"
