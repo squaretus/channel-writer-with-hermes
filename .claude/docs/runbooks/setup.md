@@ -7,7 +7,7 @@ Two ways to run: full stack in Docker Compose (as on server), or local dev (Post
 1. Copy `.env.example` → `.env` and fill in secrets:
    - `POSTGRES_PASSWORD` — DB password (replace `CHANGE_ME`).
    - `DATABASE_URL` — must match `POSTGRES_*`; host is `db` inside compose (`postgresql+asyncpg://tgchan:...@db:5432/tgchan`). For native backend use `@localhost:5432`.
-   - `TG_BOT_TOKEN` / `TG_TARGET_CHANNEL` — bot posting (Slice 2). Empty → `tg_post` is a safe no-op. Bot must be channel admin.
+   - `TELEGRAM_BOT_TOKEN` / `TG_TARGET_CHANNEL` — bot posting (Slice 2). Empty → `tg_post` is a safe no-op. Bot must be channel admin. (Token shares the name Hermes reads — `config.py` alias `TELEGRAM_BOT_TOKEN`; the `TG_BOT_TOKEN=` line in `.env.example` is stale and unused.)
    - `ACCOUNT_ID` / `ACCOUNT_LABEL` — Telegram account for listener. `USE_PROXY=false` by default (account proxy expired, risk accepted).
    - `TOOL_SEARCH_MODE=on` — Hermes native Tool Search (model sees 3 bridges, reads schemas on demand → saves context). `off` = full MCP tool schemas each request.
    - `HERMES_STATE_DB` / `HERMES_CRON_DIR` / `HERMES_SOUL_PATH` — paths on shared volume `tgchan_hermes_state` (state.db chat, cron jobs.json, SOUL.md persona).
@@ -55,7 +55,7 @@ npm run build
 
 - Live feed hangs in browser but works via curl → SSE gzip-buffered by Next proxy. Fix already in `sse_headers()` (`Cache-Control: no-transform`). See bugs/SSE notes.
 - After rebuilding `mcp` → `docker compose restart hermes` (gateway caches tools/list; stale schemas cause "output schema but did not return structured content").
-- Bot posting no-op → `TG_BOT_TOKEN`/`TG_TARGET_CHANNEL` empty in `.env`.
+- Bot posting no-op → `TELEGRAM_BOT_TOKEN`/`TG_TARGET_CHANNEL` empty in `.env`.
 - Ollama unreachable from containers → ensure it listens on host and `host.docker.internal` resolves (extra_hosts host-gateway).
 
 ## Where logs / config

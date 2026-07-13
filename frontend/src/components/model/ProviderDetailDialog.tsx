@@ -218,14 +218,18 @@ function Body({
               }
               searchPlaceholder="Поиск модели…"
               options={[
+                // Текущая модель, если её нет в подтянутом списке (free неизвестен → без группы,
+                // рендерится сверху без заголовка).
                 ...(models.some((m) => m.id === p.model) || !p.model
                   ? []
                   : [{ value: p.model, label: p.model }]),
-                ...models.map((m) => ({
-                  value: m.id,
-                  label: m.id,
-                  badge: m.free ? "🆓" : "· платно ·",
-                })),
+                ...[...models]
+                  .sort((a, b) => Number(b.free) - Number(a.free)) // бесплатные — сверху
+                  .map((m) => ({
+                    value: m.id,
+                    label: m.id,
+                    group: m.free ? "Бесплатно" : "Платно",
+                  })),
               ]}
             />
             {/* reasoning — только для чат-моделей (у эмбеддингов и распознавания речи неприменимо). */}
