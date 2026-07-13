@@ -1,23 +1,17 @@
-# SearXNG для Hermes (внутренний, только для нашего агента). Наследуем дефолты, меняем нужное.
-# Скопируй в settings.yml и подставь свой secret_key: `openssl rand -hex 32`.
 use_default_settings: true
 
 server:
-  # Секрет обязателен (иначе SearXNG не стартует). Инстанс внутренний в сети compose — фиксированный ок.
-  secret_key: "CHANGE_ME_openssl_rand_hex_32"
-  limiter: false          # без rate-limiter — ходит только наш агент из внутренней сети
+  secret_key: "ultrasecretkey"
+  limiter: false
   image_proxy: false
 
 search:
-  # JSON обязателен для Hermes (web_search дёргает /search?format=json).
   formats:
     - html
     - json
-  # Язык результатов — смешанный (ru+en), чтобы находить и русские, и англоязычные первоисточники.
   default_lang: "auto"
 
 engines:
-  # Отключаем движки, которые часто требуют капчу/ключи и шумят в логах; оставляем стабильные.
   - name: google
     disabled: false
   - name: duckduckgo

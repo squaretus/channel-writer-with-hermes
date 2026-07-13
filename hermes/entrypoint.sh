@@ -94,7 +94,6 @@ print("[hermes-init] mcp_servers.tgchan =", url,
       "| disabled_toolsets применён | tool_search =", data["tools"]["tool_search"]["enabled"])
 PY
 
-log "=== config show ==="; hermes config show 2>&1 | head -60 || true
 log "=== mcp test tgchan ==="; hermes mcp test tgchan 2>&1 | head -30 || true
 
 CRON_SEEDED="${HERMES_HOME}/cron/.seeded"
