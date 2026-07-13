@@ -162,6 +162,12 @@ export const api = {
   // Индексация (RAG): статус фонового индексатора новостей + история прогонов
   getIndexing: () => jsonFetch<IndexingOverview>(`${BASE}/admin/indexing`),
 
+  // Ручной запуск индексатора «сейчас» (ставит задачу в очередь Procrastinate; дубли не плодит)
+  runIndexing: () =>
+    jsonFetch<{ ok: boolean; queued: boolean; detail: string }>(`${BASE}/admin/indexing/run`, {
+      method: "POST",
+    }),
+
   // Админ-чат: список сессий Hermes (TG-диалог + cron-прогоны) из state.db
   listChatSessions: () =>
     jsonFetch<ChatSessionsResponse>(`${BASE}/admin/chat/sessions`),

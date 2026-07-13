@@ -52,15 +52,16 @@ export function RunDetailDialog({ run, onClose }: { run: IndexingRun | null; onC
 
           {run && (
             <div className="space-y-4 overflow-y-auto px-5 py-4">
-              <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-3">
-                <Meta label="Длительность" value={duration(run)} />
-                <Meta label="Завершён" value={fmt(run.finished_at)} />
-                <Meta label="Бэклог на старте" value={String(run.backlog_before)} />
-                <Meta label="Новости (title)" value={String(run.messages_indexed)} />
-                <Meta label="Опубл. (чанки)" value={String(run.posted_reindexed)} />
-                <Meta label="Точек залито" value={String(run.chunks)} />
-                <Meta label="Модель" value={run.model || "—"} mono />
-                <Meta label="Коллекция" value={run.collection || "—"} mono />
+              <dl className="divide-y divide-border-subtle/60 rounded-lg border border-border-subtle">
+                <Row label="Начат" value={fmt(run.started_at)} />
+                <Row label="Завершён" value={fmt(run.finished_at)} />
+                <Row label="Длительность" value={duration(run)} />
+                <Row label="Бэклог на старте" value={String(run.backlog_before)} />
+                <Row label="Новости (заголовки)" value={String(run.messages_indexed)} />
+                <Row label="Опубликованные (чанки)" value={String(run.posted_reindexed)} />
+                <Row label="Точек залито в Qdrant" value={String(run.chunks)} />
+                <Row label="Модель" value={run.model || "—"} mono />
+                <Row label="Коллекция" value={run.collection || "—"} mono />
               </dl>
 
               {run.error && (
@@ -85,11 +86,15 @@ export function RunDetailDialog({ run, onClose }: { run: IndexingRun | null; onC
   );
 }
 
-function Meta({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
+// Строка «метка — значение» одна под другой (по просьбе владельца: сетка была нечитаемой).
+function Row({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
   return (
-    <div className="min-w-0">
-      <dt className="text-[11px] uppercase tracking-wide text-text-tertiary">{label}</dt>
-      <dd className={mono ? "truncate font-mono text-xs text-text-primary" : "tabular-nums text-text-primary"} title={mono ? value : undefined}>
+    <div className="flex items-center justify-between gap-4 px-3 py-2">
+      <dt className="shrink-0 text-xs text-text-tertiary">{label}</dt>
+      <dd
+        className={mono ? "min-w-0 truncate text-right font-mono text-xs text-text-primary" : "text-right text-sm tabular-nums text-text-primary"}
+        title={mono ? value : undefined}
+      >
         {value}
       </dd>
     </div>

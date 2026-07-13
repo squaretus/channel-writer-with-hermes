@@ -1,13 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { AlertTriangle, Boxes, ChevronRight, Database, Layers, RefreshCw } from "lucide-react";
+import { AlertTriangle, Boxes, ChevronRight, Database, Layers, Play, RefreshCw } from "lucide-react";
 
 import { api } from "@/lib/api";
 import { toast } from "@/lib/toast";
 import type { IndexingOverview, IndexingRun } from "@/lib/types";
 import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
+import { Pagination } from "@/components/ui/Pagination";
 import { Pill, type PillTone } from "@/components/ui/Pill";
 import { RunDetailDialog } from "@/components/indexing/RunDetailDialog";
 
@@ -43,7 +44,10 @@ function Stat({ icon, label, value, hint }: { icon: React.ReactNode; label: stri
 export default function IndexingPage() {
   const [data, setData] = useState<IndexingOverview | null>(null);
   const [loading, setLoading] = useState(true);
+  const [running, setRunning] = useState(false);
   const [selected, setSelected] = useState<IndexingRun | null>(null);
+  const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState(25);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -60,8 +64,24 @@ export default function IndexingPage() {
     load();
   }, [load]);
 
+  const runNow = async () => {
+    setRunning(true);
+    try {
+      const r = await api.runIndexing();
+      r.queued ? toast.success(r.detail) : toast.info(r.detail);
+      // прогон уходит в очередь воркеру — подтянем историю чуть позже
+      setTimeout(load, 2000);
+    } catch (e) {
+      toast.error(`${e}`);
+    } finally {
+      setRunning(false);
+    }
+  };
+
   const s = data?.status;
   const qdrant = s?.qdrant_ok ? "online" : "offline";
+  const runs = data?.runs ?? [];
+  const pageRuns = runs.slice(page * pageSize, page * pageSize + pageSize);
 
   return (
     <div className="space-y-5">
@@ -81,6 +101,10 @@ export default function IndexingPage() {
           </div>
         }
       >
+        <Button onClick={runNow} disabled={running} className="gap-1.5">
+          <Play size={15} className={running ? "animate-pulse" : ""} />
+          {running ? "Запуск…" : "Запустить сейчас"}
+        </Button>
         <Button variant="outline" size="icon" onClick={load} aria-label="Обновить" title="Обновить">
           <RefreshCw size={15} className={loading ? "animate-spin" : ""} />
         </Button>
@@ -112,6 +136,7 @@ export default function IndexingPage() {
               История прогонов
             </div>
             {data && data.runs.length > 0 ? (
+              <>
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead>
@@ -126,7 +151,7 @@ export default function IndexingPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {data.runs.map((r) => {
+                    {pageRuns.map((r) => {
                       const st = STATUS[r.status] ?? { t: r.status, tone: "muted" as PillTone };
                       return (
                         <tr
@@ -162,6 +187,18 @@ export default function IndexingPage() {
                   </tbody>
                 </table>
               </div>
+              {runs.length > 10 && (
+                <div className="border-t border-border-subtle px-4 py-2.5">
+                  <Pagination
+                    page={page}
+                    pageSize={pageSize}
+                    total={runs.length}
+                    onPageChange={setPage}
+                    onPageSizeChange={(sz) => { setPageSize(sz); setPage(0); }}
+                  />
+                </div>
+              )}
+              </>
             ) : (
               <div className="px-4 py-10 text-center text-sm text-text-tertiary">
                 Прогонов ещё не было — индексатор запускается раз в минуту, когда есть что индексировать.

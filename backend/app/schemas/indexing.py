@@ -34,3 +34,9 @@ class IndexingRunOut(BaseModel):
 class IndexingOverviewOut(BaseModel):
     status: IndexingStatus
     runs: list[IndexingRunOut]
+
+
+class IndexingRunTrigger(BaseModel):
+    ok: bool
+    queued: bool  # false — прогон уже был в очереди (не дублируем)
+    detail: str
