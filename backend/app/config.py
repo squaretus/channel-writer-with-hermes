@@ -52,6 +52,10 @@ class Settings(BaseSettings):
     pending_max_age_days: int = 14
     # Не качать медиа крупнее (байт); для видео качаем только превью-thumbnail.
     media_max_bytes: int = 25_000_000
+    # Лимит размера одного файла в multipart-загрузке бандла аккаунта (байт).
+    upload_max_bytes: int = 20_000_000
+    # Лимит размера тела запроса к llm-прокси (байт).
+    proxy_max_body_bytes: int = 4_000_000
 
     # RSS-поллер (фоновая задача backend): как часто опрашивать включённые ленты (сек).
     rss_poll_interval: float = 600.0

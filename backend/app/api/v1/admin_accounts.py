@@ -48,6 +48,9 @@ async def upload_account(
     Backend только валидирует и раскладывает файлы; онлайн-статус выставит listener
     при коннекте (единственная граница Telethon).
     """
+    for f in (creds, session_file, tdata, pyrogram):
+        if f is not None and f.size is not None and f.size > settings.upload_max_bytes:
+            raise HTTPException(status_code=413, detail=f"файл {f.filename} превышает лимит размера")
     creds_raw = await creds.read()
     session_raw = await session_file.read()
     try:
