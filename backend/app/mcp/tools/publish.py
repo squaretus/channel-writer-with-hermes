@@ -11,6 +11,7 @@ from app.mcp.helpers import (
 )
 from app.mcp.registry import tool
 from app.services import messages as messages_svc
+from app.services import post_actions
 from app.services import posts as posts_svc
 from app.telegram import bot as tg_bot
 
@@ -37,6 +38,9 @@ async def publish(
 
     from app.telegram.normalize import strip_for_channel
     text = strip_for_channel(text)  # гард: служебный CTA-хвост и строка «Источник» в канал не идут
+    too_long = post_actions.channel_text_too_long(text)
+    if too_long:
+        return {"ok": False, "error": too_long}
 
     mids = _parse_source_ids(source_message_id, source_message_ids)
     async with SessionLocal() as session:

@@ -97,6 +97,16 @@ def auth_headers(api_key: str | None) -> dict[str, str]:
     return {"Authorization": f"Bearer {api_key}"} if api_key else {}
 
 
+def provider_endpoint(provider, path: str) -> str:
+    """URL эндпоинта провайдера: base_url без хвостового `/` + path (напр. `/chat/completions`)."""
+    return provider.base_url.rstrip("/") + path
+
+
+def provider_headers(provider) -> dict[str, str]:
+    """Заголовки запроса к провайдеру: Authorization (если есть ключ) + JSON Content-Type."""
+    return {**auth_headers(provider.api_key), "Content-Type": "application/json"}
+
+
 def infer_type(base_url: str) -> str:
     """Эвристика «тип по base_url» — для backfill существующих строк и как фолбэк.
     Новые провайдеры несут provider_type явно."""

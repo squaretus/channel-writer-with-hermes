@@ -45,7 +45,8 @@ async def search_messages(
     if ranker is not None:
         try:
             pairs = await ranker(q, limit)
-        except Exception:
+        except Exception as e:  # noqa: BLE001 — деградация до ilike, но не молча
+            print(f"[news_search] вектор-поиск новостей недоступен, фолбэк на ilike: {e}")
             pairs = []
         if pairs:
             mmap = await messages_svc.get_messages_by_ids(session, [i for i, _ in pairs])
@@ -66,7 +67,8 @@ async def search_posts(
     if ranker is not None:
         try:
             pairs = await ranker(q, limit)
-        except Exception:
+        except Exception as e:  # noqa: BLE001 — деградация до ilike, но не молча
+            print(f"[news_search] вектор-поиск постов недоступен, фолбэк на ilike: {e}")
             pairs = []
         if pairs:
             pmap = await posts_svc.posts_by_ids(session, [i for i, _ in pairs])
@@ -85,7 +87,8 @@ async def _vector_ids(session: AsyncSession, query: str, obj_type: str, limit: i
     try:
         async with httpx.AsyncClient() as client:
             vecs = await embeddings.embed_texts(client, provider, [query])
-    except Exception:
+    except Exception as e:  # noqa: BLE001 — деградация до ilike, но не молча
+        print(f"[news_search] эмбеддинг запроса не удался ({obj_type}), фолбэк на ilike: {e}")
         return []
     if not vecs or not vecs[0]:
         return []

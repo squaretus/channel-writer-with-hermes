@@ -86,6 +86,28 @@ def parse_probe(status_code: int, headers: dict, body_text: str, now: datetime) 
     }
 
 
+async def apply_probe_status(provider_id, res: dict, now: datetime) -> None:
+    """Записать результат parse_probe в поля провайдера (status/остаток/кулдаун/checked_at).
+    Общий путь для quota-монитора и прокси — оба обновляют статус из РЕАЛЬНЫХ ответов провайдера.
+    I/O-часть модуля (импорты БД локальные — pure-функции остаются без app-зависимостей)."""
+    from ..database import SessionLocal
+    from ..models.llm_provider import LlmProvider
+
+    async with SessionLocal() as session:
+        obj = await session.get(LlmProvider, provider_id)
+        if obj is None:
+            return
+        obj.status = res["status"]
+        obj.status_detail = res["status_detail"]
+        obj.cooldown_until = res["cooldown_until"]
+        obj.remaining_requests = res["remaining_requests"]
+        obj.remaining_tokens = res["remaining_tokens"]
+        obj.limit_requests = res.get("limit_requests")
+        obj.limit_tokens = res.get("limit_tokens")
+        obj.checked_at = now
+        await session.commit()
+
+
 def parse_chat_content(data: dict) -> str:
     """PURE: текст ответа модели из chat-ответа OpenAI-формата (choices[0].message.content).
     content пуст, но есть reasoning_content (reasoning-модель сожгла весь бюджет на размышления,

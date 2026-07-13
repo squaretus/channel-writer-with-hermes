@@ -5,6 +5,7 @@ from app.database import SessionLocal
 from app.mcp.helpers import _post_preview_url
 from app.mcp.registry import tool
 from app.services import posts as posts_svc
+from app.services.post_actions import refresh_preview_url
 from app.telegram import bot as tg_bot
 
 
@@ -74,12 +75,10 @@ async def edit_post(post: str, text: str | None = None, media_path: str | None =
     # uguu-ссылка могла протухнуть → перезаливаем локальный файл, чтобы картинка не пропала при правке.
     if new_text is not None and "text" not in changed:
         lp = preview_url
-        if preview_url is not None:
-            local = posts_svc.draft_media_path(row) if row else None
-            if local and os.path.isfile(local):
-                fresh = await tg_bot.upload_image_public(local)
-                if fresh:
-                    lp = preview_url = fresh
+        if preview_url is not None and row is not None:
+            fresh = await refresh_preview_url(row)
+            if fresh:
+                lp = preview_url = fresh
         try:
             await tg_bot.edit_post(token, channel, main_id, new_text, link_preview_url=lp)
         except Exception as e:  # noqa: BLE001

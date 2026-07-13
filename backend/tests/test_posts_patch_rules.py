@@ -81,3 +81,14 @@ async def test_patch_empty_text_maps_to_422():
     with pytest.raises(HTTPException) as e:
         await _call_patch(_post(status="posted"), "   ")
     assert e.value.status_code == 422
+
+
+async def test_patch_posting_not_configured_maps_to_409(monkeypatch):
+    """Опубликованный пост, но постинг не настроен (нет token) → 409, а НЕ 502 (не Bad Gateway)"""
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "tg_bot_token", "")
+    monkeypatch.setattr(settings, "tg_target_channel", "")
+    with pytest.raises(HTTPException) as e:
+        await _call_patch(_post(status="posted", external_id="42"), "Новый корректный текст")
+    assert e.value.status_code == 409

@@ -18,8 +18,13 @@ from .models.llm_provider import LlmProvider
 from .services.llm_adapt import adapt_request
 from .services.llm_usage import extract_usage, record_usage
 from .services.net_guard import assert_public_url_async
-from .services.provider_types import auth_headers, needs_key, token_param
-from .services.quota import parse_chat_content, parse_probe
+from .services.provider_types import (
+    needs_key,
+    provider_endpoint,
+    provider_headers,
+    token_param,
+)
+from .services.quota import apply_probe_status, parse_chat_content, parse_probe
 
 
 async def _guard_base_url(provider: LlmProvider) -> None:
@@ -29,14 +34,14 @@ async def _guard_base_url(provider: LlmProvider) -> None:
 
 async def probe_provider(client: httpx.AsyncClient, provider: LlmProvider, now: datetime) -> dict:
     """Минимальный chat-запрос к провайдеру → разбор в статус. Сетевая ошибка → error."""
-    url = provider.base_url.rstrip("/") + "/chat/completions"
+    url = provider_endpoint(provider, "/chat/completions")
     payload = {
         "model": provider.model,
         "messages": [{"role": "user", "content": "ping"}],
         # Ключ капа — по типу провайдера: opencode/groq на `max_tokens` падают/deprecated.
         token_param(provider.provider_type): 1,
     }
-    headers = {**auth_headers(provider.api_key), "Content-Type": "application/json"}
+    headers = provider_headers(provider)
     try:
         await _guard_base_url(provider)
         r = await client.post(url, json=payload, headers=headers, timeout=20)
@@ -56,22 +61,6 @@ async def probe_provider(client: httpx.AsyncClient, provider: LlmProvider, now: 
     return res
 
 
-async def _write_status(provider_id, res: dict, now: datetime) -> None:
-    async with SessionLocal() as session:
-        obj = await session.get(LlmProvider, provider_id)
-        if obj is None:
-            return
-        obj.status = res["status"]
-        obj.status_detail = res["status_detail"]
-        obj.cooldown_until = res["cooldown_until"]
-        obj.remaining_requests = res["remaining_requests"]
-        obj.remaining_tokens = res["remaining_tokens"]
-        obj.limit_requests = res.get("limit_requests")
-        obj.limit_tokens = res.get("limit_tokens")
-        obj.checked_at = now
-        await session.commit()
-
-
 _TEST_PROMPT = "Ответь одним коротким предложением: какая ты модель?"
 # 1024, а не 1-128: reasoning-модель сначала «думает» в reasoning_content и только потом пишет ответ —
 # deepseek-v4-flash-free (OpenCode Zen) на 128 и даже 512 токенах возвращал ПУСТОЙ content
@@ -80,23 +69,17 @@ _TEST_PROMPT = "Ответь одним коротким предложение�
 _TEST_MAX_TOKENS = 1024
 
 
-async def run_provider_test(
-    client: httpx.AsyncClient, provider: LlmProvider, now: datetime
-) -> tuple[dict, dict | None]:
-    """Живой мини-чат НАПРЯМУЮ провайдеру (кнопка «Тест» в админке): реальный ответ модели + latency.
-    НЕ через proxy_chat — тестируем именно этого провайдера, без failover-цепочки. Запрос собирает
-    adapt_request (правильная форма model/reasoning под провайдера).
-    Возвращает (результат для UI: {ok, content|error, latency_ms}, probe_res для _write_status)."""
-    body = adapt_request(
-        {"messages": [{"role": "user", "content": _TEST_PROMPT}], "max_tokens": _TEST_MAX_TOKENS},
-        model=provider.model,
-        max_tokens=provider.max_tokens,
-        provider_type=provider.provider_type,
-        reasoning_effort=provider.reasoning_effort,
-        extra_params=provider.extra_params,
-    )
-    url = provider.base_url.rstrip("/") + "/chat/completions"
-    headers = {**auth_headers(provider.api_key), "Content-Type": "application/json"}
+async def _run_test(
+    client: httpx.AsyncClient, provider: LlmProvider, now: datetime, *,
+    path: str, build_body, parse_ok, error_extra: dict | None = None,
+) -> tuple[dict, dict]:
+    """Общий каркас живого теста провайдера (chat/embedding): build_body → guard → post →
+    parse_probe → на ошибке служебный `_bodies`+probe_res; на успехе — parse_ok(response, latency).
+    Различия chat/embedding — в аргументах path/build_body/parse_ok/error_extra."""
+    extra = error_extra or {}
+    body = build_body()
+    url = provider_endpoint(provider, path)
+    headers = provider_headers(provider)
     t0 = time.monotonic()
     try:
         await _guard_base_url(provider)
@@ -106,15 +89,19 @@ async def run_provider_test(
         detail = f"нет связи: {e}"
         probe_res = {"status": "error", "status_detail": detail[:200],
                      "cooldown_until": None, "remaining_requests": None, "remaining_tokens": None}
-        return {"ok": False, "error": detail[:300], "latency_ms": latency, "status_code": 0,
+        return {**extra, "ok": False, "error": detail[:300], "latency_ms": latency, "status_code": 0,
                 "_bodies": (json.dumps(body, ensure_ascii=False), "")}, probe_res
     latency = int((time.monotonic() - t0) * 1000)
     lc_headers = {k.lower(): v for k, v in r.headers.items()}
     probe_res = parse_probe(r.status_code, lc_headers, r.text, now)
     if r.status_code != 200:
-        return {"ok": False, "error": probe_res["status_detail"], "latency_ms": latency,
+        return {**extra, "ok": False, "error": probe_res["status_detail"], "latency_ms": latency,
                 "status_code": r.status_code,
                 "_bodies": (json.dumps(body, ensure_ascii=False), r.text)}, probe_res
+    return parse_ok(r, latency), probe_res
+
+
+def _parse_chat_ok(r, latency: int) -> dict:
     try:
         data = r.json()
         content = parse_chat_content(data)
@@ -122,42 +109,35 @@ async def run_provider_test(
     except Exception:  # noqa: BLE001 — невалидный JSON от провайдера
         content, tokens = "", (None, None, None)
     return {"ok": True, "kind": "chat", "content": content, "latency_ms": latency,
-            "status_code": 200, "usage_tokens": tokens}, probe_res
+            "status_code": 200, "usage_tokens": tokens}
+
+
+async def run_provider_test(
+    client: httpx.AsyncClient, provider: LlmProvider, now: datetime
+) -> tuple[dict, dict | None]:
+    """Живой мини-чат НАПРЯМУЮ провайдеру (кнопка «Тест» в админке): реальный ответ модели + latency.
+    НЕ через proxy_chat — тестируем именно этого провайдера, без failover-цепочки. Запрос собирает
+    adapt_request (правильная форма model/reasoning под провайдера).
+    Возвращает (результат для UI: {ok, content|error, latency_ms}, probe_res для apply_probe_status)."""
+    def build_body():
+        return adapt_request(
+            {"messages": [{"role": "user", "content": _TEST_PROMPT}], "max_tokens": _TEST_MAX_TOKENS},
+            model=provider.model,
+            max_tokens=provider.max_tokens,
+            provider_type=provider.provider_type,
+            reasoning_effort=provider.reasoning_effort,
+            extra_params=provider.extra_params,
+        )
+
+    return await _run_test(client, provider, now, path="/chat/completions",
+                           build_body=build_body, parse_ok=_parse_chat_ok)
 
 
 # Эмбеддинг-тест: шлём строку в /embeddings и показываем реальный вектор (размерность + первые компоненты).
 _EMBED_TEST_INPUT = "Проверка связи: получить эмбеддинг этой строки."
 
 
-async def run_embedding_test(
-    client: httpx.AsyncClient, provider: LlmProvider, now: datetime
-) -> tuple[dict, dict | None]:
-    """Живой тест эмбеддинг-провайдера (та же кнопка «Проверить»): POST /embeddings со строкой →
-    вектор (размерность + превью первых компонент) + latency, попутно quota-статус (parse_probe).
-    Возвращает (результат для UI, probe_res для _write_status)."""
-    from .services.embeddings import build_embedding_body
-
-    url = provider.base_url.rstrip("/") + "/embeddings"
-    body = build_embedding_body(provider, _EMBED_TEST_INPUT)  # + extra_params (encoding_format и т.п.)
-    headers = {**auth_headers(provider.api_key), "Content-Type": "application/json"}
-    t0 = time.monotonic()
-    try:
-        await _guard_base_url(provider)
-        r = await client.post(url, json=body, headers=headers, timeout=30)
-    except Exception as e:  # noqa: BLE001
-        latency = int((time.monotonic() - t0) * 1000)
-        detail = f"нет связи: {e}"
-        probe_res = {"status": "error", "status_detail": detail[:200],
-                     "cooldown_until": None, "remaining_requests": None, "remaining_tokens": None}
-        return {"ok": False, "kind": "embedding", "error": detail[:300], "latency_ms": latency,
-                "status_code": 0, "_bodies": (json.dumps(body, ensure_ascii=False), "")}, probe_res
-    latency = int((time.monotonic() - t0) * 1000)
-    lc_headers = {k.lower(): v for k, v in r.headers.items()}
-    probe_res = parse_probe(r.status_code, lc_headers, r.text, now)
-    if r.status_code != 200:
-        return {"ok": False, "kind": "embedding", "error": probe_res["status_detail"],
-                "latency_ms": latency, "status_code": r.status_code,
-                "_bodies": (json.dumps(body, ensure_ascii=False), r.text)}, probe_res
+def _parse_embedding_ok(r, latency: int) -> dict:
     try:
         data = r.json()
         vec = ((data.get("data") or [{}])[0]).get("embedding") or []
@@ -170,7 +150,23 @@ async def run_embedding_test(
     return {"ok": dims > 0, "kind": "embedding", "content": content, "embedding_dims": dims,
             "embedding_preview": preview, "latency_ms": latency, "status_code": 200,
             "usage_tokens": tokens,
-            **({} if dims else {"error": "провайдер вернул пустой вектор"})}, probe_res
+            **({} if dims else {"error": "провайдер вернул пустой вектор"})}
+
+
+async def run_embedding_test(
+    client: httpx.AsyncClient, provider: LlmProvider, now: datetime
+) -> tuple[dict, dict | None]:
+    """Живой тест эмбеддинг-провайдера (та же кнопка «Проверить»): POST /embeddings со строкой →
+    вектор (размерность + превью первых компонент) + latency, попутно quota-статус (parse_probe).
+    Возвращает (результат для UI, probe_res для apply_probe_status)."""
+    from .services.embeddings import build_embedding_body
+
+    def build_body():
+        return build_embedding_body(provider, _EMBED_TEST_INPUT)  # + extra_params (encoding_format и т.п.)
+
+    return await _run_test(client, provider, now, path="/embeddings",
+                           build_body=build_body, parse_ok=_parse_embedding_ok,
+                           error_extra={"kind": "embedding"})
 
 
 async def test_provider(provider_id) -> dict:
@@ -191,7 +187,7 @@ async def test_provider(provider_id) -> dict:
         else:
             result, probe_res = await run_provider_test(client, p, now)
     if probe_res is not None:
-        await _write_status(provider_id, probe_res, now)
+        await apply_probe_status(provider_id, probe_res, now)
     # Учёт: кнопка «Тест» — source=test (служебные ключи из result наружу не отдаём).
     pt, ct, tt = result.pop("usage_tokens", (None, None, None))
     req_body, resp_body = result.pop("_bodies", ("", ""))
@@ -217,7 +213,7 @@ async def check_provider(provider_id) -> None:
         res = await probe_provider(client, p, now)
     status_code, (pt, ct, tt) = res.pop("_usage", (0, (None, None, None)))
     req_body, resp_body = res.pop("_bodies", ("", ""))
-    await _write_status(provider_id, res, now)
+    await apply_probe_status(provider_id, res, now)
     await record_usage(  # учёт: quota-проба — source=probe
         provider_id=p.id, provider_label=p.label, model=p.model, source="probe",
         status_code=status_code, prompt_tokens=pt, completion_tokens=ct, total_tokens=tt,

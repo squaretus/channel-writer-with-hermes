@@ -20,14 +20,14 @@ from .models.llm_provider import LlmProvider
 from .services import llm_providers as prov_svc
 from .services.llm_adapt import adapt_request
 from .services.net_guard import UnsafeUrlError, assert_public_url_async
-from .services.provider_types import auth_headers
+from .services.provider_types import provider_endpoint, provider_headers
 from .services.llm_usage import (
     extract_stream_error,
     extract_stream_usage,
     extract_usage,
     record_usage,
 )
-from .services.quota import parse_probe
+from .services.quota import apply_probe_status, parse_probe
 
 # Хвост SSE-стрима для поиска usage-кадра (финальный кадр маленький — 16КБ с запасом).
 _USAGE_TAIL_BYTES = 16384
@@ -50,19 +50,7 @@ async def _ordered_candidates() -> list[LlmProvider]:
 async def _update_status(provider_id, status_code: int, headers: httpx.Headers, body_text: str) -> None:
     now = datetime.now(timezone.utc)
     res = parse_probe(status_code, {k.lower(): v for k, v in headers.items()}, body_text, now)
-    async with SessionLocal() as session:
-        obj = await session.get(LlmProvider, provider_id)
-        if obj is None:
-            return
-        obj.status = res["status"]
-        obj.status_detail = res["status_detail"]
-        obj.cooldown_until = res["cooldown_until"]
-        obj.remaining_requests = res["remaining_requests"]
-        obj.remaining_tokens = res["remaining_tokens"]
-        obj.limit_requests = res.get("limit_requests")
-        obj.limit_tokens = res.get("limit_tokens")
-        obj.checked_at = now
-        await session.commit()
+    await apply_probe_status(provider_id, res, now)
 
 
 def _passthrough_headers(h: httpx.Headers) -> dict:
@@ -175,9 +163,9 @@ async def proxy_chat(body: dict) -> Response:
                 await _update_status(prov.id, 0, httpx.Headers(), f"адрес заблокирован: {e}")
                 errors.append(f"{prov.label}: адрес заблокирован")
                 continue
-        url = prov.base_url.rstrip("/") + "/chat/completions"
-        # Ollama без ключа — без Authorization (auth_headers сам решает).
-        auth = {**auth_headers(prov.api_key), "Content-Type": "application/json"}
+        url = provider_endpoint(prov, "/chat/completions")
+        # Ollama без ключа — без Authorization (provider_headers/auth_headers сам решает).
+        auth = provider_headers(prov)
         t0 = time.monotonic()
         try:
             req = _client.build_request("POST", url, json=adapted, headers=auth)

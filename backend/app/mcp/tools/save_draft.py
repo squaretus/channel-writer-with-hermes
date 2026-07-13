@@ -11,6 +11,7 @@ from app.mcp.helpers import (
     _source_urls,
 )
 from app.mcp.registry import tool
+from app.services import post_actions
 from app.services import posts as posts_svc
 from app.services.post_style_lint import lint_post_text
 
@@ -39,6 +40,9 @@ async def save_draft(
     # Черновик = ровно то, что уйдёт в канал: без CTA-хвоста и строки «Источник»
     # (источники храним в post_sources, владельцу их шлёт служебное сообщение).
     text = strip_for_channel(text)
+    too_long = post_actions.channel_text_too_long(text)
+    if too_long:
+        return {"ok": False, "error": too_long}
     style_warnings = lint_post_text(text)
 
     mids = _parse_source_ids(source_message_id, source_message_ids)

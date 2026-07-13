@@ -28,6 +28,19 @@ class _FakeSession:
         self.committed = True
 
 
+# --- channel_text_too_long (pure, MCP-граница) ---
+
+def test_channel_text_too_long_within_limit():
+    """Текст в пределах 4096 → None (тул продолжает работу)"""
+    assert pa.channel_text_too_long("x" * pa.TG_TEXT_LIMIT) is None
+
+
+def test_channel_text_too_long_over_limit():
+    """Текст длиннее 4096 → сообщение об ошибке (тул откажет ДО реальной отправки)"""
+    msg = pa.channel_text_too_long("x" * (pa.TG_TEXT_LIMIT + 1))
+    assert msg and "лимит" in msg
+
+
 # --- channel_message_ids (pure) ---
 
 def test_channel_ids_two_messages():
@@ -145,3 +158,48 @@ async def test_edit_posted_text_keeps_db_on_channel_error(monkeypatch):
     with pytest.raises(RuntimeError):
         await pa.edit_posted_text(session, post, "Новый текст")
     assert post.text == "старый" and not session.committed
+
+
+# --- refresh_preview_url (перезалив картинки-превью, общий для admin/MCP) ---
+
+async def test_refresh_preview_url_reuploads_local_image(monkeypatch, tmp_path):
+    """Локальный файл на месте → перезаливаем на публичный хост, возвращаем свежий URL"""
+    f = tmp_path / "pic.jpg"
+    f.write_bytes(b"x")
+    monkeypatch.setattr(pa.posts_svc, "draft_media_path", lambda _p: str(f))
+
+    async def fake_upload(_path):
+        return "https://uguu.se/fresh.jpg"
+
+    monkeypatch.setattr(pa.tg_bot, "upload_image_public", fake_upload)
+    assert await pa.refresh_preview_url(_post()) == "https://uguu.se/fresh.jpg"
+
+
+async def test_refresh_preview_url_none_without_local_file(monkeypatch):
+    """Нет локального файла → None (вызывающий оставит прежний preview_url), заливка не зовётся"""
+    monkeypatch.setattr(pa.posts_svc, "draft_media_path", lambda _p: None)
+
+    async def boom(_path):
+        raise AssertionError("без локального файла заливать нечего")
+
+    monkeypatch.setattr(pa.tg_bot, "upload_image_public", boom)
+    assert await pa.refresh_preview_url(_post()) is None
+
+
+async def test_edit_posted_text_not_configured_raises_typed(monkeypatch):
+    """Нет token/channel → PostingNotConfigured (роут отдаст 409, а НЕ 502): это не Bad Gateway"""
+    monkeypatch.setattr(settings, "tg_bot_token", "")
+    session, post = _FakeSession(), _post(external_id="42")
+    with pytest.raises(pa.PostingNotConfigured):
+        await pa.edit_posted_text(session, post, "Новый текст")
+    assert not session.committed
+
+
+async def test_edit_posted_text_no_external_id_raises_typed(monkeypatch):
+    """Постинг настроен, но у поста нет external_id → PostNotEditable (роут отдаст 422)"""
+    monkeypatch.setattr(settings, "tg_bot_token", "T")
+    monkeypatch.setattr(settings, "tg_target_channel", "@ch")
+    session, post = _FakeSession(), _post(external_id=None)
+    with pytest.raises(pa.PostNotEditable):
+        await pa.edit_posted_text(session, post, "Новый текст")
+    assert not session.committed
