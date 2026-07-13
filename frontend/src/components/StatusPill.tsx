@@ -13,6 +13,7 @@ const ACC: Record<string, { label: string; color: string }> = {
   online: { label: "онлайн", color: "var(--color-st-posted)" },
   offline: { label: "офлайн", color: "var(--color-st-rejected)" },
   error: { label: "ошибка", color: "var(--color-danger)" },
+  reconnecting: { label: "переподключение", color: "var(--color-st-pending)" },
 };
 
 export const STATUS_PILL_CLASS =

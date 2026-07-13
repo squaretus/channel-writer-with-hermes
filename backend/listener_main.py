@@ -15,7 +15,12 @@ from app.database import SessionLocal, engine
 from app.services import accounts as accounts_svc
 from app.services import messages as messages_svc
 from app.services.ingestion import ingest_fields
-from app.services.reconcile import backoff_cycles, plan_reconcile, tick_failed
+from app.services.reconcile import (
+    plan_reconcile,
+    retry_cooldown_cycles,
+    select_reconnect_requests,
+    tick_failed,
+)
 from app.telegram.listener import AccountListener
 
 _LISTENER_LOCK_KEY = 20260702
@@ -159,13 +164,31 @@ async def main() -> None:
 
     active: dict = {}
     failed: dict = {}
-    print(f"[listener] reconcile-цикл каждые {settings.reconcile_interval}s")
+    cooldown = retry_cooldown_cycles(settings.reconnect_retry_interval, settings.reconcile_interval)
+    print(
+        f"[listener] reconcile-цикл каждые {settings.reconcile_interval}s, "
+        f"ретрай упавших раз в {settings.reconnect_retry_interval:.0f}s"
+    )
     while True:
         tick_failed(failed)
 
         async with SessionLocal() as session:
             accounts = await accounts_svc.list_accounts(session)
         by_id = {a.id: a for a in accounts}
+
+        # Ручной форс из админки: сбрасываем cooldown, снимаем живой listener и гасим флаг —
+        # plan_reconcile увидит аккаунт в to_add и _start_one переподнимет его в этом же цикле.
+        for acc_id in select_reconnect_requests(accounts):
+            failed.pop(acc_id, None)
+            listener = active.pop(acc_id, None)
+            if listener is not None:
+                try:
+                    await listener.stop()
+                except Exception as e:  # noqa: BLE001
+                    print(f"[listener] stop forced {acc_id}: {e}")
+            async with SessionLocal() as session:
+                await accounts_svc.clear_reconnect_request(session, acc_id)
+            print(f"[listener] форс переподключения: {acc_id}")
 
         for acc_id, listener in list(active.items()):
             if acc_id not in by_id:
@@ -178,7 +201,9 @@ async def main() -> None:
                 active.pop(acc_id, None)
                 async with SessionLocal() as session:
                     await accounts_svc.set_status(session, acc_id, "error", last_error="listener disconnected")
-                print(f"[listener] нездоров, снят (переподнимется): {acc_id}")
+                attempts = failed.get(acc_id, {}).get("attempts", 0) + 1
+                failed[acc_id] = {"attempts": attempts, "cooldown": cooldown}
+                print(f"[listener] нездоров, снят (ретрай через {settings.reconnect_retry_interval:.0f}s): {acc_id}")
 
         to_add, to_remove = plan_reconcile(active.keys() | failed.keys(), by_id.keys())
 
@@ -199,7 +224,7 @@ async def main() -> None:
                 failed.pop(acc_id, None)
             else:
                 attempts = failed.get(acc_id, {}).get("attempts", 0) + 1
-                failed[acc_id] = {"attempts": attempts, "cooldown": backoff_cycles(attempts)}
+                failed[acc_id] = {"attempts": attempts, "cooldown": cooldown}
 
         await asyncio.sleep(settings.reconcile_interval)
 

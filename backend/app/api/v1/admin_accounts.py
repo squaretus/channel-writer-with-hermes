@@ -91,3 +91,12 @@ async def delete_account(account_id: uuid.UUID, session: AsyncSession = Depends(
     if not ok:
         raise HTTPException(status_code=404, detail="account not found")
     return {"ok": True}
+
+
+@router.post("/accounts/{account_id}/reconnect", response_model=AccountOut)
+async def reconnect_account(account_id: uuid.UUID, session: AsyncSession = Depends(get_session)):
+    """Форс переподключения аккаунта: ставит сигнал listener'у (тот переподнимет сессию сразу)."""
+    acc = await accounts_svc.request_reconnect(session, account_id)
+    if acc is None:
+        raise HTTPException(status_code=404, detail="account not found")
+    return acc

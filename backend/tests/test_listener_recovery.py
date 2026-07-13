@@ -7,7 +7,7 @@ import asyncio
 
 import pytest
 
-from app.services.reconcile import backoff_cycles, tick_failed
+from app.services.reconcile import tick_failed
 from app.services.supervisor import Supervisor
 from app.telegram.listener import AccountListener
 
@@ -47,13 +47,6 @@ async def test_is_healthy_false_on_error():
             raise RuntimeError("boom")
 
     assert await _listener_with(_Boom()).is_healthy() is False
-
-
-def test_backoff_cycles_growth_and_cap():
-    assert backoff_cycles(1) == 1
-    assert backoff_cycles(2) == 2
-    assert backoff_cycles(3) == 4
-    assert backoff_cycles(100) == 30
 
 
 def test_tick_failed_decrements_and_releases_ready():

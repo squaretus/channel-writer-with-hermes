@@ -58,6 +58,9 @@ export const api = {
   deleteAccount: (id: string) =>
     jsonFetch<{ ok: boolean }>(`${BASE}/admin/accounts/${id}`, { method: "DELETE" }),
 
+  reconnectAccount: (id: string) =>
+    jsonFetch<Account>(`${BASE}/admin/accounts/${id}/reconnect`, { method: "POST" }),
+
   uploadAccount: async (form: FormData): Promise<Account> => {
     const res = await fetch(`${BASE}/admin/accounts/upload`, { method: "POST", body: form });
     if (!res.ok) throw new Error(`${res.status}: ${await res.text()}`);

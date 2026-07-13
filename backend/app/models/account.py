@@ -30,3 +30,8 @@ class Account(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+    # Флаг ручного форса переподключения (кнопка в админке): API-процесс ставит время,
+    # listener считывает, гасит свой backoff и переподнимает сессию, затем обнуляет.
+    reconnect_requested_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )

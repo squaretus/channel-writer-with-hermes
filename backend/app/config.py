@@ -20,6 +20,7 @@ class Settings(BaseSettings):
 
     listener_wait_time: float = 1.0
     reconcile_interval: float = 10.0
+    reconnect_retry_interval: float = 1800.0  # авто-ретрай упавшей TG-сессии (listener), 30 мин
     media_dir: str = "/media"
     owner_images_dir: str = "/owner_images"
     hermes_state_db: str = Field("", validation_alias="HERMES_STATE_DB")
