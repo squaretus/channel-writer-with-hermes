@@ -50,13 +50,17 @@ async def _resolve_media_path(mids: "list[uuid.UUID]", media_path: str | None) -
     «потерянной картинки»: image приложится, даже если модель забыла аргумент media_path."""
     if media_path or not mids:
         return media_path
+    from sqlalchemy import select
+
     from app.models.message import Message
     async with SessionLocal() as session:
-        for mid in mids:
-            src = await session.get(Message, mid)
-            path = _media_path(src.media) if src is not None else None
-            if path:
-                return path
+        rows = (await session.execute(select(Message).where(Message.id.in_(mids)))).scalars()
+        by_id = {m.id: m for m in rows}
+    for mid in mids:  # порядок mids сохраняется: первый источник — главный
+        src = by_id.get(mid)
+        path = _media_path(src.media) if src is not None else None
+        if path:
+            return path
     return None
 
 
@@ -77,12 +81,18 @@ async def _existing_message_ids(session, mids: "list[uuid.UUID]") -> "list[uuid.
 
 async def _source_urls(session, mids: "list[uuid.UUID]") -> "list[str]":
     """Внешние url новостей-источников (для служебного сообщения владельцу); t.me и пустые не берём."""
+    if not mids:
+        return []
+    from sqlalchemy import select
+
     from app.models.message import Message
     from app.telegram.normalize import is_telegram_url
 
+    rows = (await session.execute(select(Message).where(Message.id.in_(mids)))).scalars()
+    by_id = {m.id: m for m in rows}
     out: list[str] = []
-    for mid in mids:
-        m = await session.get(Message, mid)
+    for mid in mids:  # порядок источников сохраняется
+        m = by_id.get(mid)
         if m is not None and m.url and not is_telegram_url(m.url):
             out.append(m.url)
     return out

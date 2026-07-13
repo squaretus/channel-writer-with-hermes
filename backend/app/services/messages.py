@@ -261,10 +261,14 @@ async def count_to_index(session: AsyncSession, key: str | None = None) -> int:
     return int((await session.execute(q)).scalar_one())
 
 
-async def save_message(session: AsyncSession, account_id: uuid.UUID, fields: dict) -> uuid.UUID | None:
+async def save_message(
+    session: AsyncSession, account_id: uuid.UUID, fields: dict, *, commit: bool = True
+) -> uuid.UUID | None:
     """INSERT c ON CONFLICT(hash) DO NOTHING. Возвращает id новой строки или None (дубль).
 
     Core-insert не применяет ORM-дефолт id (uuid7) — задаём явно.
+    commit=False → вставку не коммитим (батч-приём: один commit на всю ленту у вызывающего);
+    дедуп по UNIQUE(hash) действует и внутри одной транзакции.
     """
     stmt = (
         insert(Message)
@@ -273,6 +277,7 @@ async def save_message(session: AsyncSession, account_id: uuid.UUID, fields: dic
         .returning(Message.id)
     )
     res = await session.execute(stmt)
-    await session.commit()
+    if commit:
+        await session.commit()
     row = res.first()
     return row[0] if row else None

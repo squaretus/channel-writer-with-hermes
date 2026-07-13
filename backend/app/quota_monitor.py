@@ -7,6 +7,7 @@
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import time
 from datetime import datetime, timezone
@@ -221,3 +222,22 @@ async def check_provider(provider_id) -> None:
         request_body=req_body, response_body=resp_body,
     )
     print(f"[quota] check {p.label} ({p.model}): {res['status']} {res['status_detail']}")
+
+
+# Ссылки на фоновые пробы — иначе GC соберёт create_task до выполнения.
+_check_tasks: set[asyncio.Task] = set()
+
+
+async def _check_bg(provider_id) -> None:
+    try:
+        await check_provider(provider_id)
+    except Exception:  # noqa: BLE001 — проба best-effort, не влияет на ответ PATCH
+        pass
+
+
+def schedule_provider_check(provider_id) -> None:
+    """Fire-and-forget проба лимита после смены модели: живой запрос (до ~20с) уходит в фон,
+    PATCH отвечает сразу, не блокируя request lifecycle."""
+    t = asyncio.get_running_loop().create_task(_check_bg(provider_id))
+    _check_tasks.add(t)
+    t.add_done_callback(_check_tasks.discard)

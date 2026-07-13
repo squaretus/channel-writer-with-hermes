@@ -4,6 +4,7 @@
 """
 from __future__ import annotations
 
+import asyncio
 import html
 import json
 import re
@@ -34,7 +35,7 @@ async def upload_image_public(image_path: str) -> str | None:
     """Залить картинку на публичный хост (uguu.se) → прямой URL для link-preview Telegram. None при ошибке.
     Нужно для одного сообщения «картинка сверху + длинный текст». telegra.ph заблокирован DPI → uguu."""
     try:
-        content = Path(image_path).read_bytes()
+        content = await asyncio.to_thread(Path(image_path).read_bytes)
         files = {"files[]": (Path(image_path).name, content, "image/jpeg")}
         headers = {"User-Agent": "Mozilla/5.0 (compatible; tgchan-reader/1.0)"}
         async with httpx.AsyncClient(timeout=30) as client:
@@ -125,7 +126,7 @@ async def send_photo(
     """Шлёт фото файлом (multipart) с подписью. caption у Telegram ≤1024 симв. — режем.
     Возвращает external message_id. Кидает при ошибке API."""
     url = f"https://api.telegram.org/bot{bot_token}/sendPhoto"
-    content = Path(photo_path).read_bytes()
+    content = await asyncio.to_thread(Path(photo_path).read_bytes)
     data: dict = {"chat_id": chat_id}
     if caption:
         data["caption"] = caption[:1024]
@@ -215,7 +216,7 @@ async def edit_message_media(bot_token: str, chat_id: str, message_id: int, phot
         if parse_mode:
             media_obj["parse_mode"] = parse_mode
     url = f"https://api.telegram.org/bot{bot_token}/editMessageMedia"
-    content = Path(photo_path).read_bytes()
+    content = await asyncio.to_thread(Path(photo_path).read_bytes)
     data = {"chat_id": chat_id, "message_id": str(int(message_id)), "media": json.dumps(media_obj)}
     files = {"photo0": (Path(photo_path).name, content, "image/jpeg")}
     async with httpx.AsyncClient(timeout=60) as client:

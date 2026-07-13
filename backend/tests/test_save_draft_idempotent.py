@@ -28,11 +28,11 @@ async def test_duplicate_by_same_source_ids(monkeypatch):
     async def fake_recent(_s, *, minutes=30, limit=25):
         return [existing]
 
-    async def fake_src(_s, _pid):
-        return [a, b]
+    async def fake_map(_s, _pids):
+        return {existing.id: {a, b}}
 
     monkeypatch.setattr(posts_svc, "recent_drafts", fake_recent)
-    monkeypatch.setattr(posts_svc, "post_source_ids", fake_src)
+    monkeypatch.setattr(posts_svc, "post_sources_map", fake_map)
 
     dup = await posts_svc.find_recent_duplicate_draft(_Fake(), text="новый вариант", message_ids=[b, a])
     assert dup is existing  # порядок источников не важен — сравнение по множеству
@@ -60,11 +60,11 @@ async def test_no_duplicate_when_text_and_sources_differ(monkeypatch):
     async def fake_recent(_s, *, minutes=30, limit=25):
         return [existing]
 
-    async def fake_src(_s, _pid):
-        return [uuid.uuid4()]
+    async def fake_map(_s, _pids):
+        return {existing.id: {uuid.uuid4()}}
 
     monkeypatch.setattr(posts_svc, "recent_drafts", fake_recent)
-    monkeypatch.setattr(posts_svc, "post_source_ids", fake_src)
+    monkeypatch.setattr(posts_svc, "post_sources_map", fake_map)
 
     dup = await posts_svc.find_recent_duplicate_draft(
         _Fake(), text="Вторая новость", message_ids=[uuid.uuid4()]

@@ -135,6 +135,20 @@ async def post_source_ids(session: AsyncSession, post_id: uuid.UUID) -> list[uui
     return list((await session.execute(q)).scalars().all())
 
 
+async def post_sources_map(
+    session: AsyncSession, post_ids: Sequence[uuid.UUID]
+) -> dict[uuid.UUID, set[uuid.UUID]]:
+    """Батч: post_id → множество id источников. Один SELECT вместо N вызовов post_source_ids
+    (дедуп черновиков сравнивает наборы источников — порядок здесь не важен)."""
+    if not post_ids:
+        return {}
+    q = select(PostSource.post_id, PostSource.message_id).where(PostSource.post_id.in_(post_ids))
+    out: dict[uuid.UUID, set[uuid.UUID]] = {}
+    for pid, mid in (await session.execute(q)).all():
+        out.setdefault(pid, set()).add(mid)
+    return out
+
+
 # Индексация заголовков постов (дедуп): черновики + опубликованные с заголовком, у которых нет индекса
 # под текущий ключ коллекции. key=None → ещё-не-индексированные (пустой набор).
 def _posts_needs_index_clause(key: str | None):
@@ -219,12 +233,14 @@ async def find_recent_duplicate_draft(
     нормализованный текст. Идемпотентность save_draft: слабая модель в одном прогоне зовёт тул
     дважды подряд (~10-40с) → без этого получалось два одинаковых черновика + два превью владельцу
     (баг 11.07.2026 «как будто два процесса Гермеса»)."""
-    want_mids = frozenset(message_ids or [])
+    want_mids = set(message_ids or [])
     want_text = _norm_body(text)
-    for d in await recent_drafts(session, minutes=minutes):
+    drafts = await recent_drafts(session, minutes=minutes)
+    smap = await post_sources_map(session, [d.id for d in drafts]) if want_mids else {}
+    for d in drafts:
         if want_text and _norm_body(d.text) == want_text:
             return d
-        if want_mids and frozenset(await post_source_ids(session, d.id)) == want_mids:
+        if want_mids and smap.get(d.id, set()) == want_mids:
             return d
     return None
 

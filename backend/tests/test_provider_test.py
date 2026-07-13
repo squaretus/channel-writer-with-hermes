@@ -178,7 +178,9 @@ class _RouteSession:
 
 
 async def test_patch_model_triggers_server_side_check(monkeypatch):
-    """PATCH {model} → после сохранения сервер сам дёргает check_provider (best-effort)"""
+    """PATCH {model} → сервер планирует ФОНОВУЮ пробу check_provider (best-effort, не блокирует ответ)"""
+    import asyncio
+
     import app.quota_monitor as qm
     from app.api.v1 import admin_llm
     from app.schemas.llm_provider import LlmProviderUpdate
@@ -196,14 +198,18 @@ async def test_patch_model_triggers_server_side_check(monkeypatch):
     monkeypatch.setattr(qm, "check_provider", fake_check)
 
     await admin_llm.update_provider(p.id, LlmProviderUpdate(model="m2"), _RouteSession())
+    await asyncio.gather(*list(qm._check_tasks))  # дождаться фоновой пробы
     assert checks == [p.id]
 
     await admin_llm.update_provider(p.id, LlmProviderUpdate(label="без модели"), _RouteSession())
-    assert checks == [p.id]  # без model — проверка не дёргается
+    await asyncio.gather(*list(qm._check_tasks))
+    assert checks == [p.id]  # без model — проверка не планируется
 
 
 async def test_patch_model_check_failure_is_swallowed(monkeypatch):
-    """Упавший check не ломает PATCH — ошибка глотается, ответ отдаётся"""
+    """Упавшая фоновая проба не ломает PATCH — ошибка глотается, ответ отдаётся сразу"""
+    import asyncio
+
     import app.quota_monitor as qm
     from app.api.v1 import admin_llm
     from app.schemas.llm_provider import LlmProviderUpdate
@@ -220,4 +226,5 @@ async def test_patch_model_check_failure_is_swallowed(monkeypatch):
     monkeypatch.setattr(qm, "check_provider", fake_check)
 
     out = await admin_llm.update_provider(p.id, LlmProviderUpdate(model="m2"), _RouteSession())
-    assert out.model == "m"  # ответ собран, исключение не всплыло
+    assert out.model == "m"  # ответ собран сразу, до пробы
+    await asyncio.gather(*list(qm._check_tasks))  # фоновая проба падает, но исключение проглочено

@@ -59,14 +59,11 @@ async def update_provider(
     if {"model", "api_key", "base_url"} & data.keys():
         schedule_models_refresh(provider_id)  # состав моделей мог измениться → обновить кэш
     if "model" in data and (p.category or "chat") == "chat":
-        # Смена модели → сразу проверить лимит ИМЕННО этой модели (chat-only проба, best-effort).
-        from ...quota_monitor import check_provider as do_check
+        # Смена модели → проверить лимит ИМЕННО этой модели (chat-only проба). Живой запрос уводим
+        # в фон (до ~20с) — PATCH не ждёт его, отвечает сразу.
+        from ...quota_monitor import schedule_provider_check
 
-        try:
-            await do_check(provider_id)
-            await session.refresh(p)
-        except Exception:  # noqa: BLE001
-            pass
+        schedule_provider_check(provider_id)
     return svc.to_out(p)
 
 
