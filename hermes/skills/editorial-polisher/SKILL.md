@@ -1,7 +1,7 @@
 ---
 name: editorial-polisher
-description: Polish Russian technical/editorial text to reduce formulaic AI writing while preserving facts and meaning.
-version: 1.1.0
+description: Use when polishing Russian technical or editorial text that sounds formulaic, over-explained, or AI-generated.
+version: 2.0.0
 platforms: [linux]
 metadata:
   hermes:
@@ -11,80 +11,21 @@ metadata:
 
 # Editorial Polisher
 
-## Mission
+## Задача
 
-Improve a draft without changing its facts. Make it less formulaic, less over-explained, cleaner in Russian, and more natural to read.
+Сделать русский технический или новостной текст яснее и живее, не меняя фактов. Голос — спокойный, умный и любопытный; сухая ирония не обязательна.
 
-## Rules
+Сохранить числа, даты, имена, цитаты, ссылки, версии, CVE, названия продуктов и смысл утверждений. Не добавлять новые факты и не усиливать уверенность автора.
 
-- Preserve factual claims, numbers, names, dates, source URLs, quotes, CVE IDs, product names and model names.
-- Do not add new facts during polishing.
-- Remove accidental CJK or other stray Unicode artifacts from Russian words.
-- Remove англо-русские склейки.
-- Prefer living Russian syntax over template transitions.
-- Keep useful specificity.
-- Drop generic commentary.
-- Do not force every idea into a neat explanatory sequence.
-- Do not turn the text into секционный отчёт.
+## Четыре прохода
 
-## Чистый русский технический стиль
+1. **Смысл.** Убедиться, что событие понятно в первых фразах, текст держится на одном ракурсе и конкретной детали. Удалить повторы, пустой контекст и выводы, которые лишь пересказывают заголовок.
+2. **Голос.** Заменить канцелярит и рекламное возбуждение точными словами. Убрать незаработанные оценки вроде «важный шаг», «меняет правила игры», «будущее уже здесь». Не превращать текст в стерильно-гладкую справку.
+3. **Ритм.** Разбить тяжёлые полотна, соединить бессмысленно нарубленные фразы, чередовать длину предложений. Не строить подряд одинаковые тройки, противопоставления и симметричные абзацы.
+4. **Мусор.** Удалить общие вступления, навязчивые вопросы, универсальный CTA, псевдоглубокую мораль, CJK/Unicode-артефакты и англо-русские склейки. Официальные названия оставить; писать `инструмент на базе ИИ`, `паника ядра`, `с правами root`.
 
-Пиши по-русски. Английские названия компаний, продуктов, моделей, CVE-id, коммитов, API и официальных проектов оставляй как есть: OpenAI, Linux, Firefox, Android, CVE-2026-43499, FUTEX_LOCK_PI.
+## Невидимая структура
 
-Но не смешивай английский и русский в одном слове или бытовой фразе.
+Редактор может внутренне проверять событие, новизну, значение и последствия, но не должен превращать эти вопросы в оформление. Удалять заголовки, подзаголовки и формульные переходы `Что произошло`, `Почему это важно`, `Контекст`, `Что дальше`, `Вывод`, `Тогда / Сейчас` и близкие варианты. Сохранить только жирный главный заголовок.
 
-Плохо:
-- `root'ом`
-- `AI-driven инструмент`
-- `Root за 5 секунд`
-- `use-after-free в коде`
-- `kernel panic`
-- `upstream`
-- `in progress`
-- `real-time приложения`
-- `code review`
-- `exploit chain`
-
-Лучше:
-- `получил права root`
-- `получил права суперпользователя`
-- `инструмент статического анализа на базе ИИ`
-- `права суперпользователя за пять секунд`
-- `ошибка use-after-free, то есть обращение к уже освобождённой памяти`
-- `паника ядра`
-- `основная ветка Linux`
-- `патч ещё в работе`
-- `приложения реального времени`
-- `ревью кода` или `проверка кода`
-- `цепочка эксплуатации`
-
-## Секционность
-
-Оформление не равно секции.
-
-Жирный главный заголовок нужен. Но если текст распался на 3+ жирных служебных блока, это почти всегда AI-отчёт.
-
-Убирай механические блоки:
-- `Что происходит`
-- `Почему это важно`
-- `Что дальше`
-- `Контекст`
-- `Вывод`
-- `Патчи и подводные камни`
-- `Кому патчить`
-- `Тогда / Сейчас`
-
-Если подзаголовок реально нужен, оставь максимум один.
-
-## Self-Check
-
-Before returning or saving the polished text, inspect it for:
-
-- accidental CJK characters inside Russian text;
-- broken mixed-language words;
-- English service words where a Russian phrase would be natural;
-- repeated section rhythm;
-- generic endings unsupported by the facts;
-- advisory/checklist shape instead of authorial post.
-
-Only CJK/Unicode artifacts are backend-level technical errors. Other issues are editorial judgment, but you still must fix them while polishing.
+Вернуть отредактированный текст без отчёта о внесённых изменениях.
