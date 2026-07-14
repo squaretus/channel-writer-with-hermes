@@ -85,15 +85,13 @@ async def delete_provider(provider_id: uuid.UUID, session: AsyncSession = Depend
 @router.post("/llm-providers/{provider_id}/test", response_model=LlmProviderTestOut)
 async def test_provider(provider_id: uuid.UUID, session: AsyncSession = Depends(get_session)):
     """ЕДИНАЯ проверка провайдера НАПРЯМУЮ (не через прокси-цепочку): chat → вопрос модели, embedding →
-    вектор строки; latency + попутное обновление quota-статуса (заменяет отдельную проверку лимита).
-    speech пока не поддержан (нужен аудио-вход)."""
+    вектор строки, speech → распознавание встроенного аудио-сэмпла; latency + попутное обновление
+    quota-статуса (заменяет отдельную проверку лимита)."""
     from ...services.quota_monitor import test_provider as do_test
 
     p = await session.get(LlmProvider, provider_id)
     if p is None:
         raise HTTPException(status_code=404, detail="провайдер не найден")
-    if (p.category or "chat") == "speech":
-        raise HTTPException(status_code=422, detail="проверка распознавания речи пока недоступна (нужен аудио-вход)")
     return await do_test(provider_id)
 
 

@@ -11,6 +11,7 @@ import asyncio
 import json
 import time
 from datetime import datetime, timezone
+from pathlib import Path
 
 import httpx
 
@@ -20,6 +21,7 @@ from .llm_adapt import adapt_request
 from .llm_usage import extract_usage, record_usage
 from .net_guard import assert_public_url_async
 from .provider_types import (
+    auth_headers,
     needs_key,
     provider_endpoint,
     provider_headers,
@@ -163,6 +165,49 @@ async def run_embedding_test(
                            error_extra={"kind": "embedding"})
 
 
+_STT_SAMPLE = Path(__file__).parent / "assets" / "stt_sample.m4a"
+
+
+async def run_speech_test(
+    client: httpx.AsyncClient, provider: LlmProvider, now: datetime
+) -> tuple[dict, dict | None]:
+    """Живой тест speech-провайдера (кнопка «Проверить»): встроенный аудио-сэмпл → POST
+    /audio/transcriptions → распознанный текст + latency, попутно quota-статус (parse_probe).
+    Своя multipart-логика — `_run_test` json-only. Возвращает (результат для UI, probe_res)."""
+    from .transcription import build_transcription_data
+
+    audio = _STT_SAMPLE.read_bytes()
+    url = provider_endpoint(provider, "/audio/transcriptions")
+    data = build_transcription_data(provider)
+    files = {"file": ("stt_sample.m4a", audio, "audio/mp4")}
+    headers = auth_headers(provider.api_key)  # multipart Content-Type ставит httpx
+    t0 = time.monotonic()
+    try:
+        await _guard_base_url(provider)
+        r = await client.post(url, files=files, data=data, headers=headers, timeout=60)
+    except Exception as e:  # noqa: BLE001
+        latency = int((time.monotonic() - t0) * 1000)
+        detail = f"нет связи: {e}"
+        probe_res = {"status": "error", "status_detail": detail[:200],
+                     "cooldown_until": None, "remaining_requests": None, "remaining_tokens": None}
+        return {"kind": "speech", "ok": False, "error": detail[:300], "latency_ms": latency,
+                "status_code": 0, "_bodies": (json.dumps(data, ensure_ascii=False), "")}, probe_res
+    latency = int((time.monotonic() - t0) * 1000)
+    lc_headers = {k.lower(): v for k, v in r.headers.items()}
+    probe_res = parse_probe(r.status_code, lc_headers, r.text, now)
+    if r.status_code != 200:
+        return {"kind": "speech", "ok": False, "error": probe_res["status_detail"],
+                "latency_ms": latency, "status_code": r.status_code,
+                "_bodies": (json.dumps(data, ensure_ascii=False), r.text)}, probe_res
+    try:
+        text = (r.json() or {}).get("text", "")
+    except Exception:  # noqa: BLE001 — невалидный JSON от провайдера
+        text = ""
+    return {"ok": bool(text), "kind": "speech", "content": text, "latency_ms": latency,
+            "status_code": 200, "usage_tokens": (None, None, None),
+            **({} if text else {"error": "провайдер вернул пустой текст"})}, probe_res
+
+
 async def test_provider(provider_id) -> dict:
     """Обёртка с I/O для POST /admin/llm-providers/{id}/test: ЕДИНЫЙ «Проверить» — живой запрос
     провайдеру (chat → вопрос модели, embedding → вектор строки) + попутное обновление quota-статуса
@@ -174,10 +219,12 @@ async def test_provider(provider_id) -> dict:
     if needs_key(p.provider_type) and not p.api_key:
         return {"ok": False, "error": "нет ключа"}
     now = datetime.now(timezone.utc)
-    is_embedding = (p.category or "chat") == "embedding"
+    category = p.category or "chat"
     async with httpx.AsyncClient() as client:
-        if is_embedding:
+        if category == "embedding":
             result, probe_res = await run_embedding_test(client, p, now)
+        elif category == "speech":
+            result, probe_res = await run_speech_test(client, p, now)
         else:
             result, probe_res = await run_provider_test(client, p, now)
     if probe_res is not None:
