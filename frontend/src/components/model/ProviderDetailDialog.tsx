@@ -69,9 +69,7 @@ function Body({
 }) {
 
   const needsKey = typeInfo ? typeInfo.needs_key : true;
-  const isChat = p.category === "chat"; 
-
-  const isTestable = p.category !== "speech";
+  const isChat = p.category === "chat";
 
   const { models, refreshing } = useProviderModels(p.id, p.api_key_set, needsKey);
   useCooldownTick(p); 
@@ -121,7 +119,7 @@ function Body({
           onPatch={onPatch}
         />
         <ConnectionSection p={p} typeInfo={typeInfo} onPatch={onPatch} />
-        {isTestable && <TestSection p={p} hasKey={p.api_key_set || !needsKey} onTested={onTested} />}
+        <TestSection p={p} hasKey={p.api_key_set || !needsKey} onTested={onTested} />
       </div>
 
       <div className="flex items-center justify-start border-t border-border-subtle px-5 py-3">
