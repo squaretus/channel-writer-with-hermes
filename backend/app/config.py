@@ -31,6 +31,7 @@ class Settings(BaseSettings):
     pending_max_age_days: int = 14
     upload_max_bytes: int = 20_000_000
     proxy_max_body_bytes: int = 4_000_000
+    proxy_audio_max_bytes: int = 26_000_000  # STT-прокси: лимит аудио (порядок лимита Groq whisper)
 
     # Фоновый ретрай упавших LLM-провайдеров (tasks/provider_retry.py).
     provider_retry_enabled: bool = True

@@ -43,6 +43,22 @@ hermes config set web.search_backend searxng || true
 hermes config set clarify_timeout "${CLARIFY_TIMEOUT:-21600}" || true
 hermes config set cron.wrap_response false || true
 
+# STT: голосовые в TG транскрибируются нашим прокси (provider=openai → тот же backend, что и chat).
+# Реальную speech-модель/ключ диктует прокси из админки; STT_OPENAI_MODEL — заглушка. Нет speech-
+# провайдера → прокси отдаёт 503 (фолбэка нет). export до exec — env-override переживает gateway.
+if [ "${STT_ENABLED:-true}" = "true" ]; then
+  hermes config set stt.enabled true || log "WARN: stt.enabled"
+  hermes config set stt.provider openai || true
+  hermes config set stt.openai.model "${STT_OPENAI_MODEL:-whisper-1}" || true
+  export STT_OPENAI_MODEL="${STT_OPENAI_MODEL:-whisper-1}"   # env-override (док. Hermes), дублирует config
+  export STT_OPENAI_BASE_URL="$PROXY_URL"
+  export VOICE_TOOLS_OPENAI_KEY="proxy"   # прокси игнорит входящий ключ (модель/ключ — из админки)
+  log "STT включён → $STT_OPENAI_BASE_URL (speech-провайдер выбирает прокси)"
+else
+  hermes config set stt.enabled false || true
+  log "STT выключен (STT_ENABLED=false)"
+fi
+
 if [ -n "${TELEGRAM_BOT_TOKEN:-}" ]; then
   hermes config set TELEGRAM_BOT_TOKEN "$TELEGRAM_BOT_TOKEN" || log "WARN: tg token"
   [ -n "${TELEGRAM_ALLOWED_USERS:-}" ] && hermes config set TELEGRAM_ALLOWED_USERS "$TELEGRAM_ALLOWED_USERS" || true

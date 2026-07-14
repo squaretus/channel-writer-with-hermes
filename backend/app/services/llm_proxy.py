@@ -20,7 +20,8 @@ from ..models.llm_provider import LlmProvider
 from . import llm_providers as prov_svc
 from .llm_adapt import adapt_request
 from .net_guard import UnsafeUrlError, assert_public_url_async
-from .provider_types import provider_endpoint, provider_headers
+from .provider_types import auth_headers, provider_endpoint, provider_headers
+from .transcription import build_transcription_data
 from .llm_usage import (
     extract_stream_error,
     extract_stream_usage,
@@ -36,12 +37,13 @@ _client = httpx.AsyncClient(timeout=httpx.Timeout(connect=10.0, read=300.0, writ
 _DROP_RESP_HEADERS = {"content-length", "content-encoding", "transfer-encoding", "connection"}
 
 
-async def _ordered_candidates() -> list[LlmProvider]:
-    """Годные провайдеры в порядке проб. Сама логика порядка — в services.llm_providers
-    .ordered_candidates (единый источник истины: её же использует role в админ-выдаче)."""
+async def _ordered_candidates(category: str = "chat") -> list[LlmProvider]:
+    """Годные провайдеры категории в порядке проб. Сама логика порядка — в services.llm_providers
+    .ordered_candidates (единый источник истины: её же использует role в админ-выдаче). chat —
+    для chat/completions, speech — для audio/transcriptions."""
     async with SessionLocal() as session:
         providers = await prov_svc.list_providers(session)
-    return prov_svc.ordered_candidates(providers, datetime.now(timezone.utc))
+    return prov_svc.ordered_candidates(providers, datetime.now(timezone.utc), category=category)
 
 
 async def _update_status(provider_id, status_code: int, headers: httpx.Headers, body_text: str) -> None:
@@ -234,4 +236,69 @@ async def proxy_chat(body: dict) -> Response:
     return JSONResponse(
         status_code=502,
         content={"error": {"message": "все LLM-провайдеры недоступны: " + "; ".join(errors)}},
+    )
+
+
+async def proxy_transcription(audio: bytes, filename: str, content_type: str) -> Response:
+    """Форвард /audio/transcriptions к первому рабочему speech-провайдеру (failover). Multipart:
+    files={file}, data={model провайдера, ...extra_params}. Тело провайдера (OpenAI-форма `{text}`)
+    отдаётся Hermes STT как есть. Пустая speech-цепочка → 503 (фолбэка нет — фича «через провайдера,
+    если он подключен»). ASR-токенов нет → в учёт пишем без токенов."""
+    candidates = await _ordered_candidates(category="speech")
+    if not candidates:
+        return JSONResponse(status_code=503,
+                            content={"error": {"message": "нет настроенного speech-провайдера"}})
+    print(f"[proxy] transcription file={filename} type={content_type} bytes={len(audio)}")
+    errors: list[str] = []
+
+    for prov in candidates:
+        if prov.provider_type == "openai_compat":
+            try:
+                await assert_public_url_async(prov.base_url)
+            except UnsafeUrlError as e:
+                await _update_status(prov.id, 0, httpx.Headers(), f"адрес заблокирован: {e}")
+                errors.append(f"{prov.label}: адрес заблокирован")
+                continue
+        url = provider_endpoint(prov, "/audio/transcriptions")
+        files = {"file": (filename, audio, content_type)}
+        data = build_transcription_data(prov)
+        headers = auth_headers(prov.api_key)  # multipart Content-Type ставит httpx
+        t0 = time.monotonic()
+        try:
+            resp = await _client.post(url, files=files, data=data, headers=headers)
+        except Exception as e:  # noqa: BLE001 — сетевые/DNS
+            await _update_status(prov.id, 0, httpx.Headers(), f"нет связи: {e}")
+            await record_usage(
+                provider_id=prov.id, provider_label=prov.label, model=prov.model,
+                source="proxy", status_code=0, streamed=False,
+                latency_ms=int((time.monotonic() - t0) * 1000),
+                error_detail=f"нет связи: {e}",
+                request_body=_dump_body(data),
+            )
+            errors.append(f"{prov.label}: нет связи")
+            continue
+
+        body = resp.content
+        body_text = body.decode("utf-8", "replace")
+        latency = int((time.monotonic() - t0) * 1000)
+        if resp.status_code == 200:
+            await _update_status(prov.id, 200, resp.headers, "")
+            await record_usage(
+                provider_id=prov.id, provider_label=prov.label, model=prov.model,
+                source="proxy", status_code=200, streamed=False, latency_ms=latency,
+            )
+            return Response(content=body, status_code=200,
+                            media_type=resp.headers.get("content-type", "application/json"))
+
+        await _update_status(prov.id, resp.status_code, resp.headers, body_text)
+        await record_usage(
+            provider_id=prov.id, provider_label=prov.label, model=prov.model,
+            source="proxy", status_code=resp.status_code, streamed=False, latency_ms=latency,
+            error_detail=body_text, request_body=_dump_body(data), response_body=body_text,
+        )
+        errors.append(f"{prov.label}: HTTP {resp.status_code}")
+
+    return JSONResponse(
+        status_code=502,
+        content={"error": {"message": "все speech-провайдеры недоступны: " + "; ".join(errors)}},
     )

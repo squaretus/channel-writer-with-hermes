@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Binary, Loader2, ShieldCheck, Timer } from "lucide-react";
+import { AudioLines, Binary, Loader2, ShieldCheck, Timer } from "lucide-react";
 
 import { api } from "@/lib/api";
 import { toast } from "@/lib/toast";
@@ -38,6 +38,7 @@ export function ProviderTest({
 
   const ok = result?.ok;
   const isEmbedding = result?.kind === "embedding";
+  const isSpeech = result?.kind === "speech";
 
   return (
     <div className="space-y-2">
@@ -68,9 +69,21 @@ export function ProviderTest({
             )}
           </div>
         ) : (
-          <blockquote className="rounded-lg border border-border-subtle bg-bg px-3 py-2.5 text-sm leading-relaxed text-text-primary">
-            {result!.content?.trim() || <span className="italic text-text-tertiary">— пустой ответ —</span>}
-          </blockquote>
+          <div className="space-y-1.5 rounded-lg border border-border-subtle bg-bg px-3 py-2.5">
+            {isSpeech && (
+              <div className="flex items-center gap-1.5 text-[11px] font-medium text-text-secondary">
+                <AudioLines size={13} className="text-accent" />
+                Распознанный текст
+              </div>
+            )}
+            <blockquote className="text-sm leading-relaxed text-text-primary">
+              {result!.content?.trim() || (
+                <span className="italic text-text-tertiary">
+                  {isSpeech ? "— пустой текст —" : "— пустой ответ —"}
+                </span>
+              )}
+            </blockquote>
+          </div>
         ))}
     </div>
   );

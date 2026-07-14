@@ -3,10 +3,10 @@ from __future__ import annotations
 
 import json
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, File, HTTPException, Request, UploadFile
 
 from ..config import settings
-from ..services.llm_proxy import proxy_chat
+from ..services.llm_proxy import proxy_chat, proxy_transcription
 
 router = APIRouter(prefix="/llmproxy/v1", tags=["llm-proxy"])
 
@@ -23,6 +23,19 @@ async def chat_completions(request: Request):
     if not isinstance(body, dict):
         raise HTTPException(status_code=400, detail="тело запроса должно быть JSON-объектом")
     return await proxy_chat(body)
+
+
+@router.post("/audio/transcriptions")
+async def audio_transcriptions(file: UploadFile = File(...)):
+    """STT-прокси для Hermes (stt.provider=openai → сюда). Форвардит аудио первому рабочему
+    speech-провайдеру (модель/ключ диктует прокси, не клиент). Прочие form-поля (model/language)
+    игнорируем — их определяет провайдер из админки."""
+    audio = await file.read()
+    if len(audio) > settings.proxy_audio_max_bytes:
+        raise HTTPException(status_code=413, detail="аудио слишком большое")
+    return await proxy_transcription(
+        audio, file.filename or "audio.ogg", file.content_type or "application/octet-stream"
+    )
 
 
 @router.get("/models")

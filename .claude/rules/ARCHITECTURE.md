@@ -164,6 +164,10 @@ telegram-channel/
 - **hermes** — `hermes/` (свой Docker-образ на install.sh): Hermes Agent, модель → Ollama на хосте,
   MCP → сервис `mcp`. Нативный Telegram (`TELEGRAM_BOT_TOKEN`/`ALLOWED_USERS`; DNS-блок РФ — `TELEGRAM_FALLBACK_IPS`).
   **home channel = ЛИЧКА владельца** (`TELEGRAM_HOME_CHANNEL`): туда идут cron-ОТЧЁТЫ, НЕ в публичный канал.
+  **Голосовые понимает через STT** (`STT_ENABLED=true`): entrypoint ставит `stt.enabled=true`,
+  `stt.provider=openai`, `STT_OPENAI_BASE_URL=<backend>/llmproxy/v1` (заглушка-модель `STT_OPENAI_MODEL`) →
+  gateway транскрибирует входящее голосовое нашим STT-прокси (speech-провайдер из админки) и подставляет
+  текст в диалог; нет speech-провайдера → прокси 503 (фолбэка нет).
   SOUL = роль редактора канала + целевой канал (`__TARGET_CHANNEL__` подставляется в entrypoint). Cron-джобы
   **`tgchan-pipeline`** (основной, свежее, `pipeline-prompt.txt`, every 3h) и **`tgchan-retro`** (ретро из архива,
   `retro-prompt.txt`, every 24h — постит ТОЛЬКО при свежем апдейте старой темы: get_archive → web_search «что
@@ -229,7 +233,8 @@ telegram-channel/
   УДАЛЁН): `POST /admin/llm-providers/{id}/test` (`quota_monitor.test_provider`) — живой запрос НАПРЯМУЮ
   (не через прокси-цепочку) + попутно пишет quota-статус. По категории: **chat** → `run_provider_test`
   (вопрос модели → ответ+latency); **embedding** → `run_embedding_test` (POST `/embeddings` со строкой →
-  вектор: `embedding_dims`+`embedding_preview`); **speech** — 422 (нужен аудио-вход). Внутренний
+  вектор: `embedding_dims`+`embedding_preview`); **speech** → `run_speech_test` (распознаёт встроенный
+  аудио-сэмпл `app/services/assets/stt_sample.m4a` → текст в `content`). Внутренний
   `check_provider` (лёгкая проба) остаётся для авто-проверки лимита при смене модели (PATCH, chat-only).
   **Hermes-конфиг статичен**
   (entrypoint: `custom/router`, fallback пуст) — `sync-model.sh` убран. Кнопки clarify в cron невозможны (Hermes
@@ -258,9 +263,14 @@ telegram-channel/
   провайдер может быть несколькими строками (по одной на категорию, каждая заводится напрямую). **У КАЖДОЙ
   категории СВОЯ независимая цепочка основной→фолбэки**: `provider_roles` считает роли per-category (цикл по
   категориям → `ordered_candidates(..., category=cat)`), `ProviderRow` показывает роль-пилюлю + стрелки
-  reorder на ВСЕХ вкладках (move/позиции — внутри категории). НО РЕАЛЬНО потребляется пока только chat:
-  `build_agent_config` (agent-config hermes) и чат-прокси (`llm_proxy` → `ordered_candidates` с дефолтным
-  `category="chat"`) и quota-пробы — chat-only; цепочки embedding/speech подготовлены к будущему функционалу. **Способность типа к категории — в реестре**
+  reorder на ВСЕХ вкладках (move/позиции — внутри категории). Потребляются chat, embedding И **speech**:
+  chat — `build_agent_config` (agent-config hermes) + чат-прокси (`ordered_candidates` category="chat");
+  embedding — RAG-индексатор/поиск; **speech — STT-прокси `POST /llmproxy/v1/audio/transcriptions`**
+  (`llm_proxy.proxy_transcription` → `ordered_candidates(category="speech")`, failover, usage; multipart-
+  форвард на `/audio/transcriptions`, модель/ключ провайдера, `services/transcription.py`). Голосовые в
+  TG-боте Hermes: gateway транскрибирует их этим прокси (`stt.provider=openai` → backend). Авто-ретрай-
+  воркер и `check_provider` при смене модели остаются **chat-only** (для speech нет лёгкой пробы без аудио
+  → проверка только кнопкой «Проверить» встроенным аудио-сэмплом `run_speech_test`). **Способность типа к категории — в реестре**
   (`ProviderType.categories`, отдаётся в `ProviderTypeOut.categories`): chat — все; embedding —
   gemini/openrouter/ollama/openai_compat; speech — groq/openai_compat. Форма добавления фильтрует типы по
   вкладке. Механизм clone/«Импортировать из категории» УДАЛЁН (вкладки независимы). Листинг моделей —
