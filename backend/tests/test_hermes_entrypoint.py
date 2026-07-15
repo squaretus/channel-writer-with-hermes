@@ -5,13 +5,16 @@ ROOT = Path(__file__).resolve().parents[2]
 ENTRYPOINT = ROOT / "hermes" / "entrypoint.sh"
 
 
-def test_cron_gets_writer_only_mcp_surface():
+def test_tool_search_defaults_to_auto_and_cron_uses_autopublisher_surface():
     script = ENTRYPOINT.read_text()
 
-    assert '"tgchan-writer"' in script
-    assert '"include": WRITER_TOOLS' in script
-    assert 'platform_toolsets["cron"] = ["tgchan-writer"]' in script
+    assert 'os.environ.get("TOOL_SEARCH_MODE", "auto")' in script
+    assert 'platform_toolsets["cron"] = ["tgchan-autopublisher"]' in script
     assert 'platform_toolsets["telegram"] = ["tgchan", "skills", "clarify", "cronjob"]' in script
+    assert '"publish_researched_post"' in script
+    autopublish_block = script.split("AUTOPUBLISH_TOOLS =", 1)[1].split("]", 1)[0]
+    assert '"approve_draft"' not in autopublish_block
+    assert '"save_draft"' not in autopublish_block
     for tool_name in (
         "get_pending",
         "get_archive",
@@ -19,7 +22,6 @@ def test_cron_gets_writer_only_mcp_surface():
         "read_message",
         "web_search",
         "read_url",
-        "save_draft",
     ):
         assert f'"{tool_name}"' in script
 
