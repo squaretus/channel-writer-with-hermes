@@ -23,8 +23,9 @@
 docker compose up -d --build
 docker compose logs -f
 
-# PROD — образы без source-mount'ов, restart: always, standalone-фронт:
-docker compose -f compose.override.production.yaml up -d --build
+# PROD — единственная команда: собрать/поднять стек + health-check backend и сессии listener'а
+# (образы без source-mount'ов, restart: always, standalone-фронт):
+./scripts/deploy-production.sh
 
 # только Postgres (для нативного запуска backend/frontend с хоста):
 docker compose up -d db

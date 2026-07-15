@@ -39,8 +39,14 @@ def upgrade() -> None:
     op.create_unique_constraint("uq_posts_autopublish_key", "posts", ["autopublish_key"])
     op.add_column("posts", sa.Column("owner_message_id", sa.String(100), nullable=True))
 
+    op.add_column(
+        "accounts",
+        sa.Column("listener_heartbeat_at", sa.DateTime(timezone=True), nullable=True),
+    )
+
 
 def downgrade() -> None:
+    op.drop_column("accounts", "listener_heartbeat_at")
     op.drop_column("posts", "owner_message_id")
     op.drop_constraint("uq_posts_autopublish_key", "posts", type_="unique")
     op.drop_column("posts", "autopublish_key")

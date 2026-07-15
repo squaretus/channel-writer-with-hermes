@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...config import settings
 from ...database import get_session
+from ...models.account import Account
 from ...schemas.account import AccountCreate, AccountOut
 from ...services import accounts as accounts_svc
 from ...services import onboarding
@@ -17,7 +18,14 @@ router = APIRouter(prefix="/admin", tags=["accounts"])
 
 @router.get("/accounts", response_model=list[AccountOut])
 async def list_accounts(session: AsyncSession = Depends(get_session)):
-    return await accounts_svc.list_accounts(session)
+    out: list[AccountOut] = []
+    for acc in await accounts_svc.list_accounts(session):
+        eff = accounts_svc.effective_account_status(acc)
+        item = AccountOut.model_validate(acc)
+        item.status = eff.status
+        item.last_error = eff.last_error
+        out.append(item)
+    return out
 
 
 @router.post("/accounts", response_model=AccountOut, status_code=201)
@@ -95,8 +103,14 @@ async def delete_account(account_id: uuid.UUID, session: AsyncSession = Depends(
 
 @router.post("/accounts/{account_id}/reconnect", response_model=AccountOut)
 async def reconnect_account(account_id: uuid.UUID, session: AsyncSession = Depends(get_session)):
-    """Форс переподключения аккаунта: ставит сигнал listener'у (тот переподнимет сессию сразу)."""
-    acc = await accounts_svc.request_reconnect(session, account_id)
+    """Форс переподключения аккаунта: ставит сигнал listener'у (тот переподнимет сессию сразу).
+    Если listener не подаёт свежий heartbeat — переподключать некому, отвечаем 503."""
+    acc = await session.get(Account, account_id)
     if acc is None:
         raise HTTPException(status_code=404, detail="account not found")
-    return acc
+    if accounts_svc.listener_is_stale(acc):
+        raise HTTPException(
+            status_code=503,
+            detail="listener недоступен — переподключение невозможно, пока listener не поднимется",
+        )
+    return await accounts_svc.request_reconnect(session, account_id)

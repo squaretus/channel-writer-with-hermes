@@ -35,3 +35,8 @@ class Account(Base):
     reconnect_requested_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    # Heartbeat listener'а: обновляется каждый reconcile-цикл. API считает аккаунт живым только при
+    # свежем heartbeat — иначе сохранённый online/reconnecting в БД показывается как offline.
+    listener_heartbeat_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )

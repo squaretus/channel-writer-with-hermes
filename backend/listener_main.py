@@ -146,6 +146,30 @@ async def _start_one(acc) -> AccountListener | None:
     return listener
 
 
+_DB_BACKOFF = [1, 2, 5, 10, 30]
+
+
+async def _load_accounts_resilient(state: dict):
+    """Прочитать аккаунты, переживая временную потерю БД (backoff 1,2,5,10,30с). Ошибку логируем
+    ОДИН раз на изменение состояния; None → пропустить цикл, НЕ трогая живые listener'ы (Telethon-
+    клиенты не уничтожаем из-за единичного DB-сбоя)."""
+    for delay in [0, *_DB_BACKOFF]:
+        if delay:
+            await asyncio.sleep(delay)
+        try:
+            async with SessionLocal() as session:
+                accs = await accounts_svc.list_accounts(session)
+            if state.get("db_down"):
+                print("[listener] БД снова доступна")
+                state["db_down"] = False
+            return accs
+        except Exception as e:  # noqa: BLE001
+            if not state.get("db_down"):
+                print(f"[listener] БД недоступна — listener'ы сохраняю, ретрай с backoff: {e}")
+                state["db_down"] = True
+    return None
+
+
 async def main() -> None:
     lock_conn = await _acquire_singleton_lock()
     if lock_conn is None:
@@ -164,6 +188,7 @@ async def main() -> None:
 
     active: dict = {}
     failed: dict = {}
+    db_state: dict = {}
     cooldown = retry_cooldown_cycles(settings.reconnect_retry_interval, settings.reconcile_interval)
     print(
         f"[listener] reconcile-цикл каждые {settings.reconcile_interval}s, "
@@ -172,8 +197,10 @@ async def main() -> None:
     while True:
         tick_failed(failed)
 
-        async with SessionLocal() as session:
-            accounts = await accounts_svc.list_accounts(session)
+        accounts = await _load_accounts_resilient(db_state)
+        if accounts is None:
+            await asyncio.sleep(settings.reconcile_interval)
+            continue
         by_id = {a.id: a for a in accounts}
 
         # Ручной форс из админки: сбрасываем cooldown, снимаем живой listener и гасим флаг —
@@ -225,6 +252,13 @@ async def main() -> None:
             else:
                 attempts = failed.get(acc_id, {}).get("attempts", 0) + 1
                 failed[acc_id] = {"attempts": attempts, "cooldown": cooldown}
+
+        # Heartbeat активных listener'ов — API отличает живую сессию от залипшего reconnecting.
+        try:
+            async with SessionLocal() as session:
+                await accounts_svc.touch_listener_heartbeat(session, list(active.keys()))
+        except Exception:  # noqa: BLE001 — heartbeat вторичен, не рушим цикл
+            pass
 
         await asyncio.sleep(settings.reconcile_interval)
 

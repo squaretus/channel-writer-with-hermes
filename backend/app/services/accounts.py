@@ -3,7 +3,8 @@ from __future__ import annotations
 
 import shutil
 import uuid
-from datetime import datetime, timezone
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from sqlalchemy import select, update
@@ -131,3 +132,46 @@ async def get_or_seed_default(
         session, label=label, bundle_dir=bundle_dir, account_ref=account_ref,
         use_proxy=use_proxy, proxy_type=proxy_type,
     )
+
+
+_HEARTBEAT_MAX_AGE = timedelta(seconds=30)
+_LIVE_STATUSES = {"online", "reconnecting"}
+
+
+@dataclass
+class EffectiveStatus:
+    status: str
+    last_error: str | None
+
+
+def _aware(dt: datetime | None) -> datetime | None:
+    if dt is not None and dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt
+
+
+def listener_is_stale(account: Account, *, now: datetime | None = None) -> bool:
+    """listener не подаёт свежий heartbeat → его считаем недоступным (сессии не живут)."""
+    now = now or datetime.now(timezone.utc)
+    hb = _aware(account.listener_heartbeat_at)
+    return hb is None or now - hb > _HEARTBEAT_MAX_AGE
+
+
+def effective_account_status(account: Account, *, now: datetime | None = None) -> EffectiveStatus:
+    """Эффективный статус: сохранённый online/reconnecting без свежего heartbeat listener'а
+    показывается как offline (иначе UI навсегда залипает на reconnecting при мёртвом listener'е)."""
+    now = now or datetime.now(timezone.utc)
+    if account.status in _LIVE_STATUSES and listener_is_stale(account, now=now):
+        return EffectiveStatus(status="offline", last_error="listener недоступен (нет свежего heartbeat)")
+    return EffectiveStatus(status=account.status, last_error=account.last_error)
+
+
+async def touch_listener_heartbeat(session: AsyncSession, account_ids) -> None:
+    """Обновить heartbeat listener'а у активных аккаунтов (раз в reconcile-цикл)."""
+    ids = list(account_ids or [])
+    if not ids:
+        return
+    await session.execute(
+        update(Account).where(Account.id.in_(ids)).values(listener_heartbeat_at=datetime.now(timezone.utc))
+    )
+    await session.commit()
