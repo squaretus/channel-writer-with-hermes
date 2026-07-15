@@ -1,6 +1,7 @@
 services:
   db:
     image: postgres:16
+    restart: unless-stopped
     env_file: .env
     volumes:
       - tgchan_pg:/var/lib/postgresql/data
@@ -25,6 +26,7 @@ services:
     build: ./backend
     env_file: .env
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    restart: unless-stopped
     volumes:
       - ./backend:/app:cached
       - tgchan_media:/media
@@ -50,6 +52,7 @@ services:
     build: ./backend
     env_file: .env
     command: python listener_main.py
+    restart: unless-stopped
     volumes:
       - ./backend:/app:cached
       - ./parse_tg:/parse_tg
@@ -65,6 +68,7 @@ services:
     build: ./backend
     env_file: .env
     command: python mcp_main.py
+    restart: unless-stopped
     volumes:
       - ./backend:/app:cached
       - tgchan_media:/media:ro
@@ -89,10 +93,12 @@ services:
 
   cloak:
     image: cloakhq/cloakbrowser
+    restart: unless-stopped
     command: cloakserve
 
   qdrant:
     image: qdrant/qdrant:latest
+    restart: unless-stopped
     volumes:
       - tgchan_qdrant:/qdrant/storage
 
@@ -100,6 +106,7 @@ services:
     build: ./backend
     env_file: .env
     command: python -m procrastinate --app=app.tasks.task_app worker
+    restart: unless-stopped
     volumes:
       - ./backend:/app:cached
     extra_hosts:
@@ -116,12 +123,14 @@ services:
 
   searxng:
     image: searxng/searxng:latest
+    restart: unless-stopped
     env_file: .env
     volumes:
       - ./searxng:/etc/searxng:rw
 
   hermes:
     build: ./hermes
+    restart: unless-stopped
     env_file: .env
     volumes:
       - ./hermes/skills:/opt/hermes/skills
@@ -145,6 +154,7 @@ services:
       target: builder
     env_file: .env
     command: npm run dev
+    restart: unless-stopped
     volumes:
       - ./frontend:/app:cached
       - frontend_node_modules:/app/node_modules
@@ -161,6 +171,7 @@ services:
 
   caddy:
     build: ./caddy
+    restart: unless-stopped
     ports:
       - "127.0.0.1:${PORT_EXTERNAL}:80"
     volumes:
