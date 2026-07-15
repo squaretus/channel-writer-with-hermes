@@ -81,7 +81,12 @@ async def publish_researched(
         media_path = next((s["media_path"] for s in sources if s.get("media_path")), None)
     media_path = await _resolve_media_path(mids, media_path)
 
-    validation = validate_autopost(body, sources)
+    validation = validate_autopost(
+        body, sources,
+        min_chars=settings.tg_autopublish_min_chars,
+        max_chars=settings.tg_autopublish_max_chars,
+        require_two_domains=settings.tg_autopublish_require_two_domains,
+    )
     if not validation.ok:
         codes = {e["code"] for e in validation.errors}
         next_action = "rewrite_once" if codes <= _REWRITABLE else "stop_without_post"
@@ -90,6 +95,16 @@ async def publish_researched(
 
     if overlap is not None:
         return {"ok": False, "error": "тема пересекается с недавним постом", "next_action": "stop_without_post", "outcome": "duplicate_topic"}
+
+    if not settings.tg_autopublish_enabled:
+        # Shadow-режим: выбор/research/валидация выполнены, но пост в канал НЕ уходит.
+        return {
+            "ok": True,
+            "outcome": "shadow_would_publish",
+            "shadow": True,
+            "warnings": [w["code"] for w in validation.warnings],
+            "note": "TG_AUTOPUBLISH_ENABLED=false — пост не отправлен (shadow)",
+        }
 
     key = _autopublish_key(body, [s["url"] for s in sources])
     public_text = render_public_post(body, sources)

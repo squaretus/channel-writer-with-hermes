@@ -54,6 +54,7 @@ def _setup(monkeypatch):
     monkeypatch.setattr(registry, "_record_usage", _noop)
     monkeypatch.setattr(settings, "tg_bot_token", "t")
     monkeypatch.setattr(settings, "tg_target_channel", "@ch")
+    monkeypatch.setattr(settings, "tg_autopublish_enabled", True)
 
 
 @pytest.mark.asyncio
@@ -127,6 +128,35 @@ async def test_publish_duplicate_topic_sends_nothing(monkeypatch):
     assert result["ok"] is False
     assert sent == []
     assert result["next_action"] == "stop_without_post"
+
+
+@pytest.mark.asyncio
+async def test_shadow_mode_validates_but_does_not_send(monkeypatch):
+    sent: list = []
+
+    async def _noop(_n):
+        return None
+
+    async def fake_send(text, media):
+        sent.append(text)
+        return SentPost(main_id="9", photo_id=None)
+
+    monkeypatch.setattr(registry, "_record_usage", _noop)
+    monkeypatch.setattr(settings, "tg_bot_token", "t")
+    monkeypatch.setattr(settings, "tg_target_channel", "@ch")
+    monkeypatch.setattr(settings, "tg_autopublish_enabled", False)
+    monkeypatch.setattr(autopublish, "_send_to_channel", fake_send)
+    result = await publish_researched_post(
+        text=GOOD_TEXT,
+        source_message_ids=[],
+        research_refs=await _make_two_refs(),
+        summary="s",
+        topics=["tgchan-e2e-shadow"],
+    )
+    assert result["ok"] is True
+    assert result["shadow"] is True
+    assert result["outcome"] == "shadow_would_publish"
+    assert sent == []
 
 
 @pytest.mark.asyncio

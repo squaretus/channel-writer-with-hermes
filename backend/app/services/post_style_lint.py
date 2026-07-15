@@ -102,9 +102,17 @@ def _paragraphs(text: str) -> list[str]:
     return [p.strip() for p in re.split(r"\n\s*\n", text or "") if p.strip()]
 
 
-def validate_autopost(text: str, sources: list[dict] | None = None) -> AutopostValidation:
+def validate_autopost(
+    text: str,
+    sources: list[dict] | None = None,
+    *,
+    min_chars: int = _MIN_CHARS,
+    max_chars: int = _MAX_CHARS,
+    require_two_domains: bool = True,
+) -> AutopostValidation:
     """Детерминированный quality-gate для автономного поста. Hard errors блокируют публикацию;
-    warnings — нет. Стиль (сила текста) НЕ оценивается — только доказуемые нарушения."""
+    warnings — нет. Пороги длины и требование двух доменов — параметры (обратимые rollout-флаги).
+    Стиль (сила текста) НЕ оценивается — только доказуемые нарушения."""
     from app.services.research_sources import distinct_domains, render_source_footer
     from app.telegram.normalize import is_telegram_url
 
@@ -117,10 +125,10 @@ def validate_autopost(text: str, sources: list[dict] | None = None) -> AutopostV
         result.errors.append({"code": "broken_unicode", "message": warn["message"]})
 
     length = len(body)
-    if length < _MIN_CHARS:
-        result.errors.append({"code": "too_short", "message": f"менее {_MIN_CHARS} знаков"})
-    elif length > _MAX_CHARS:
-        result.errors.append({"code": "too_long", "message": f"более {_MAX_CHARS} знаков"})
+    if length < min_chars:
+        result.errors.append({"code": "too_short", "message": f"менее {min_chars} знаков"})
+    elif length > max_chars:
+        result.errors.append({"code": "too_long", "message": f"более {max_chars} знаков"})
     elif length < _COMPACT_CHARS:
         result.warnings.append({"code": "compact", "message": "900–1199 знаков"})
 
@@ -135,7 +143,7 @@ def validate_autopost(text: str, sources: list[dict] | None = None) -> AutopostV
     srcs = [s for s in (sources or []) if s.get("url")]
     if any(is_telegram_url(s.get("url")) for s in srcs):
         result.errors.append({"code": "telegram_source", "message": "Telegram-URL среди источников"})
-    if len(distinct_domains(srcs)) < 2:
+    if require_two_domains and len(distinct_domains(srcs)) < 2:
         result.errors.append({"code": "insufficient_source_domains", "message": "менее двух внешних доменов"})
 
     if len(re.findall(r"\*\*.+?\*\*", body)) > 3:

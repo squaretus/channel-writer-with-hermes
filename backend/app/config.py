@@ -60,6 +60,14 @@ class Settings(BaseSettings):
     tg_target_channel: str = ""
     tg_home_channel: str = Field("", validation_alias="TELEGRAM_HOME_CHANNEL")
 
+    # Автопубликация (обратимые флаги rollout). enabled=false → shadow: выбор/research/валидация
+    # выполняются, но пост в канал НЕ уходит.
+    tg_autopublish_enabled: bool = False
+    tg_autopublish_require_two_domains: bool = True
+    tg_autopublish_min_chars: int = 900
+    tg_autopublish_max_chars: int = 3200
+    tg_autopublish_allow_text_only: bool = True
+
     cors_origins: str = "http://localhost:3000"
 
     def cors_list(self) -> list[str]:
