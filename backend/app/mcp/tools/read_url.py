@@ -4,6 +4,7 @@ import httpx
 
 from app.config import settings
 from app.mcp.registry import tool
+from app.services.web_media import download_article_image, extract_image_url
 
 _UA = "Mozilla/5.0 (compatible; tgchan-reader/1.0)"
 
@@ -80,10 +81,53 @@ async def _fetch_httpx(url: str) -> str | None:
     return r.text
 
 
+def _domain_of(url: str) -> str:
+    from urllib.parse import urlparse
+
+    host = urlparse(url).netloc.lower().split("@")[-1].split(":")[0]
+    return host[4:] if host.startswith("www.") else host
+
+
+def _parse_published(date) -> "datetime | None":
+    from datetime import datetime, timezone
+
+    if not date:
+        return None
+    try:
+        return datetime.strptime(str(date)[:10], "%Y-%m-%d").replace(tzinfo=timezone.utc)
+    except ValueError:
+        return None
+
+
+async def _save_receipt(url: str, result: dict, image_url: str | None, media_path: str | None) -> None:
+    """Записать research-квитанцию (ResearchRead) и проставить research_ref. Ошибки БД глушим —
+    учёт не должен ронять сам тул (тогда просто нет research_ref)."""
+    try:
+        from app.database import SessionLocal
+        from app.models.research_read import ResearchRead
+
+        row = ResearchRead(
+            url=url,
+            domain=result["domain"],
+            title=(result.get("title") or "")[:300],
+            published_at=_parse_published(result.get("date")),
+            image_url=image_url,
+            media_path=media_path,
+        )
+        async with SessionLocal() as session:
+            session.add(row)
+            await session.commit()
+            await session.refresh(row)
+        result["research_ref"] = str(row.id)
+    except Exception:  # noqa: BLE001
+        pass
+
+
 @tool(category="Сбор/лента")
-async def read_url(url: str) -> dict:
-    """Скачай страницу и верни чистый текст статьи: {ok, title, date, text} — факты для поста
-    после web_search. Смотри date: статью старше ~3 месяцев не выдавай за свежую новость."""
+async def read_url(url: str, include_image: bool = False) -> dict:
+    """Скачай статью → {ok, title, date, text, domain, image_url, research_ref}. research_ref
+    подтверждает прочтение (нужен для источников поста). include_image=true — скачать картинку
+    статьи (media_path). Статью старше ~3 месяцев не выдавай за свежую (смотри date)."""
     from app.services.net_guard import UnsafeUrlError, assert_public_url_async
     from app.telegram.normalize import is_telegram_url
 
@@ -105,4 +149,17 @@ async def read_url(url: str) -> dict:
         html = await _fetch_httpx(url)
     if html is None:
         return {"ok": False, "error": "не удалось скачать страницу (cloak и httpx недоступны/заблокированы)"}
-    return _extract_article(html, url)
+
+    result = _extract_article(html, url)
+    if not result.get("ok"):
+        return result
+
+    result["canonical_url"] = url
+    result["domain"] = _domain_of(url)
+    image_url = extract_image_url(html, url)
+    result["image_url"] = image_url
+    if include_image and image_url:
+        result["media_path"] = await download_article_image(image_url, media_dir=settings.media_dir)
+
+    await _save_receipt(url, result, image_url, result.get("media_path"))
+    return result
