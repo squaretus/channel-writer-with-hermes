@@ -137,6 +137,38 @@ async def test_save_draft_reports_owner_notified(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_save_draft_success_requires_current_run_to_stop(monkeypatch):
+    """Успешное сохранение завершает автономный проход: слабая модель не идёт в edit/get/publish."""
+    from app.mcp.tools import save_draft as sd
+
+    _patch_db(monkeypatch, None)
+    res = await sd.save_draft("Русский текст черновика")
+
+    assert res["ok"] is True
+    assert res["next_action"] == "stop"
+    assert res["draft_finalized_for_this_run"] is True
+
+
+@pytest.mark.asyncio
+async def test_save_draft_rejects_english_before_database(monkeypatch):
+    """Полностью английская генерация → отказ до резолва картинки и БД, а не плохой черновик."""
+    from app.mcp.tools import save_draft as sd
+
+    async def boom_resolve(*_a, **_k):
+        raise AssertionError("границы БД/медиа не должны вызываться для нерусского текста")
+
+    monkeypatch.setattr(sd, "_resolve_media_path", boom_resolve)
+    res = await sd.save_draft(
+        "Jamie Dimon warns: AI makes cyber threats far worse\n\n"
+        "Businesses should strengthen cyber defenses now."
+    )
+
+    assert res["ok"] is False
+    assert res["validation_errors"][0]["code"] == "non_russian_text"
+    assert res["next_action"] == "rewrite_in_russian_then_save_once"
+
+
+@pytest.mark.asyncio
 async def test_save_draft_returns_cjk_style_warning(monkeypatch):
     """CJK-символ внутри русского слова → style_warnings (объективный Unicode-артефакт, не вкусовщина)"""
     from app.mcp.tools import save_draft as sd

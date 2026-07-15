@@ -1,39 +1,47 @@
 @import "tailwindcss";
 
 @theme {
-  --color-bg: #0a0d13;
-  --color-bg-secondary: #10141d;
-  --color-bg-tertiary: #191f2c;
-  --color-border-subtle: #232b3b;
+  /* Aurora mix: фон #08111a-#152435 · A1 индиго #818cf8 · A2 янтарь #f59e0b · A3 роза #fb7185 */
+  --color-bg: #08111a;
+  --color-bg-secondary: #0e1926;
+  --color-bg-tertiary: #152435;
+  --color-border-subtle: #22384f;
 
-  --color-text-primary: #e9eef7;
-  --color-text-secondary: #97a3b8;
-  --color-text-tertiary: #5d6a80;
+  --color-text-primary: #e6f1f8;
+  --color-text-secondary: #8fa8bd;
+  --color-text-tertiary: #5a7286;
 
-  --color-accent: #3aa8f5;
-  --color-on-accent: #06121f;
+  /* A1 — основной бренд-акцент (кнопки, активный пункт, ссылки, ring) */
+  --color-accent: #818cf8;
+  --color-on-accent: #0f0a2e;
+  /* A2 — вторичный (Live-тумблер, активный фильтр, «второстепенные» акценты) */
+  --color-accent-2: #f59e0b;
+  --color-on-accent-2: #1c1206;
+  /* A3 — третичный (бейджи, счётчики, выделения) */
+  --color-accent-3: #fb7185;
+  --color-on-accent-3: #2a0b12;
 
-  --color-st-pending: #f2b750;
-  --color-st-rejected: #6b7688;
+  --color-st-pending: #fbbf24;
+  --color-st-rejected: #64768c;
   --color-st-posted: #37d39a;
   --color-st-archived: #8b93f8;
   --color-danger: #f2726f;
 
-  --color-primary: #3aa8f5;
-  --color-primary-foreground: #06121f;
-  --color-secondary: #191f2c;
-  --color-secondary-foreground: #e9eef7;
+  --color-primary: #818cf8;
+  --color-primary-foreground: #0f0a2e;
+  --color-secondary: #152435;
+  --color-secondary-foreground: #e6f1f8;
   --color-destructive: #f2726f;
-  --color-destructive-foreground: #0a0d13;
-  --color-muted: #191f2c;
-  --color-muted-foreground: #97a3b8;
-  --color-popover: #10141d;
-  --color-popover-foreground: #e9eef7;
-  --color-background: #0a0d13;
-  --color-foreground: #e9eef7;
-  --color-border: #232b3b;
-  --color-input: #232b3b;
-  --color-ring: #3aa8f5;
+  --color-destructive-foreground: #0f0a2e;
+  --color-muted: #152435;
+  --color-muted-foreground: #8fa8bd;
+  --color-popover: #0e1926;
+  --color-popover-foreground: #e6f1f8;
+  --color-background: #08111a;
+  --color-foreground: #e6f1f8;
+  --color-border: #22384f;
+  --color-input: #22384f;
+  --color-ring: #818cf8;
 
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-display: var(--font-space-grotesk), var(--font-inter), sans-serif;

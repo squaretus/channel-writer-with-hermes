@@ -84,6 +84,15 @@ log "config.yaml = $CFG"
 MCP_URL="$MCP_URL" CFG="$CFG" python3 - <<'PY' || log "WARN: mcp inject"
 import os, yaml
 path, url = os.environ["CFG"], os.environ["MCP_URL"]
+WRITER_TOOLS = [
+    "get_pending",
+    "get_archive",
+    "recent_posts",
+    "read_message",
+    "web_search",
+    "read_url",
+    "save_draft",
+]
 data = {}
 if os.path.exists(path):
     with open(path) as f:
@@ -92,6 +101,17 @@ data.setdefault("mcp_servers", {})["tgchan"] = {
     "url": url,
     "tools": {"prompts": False, "resources": False},
 }
+data["mcp_servers"]["tgchan-writer"] = {
+    "url": url,
+    "tools": {
+        "include": WRITER_TOOLS,
+        "prompts": False,
+        "resources": False,
+    },
+}
+platform_toolsets = data.setdefault("platform_toolsets", {})
+platform_toolsets["cron"] = ["tgchan-writer"]
+platform_toolsets["telegram"] = ["tgchan", "skills", "clarify", "cronjob"]
 data.setdefault("tools", {})["tool_search"] = {
     "enabled": os.environ.get("TOOL_SEARCH_MODE", "auto"),
     "threshold_pct": 10,
@@ -106,34 +126,37 @@ data.setdefault("agent", {})["disabled_toolsets"] = [
 with open(path, "w") as f:
     yaml.safe_dump(data, f, sort_keys=False, allow_unicode=True)
 print("[hermes-init] mcp_servers.tgchan =", url,
-      "| disabled_toolsets применён | tool_search =", data["tools"]["tool_search"]["enabled"])
+      "| cron MCP allowlist = tgchan-writer | disabled_toolsets применён | tool_search =",
+      data["tools"]["tool_search"]["enabled"])
 PY
 
 log "=== mcp test tgchan ==="; hermes mcp test tgchan 2>&1 | head -30 || true
 
-CRON_SEEDED="${HERMES_HOME}/cron/.seeded"
-if [ ! -e "$CRON_SEEDED" ]; then
-  if [ -n "${TG_TARGET_CHANNEL:-}" ] && [ -f /opt/hermes/pipeline-prompt.txt ]; then
-    if hermes cron list 2>/dev/null | grep -q "tgchan-pipeline"; then
-      log "cron tgchan-pipeline уже есть"
-    else
-      hermes cron create "${TG_PIPELINE_SCHEDULE:-every 3h}" "$(cat /opt/hermes/pipeline-prompt.txt)" \
-        --name tgchan-pipeline --deliver telegram \
-        && log "cron tgchan-pipeline создан (${TG_PIPELINE_SCHEDULE:-every 3h})" || log "WARN: cron create"
-    fi
+sync_cron_job() {
+  local name="$1" schedule="$2" prompt_path="$3" skill="$4"
+  local prompt
+  prompt="$(cat "$prompt_path")"
+
+  if hermes cron list 2>/dev/null | grep -Fq "$name"; then
+    hermes cron edit "$name" --schedule "$schedule" --prompt "$prompt" --skill "$skill" \
+      --deliver telegram \
+      && log "cron $name обновлён ($schedule, skill=$skill)" \
+      || log "WARN: cron $name edit"
+  else
+    hermes cron create "$schedule" "$prompt" --name "$name" --skill "$skill" \
+      --deliver telegram \
+      && log "cron $name создан ($schedule, skill=$skill)" \
+      || log "WARN: cron $name create"
   fi
-  if [ -n "${TG_TARGET_CHANNEL:-}" ] && [ -f /opt/hermes/retro-prompt.txt ]; then
-    if hermes cron list 2>/dev/null | grep -q "tgchan-retro"; then
-      log "cron tgchan-retro уже есть"
-    else
-      hermes cron create "${TG_RETRO_SCHEDULE:-every 24h}" "$(cat /opt/hermes/retro-prompt.txt)" \
-        --name tgchan-retro --deliver telegram \
-        && log "cron tgchan-retro создан (${TG_RETRO_SCHEDULE:-every 24h})" || log "WARN: cron retro create"
-    fi
-  fi
-  touch "$CRON_SEEDED" 2>/dev/null || true
-else
-  log "cron уже засеян (маркер .seeded) — сидинг пропущен, авторитет у jobs.json на томе"
+}
+
+if [ -n "${TG_TARGET_CHANNEL:-}" ]; then
+  [ ! -f /opt/hermes/pipeline-prompt.txt ] || sync_cron_job \
+    "tgchan-pipeline" "${TG_PIPELINE_SCHEDULE:-every 3h}" \
+    /opt/hermes/pipeline-prompt.txt "news-post-writer"
+  [ ! -f /opt/hermes/retro-prompt.txt ] || sync_cron_job \
+    "tgchan-retro" "${TG_RETRO_SCHEDULE:-every 24h}" \
+    /opt/hermes/retro-prompt.txt "retro-post-writer"
 fi
 
 log "запускаю gateway (foreground)…"

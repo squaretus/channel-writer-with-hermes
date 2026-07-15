@@ -65,7 +65,7 @@ export function TokensChart({
                   </linearGradient>
                 ))}
               </defs>
-              <CartesianGrid vertical={false} strokeDasharray="4" stroke="#232b3b" />
+              <CartesianGrid vertical={false} strokeDasharray="4" stroke="var(--color-border-subtle)" />
               <XAxis
                 dataKey="ts"
                 tickFormatter={(ts: string) => formatBucket(ts, data.bucket)}
