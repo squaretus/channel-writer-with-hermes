@@ -85,10 +85,11 @@ async def publish_researched(
     if not validation.ok:
         codes = {e["code"] for e in validation.errors}
         next_action = "rewrite_once" if codes <= _REWRITABLE else "stop_without_post"
-        return {"ok": False, "errors": validation.errors, "next_action": next_action}
+        outcome = "insufficient_sources" if (codes & {"insufficient_source_domains", "telegram_source"}) else "quality_gate_failed"
+        return {"ok": False, "errors": validation.errors, "next_action": next_action, "outcome": outcome}
 
     if overlap is not None:
-        return {"ok": False, "error": "тема пересекается с недавним постом", "next_action": "stop_without_post"}
+        return {"ok": False, "error": "тема пересекается с недавним постом", "next_action": "stop_without_post", "outcome": "duplicate_topic"}
 
     key = _autopublish_key(body, [s["url"] for s in sources])
     public_text = render_public_post(body, sources)
@@ -103,7 +104,7 @@ async def publish_researched(
             )
         post_id = post.id
     except IntegrityError:
-        return {"ok": False, "error": "этот пост уже опубликован (autopublish_key)", "next_action": "stop_without_post"}
+        return {"ok": False, "error": "этот пост уже опубликован (autopublish_key)", "next_action": "stop_without_post", "outcome": "duplicate_topic"}
 
     try:
         sent = await _send_to_channel(public_text, media_path)
@@ -113,10 +114,11 @@ async def publish_researched(
             if p is not None:
                 p.status = "failed"
                 await session.commit()
-        return {"ok": False, "error": f"отправка не удалась: {e}", "next_action": "stop_without_post"}
+        return {"ok": False, "error": f"отправка не удалась: {e}", "next_action": "stop_without_post", "outcome": "publish_failed"}
 
     result: dict = {
         "ok": True,
+        "outcome": "published",
         "url": _channel_post_url(channel, sent.main_id),
         "external_id": sent.main_id,
         "has_media": sent.photo_id is not None,

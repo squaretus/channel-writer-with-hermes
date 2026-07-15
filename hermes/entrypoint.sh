@@ -139,12 +139,12 @@ sync_cron_job() {
 
   if hermes cron list 2>/dev/null | grep -Fq "$name"; then
     hermes cron edit "$name" --schedule "$schedule" --prompt "$prompt" --skill "$skill" \
-      --deliver telegram \
+      --deliver local \
       && log "cron $name обновлён ($schedule, skill=$skill)" \
       || log "WARN: cron $name edit"
   else
     hermes cron create "$schedule" "$prompt" --name "$name" --skill "$skill" \
-      --deliver telegram \
+      --deliver local \
       && log "cron $name создан ($schedule, skill=$skill)" \
       || log "WARN: cron $name create"
   fi
@@ -153,7 +153,7 @@ sync_cron_job() {
 if [ -n "${TG_TARGET_CHANNEL:-}" ]; then
   [ ! -f /opt/hermes/pipeline-prompt.txt ] || sync_cron_job \
     "tgchan-pipeline" "${TG_PIPELINE_SCHEDULE:-every 3h}" \
-    /opt/hermes/pipeline-prompt.txt "news-post-writer"
+    /opt/hermes/pipeline-prompt.txt "news-autopublisher"
   [ ! -f /opt/hermes/retro-prompt.txt ] || sync_cron_job \
     "tgchan-retro" "${TG_RETRO_SCHEDULE:-every 24h}" \
     /opt/hermes/retro-prompt.txt "retro-post-writer"

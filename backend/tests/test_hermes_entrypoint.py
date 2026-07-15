@@ -33,5 +33,7 @@ def test_managed_cron_jobs_are_updated_and_skills_attached_on_every_start():
     assert "sync_cron_job" in script
     assert 'hermes cron edit "$name"' in script
     assert '--skill "$skill"' in script
-    assert 'news-post-writer' in script
+    assert '--deliver local' in script
+    assert '--deliver telegram' not in script
+    assert 'news-autopublisher' in script
     assert 'retro-post-writer' in script
