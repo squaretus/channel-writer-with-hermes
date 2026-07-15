@@ -48,9 +48,14 @@ docker compose up -d db
 - **Frontend UI = shadcn/OriginUI на Tailwind v4.** Компоненты — в `src/components/ui/` (`button`,
   `dropdown-menu`, `Switch`…), в стиле 21st.dev. В `globals.css` есть slug shadcn-токенов
   (`--color-primary/secondary/destructive/muted/popover/border/input/ring/foreground…`), замапленный
-  на тёмную палитру → вставки с 21st.dev заводятся почти как есть. **ВАЖНО:** бренд-азур — это `accent`
-  (`text-accent`, `bg-accent/15`), а shadcn-нейтральный «accent» (hover/highlight) в компонентах
-  заменяй на `muted` — иначе конфликт (ghost/outline позеленеют азуром). Новые кнопки — через `Button`
+  на тёмную палитру → вставки с 21st.dev заводятся почти как есть. **Палитра — «Aurora mix» (тёмная):**
+  фон сине-зелёный (`--color-bg` `#08111a` … `--color-bg-tertiary`), три бренд-акцента —
+  **A1 индиго `#818cf8`** (`--color-accent`/`--color-primary`/`ring`: кнопки, активный пункт меню,
+  ссылки), **A2 янтарь `#f59e0b`** (`--color-accent-2`: тумблеры `Switch`, вторичные акценты),
+  **A3 роза `#fb7185`** (`--color-accent-3`: бейджи/выделения). Серии дашборда `/usage` — своя палитра
+  из этих же тонов (`useUsageSummary.SERIES_COLORS`). **ВАЖНО:** бренд-акцент — это `accent` (`text-accent`,
+  `bg-accent/15`), а shadcn-нейтральный «accent» (hover/highlight) в компонентах заменяй на `muted` —
+  иначе конфликт (ghost/outline красятся брендом). Новые кнопки — через `Button`
   (`variant` default/secondary/outline/ghost/destructive/link, `asChild`).
 - **Списки — клиентская пагинация** через `components/ui/Pagination.tsx` (контролируемый:
   `page`/`pageSize` в стейте страницы, срез массива на месте). Показываем, когда элементов больше

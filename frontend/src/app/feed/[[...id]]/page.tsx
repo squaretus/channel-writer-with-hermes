@@ -15,7 +15,6 @@ import { PAGINATION_THRESHOLD, usePagedSlice } from "@/lib/use-paged-slice";
 import { MessageDialog } from "@/components/MessageDialog";
 import { NotFoundDialog } from "@/components/NotFoundDialog";
 import { PageHeader } from "@/components/PageHeader";
-import { messageStatusColor } from "@/components/StatusPill";
 import { StatusFilter } from "@/components/StatusFilter";
 import { StatusSelect } from "@/components/StatusSelect";
 import { TimeRangePicker } from "@/components/TimeRangePicker";
@@ -194,10 +193,7 @@ export default function FeedPage() {
                   onClick={() => route.open(m.id)}
                   className="group cursor-pointer border-t border-border-subtle align-top transition-colors hover:bg-bg-tertiary/40"
                 >
-                  <td
-                    className="py-3 pl-4 pr-3 whitespace-nowrap"
-                    style={{ boxShadow: `inset 3px 0 0 ${messageStatusColor(m.status)}` }}
-                  >
+                  <td className="py-3 pl-4 pr-3 whitespace-nowrap">
                     <div className="font-medium text-text-primary">{m.channel_title}</div>
                     <div className="mt-0.5 font-mono text-[11px] text-text-tertiary">{m.channel_key}</div>
                   </td>

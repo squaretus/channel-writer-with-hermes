@@ -1,7 +1,7 @@
-"""Objective post text linting for machine artifacts.
+"""Objective post text checks for machine artifacts and channel language.
 
 This module intentionally does not judge editorial taste. It only catches objective
-Unicode artifacts that should never appear accidentally in Russian Telegram posts.
+failures that should never appear accidentally in Russian Telegram posts.
 """
 from __future__ import annotations
 
@@ -18,6 +18,27 @@ _CJK_RE = re.compile(
     "가-힯"
     "]+"
 )
+_CYRILLIC_RE = re.compile(r"[А-Яа-яЁё]")
+_MIN_CYRILLIC_SHARE = 0.30
+
+
+def validate_post_language(text: str) -> list[dict[str, str]]:
+    """Reject text that is not substantially Russian without policing loanwords.
+
+    Product names, people, URLs and short English terms remain valid inside a Russian
+    post. The deliberately low threshold only blocks obvious wrong-language output.
+    """
+    letters = [char for char in (text or "") if char.isalpha()]
+    cyrillic_count = len(_CYRILLIC_RE.findall(text or ""))
+    cyrillic_share = cyrillic_count / len(letters) if letters else 0.0
+    if cyrillic_count and cyrillic_share >= _MIN_CYRILLIC_SHARE:
+        return []
+    return [
+        {
+            "code": "non_russian_text",
+            "message": "Черновик должен быть написан по-русски",
+        }
+    ]
 
 
 def lint_post_text(text: str) -> list[dict[str, str]]:

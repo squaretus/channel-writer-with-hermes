@@ -137,4 +137,6 @@ async def test_save_draft_returns_existing_draft_without_create_or_notify(monkey
     assert res["draft_id"] == str(dup_post.id)
     assert res["has_media"] is True
     assert res["owner_notified"] is False
+    assert res["next_action"] == "stop"
+    assert res["draft_finalized_for_this_run"] is True
     assert calls == {"create": 0, "notify": 0}

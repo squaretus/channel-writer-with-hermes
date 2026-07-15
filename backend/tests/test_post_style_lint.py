@@ -1,4 +1,4 @@
-from app.services.post_style_lint import lint_post_text
+from app.services.post_style_lint import lint_post_text, validate_post_language
 
 
 def test_lint_detects_cjk_inside_russian_word():
@@ -22,3 +22,26 @@ def test_lint_does_not_flag_editorial_phrases():
     text = "Почему это важно: это не баг, а фича. История иллюстрирует фундаментальное противоречие."
 
     assert lint_post_text(text) == []
+
+
+def test_language_validation_rejects_fully_english_post():
+    text = (
+        "Jamie Dimon warns: AI makes cyber threats far worse\n\n"
+        "The warning underscores the need for businesses to strengthen cyber defenses now."
+    )
+
+    assert validate_post_language(text) == [
+        {
+            "code": "non_russian_text",
+            "message": "Черновик должен быть написан по-русски",
+        }
+    ]
+
+
+def test_language_validation_allows_english_names_inside_russian_post():
+    text = (
+        "OpenAI представила GPT-5.6\n\n"
+        "Компания обновила модель и отдельно описала изменения для разработчиков."
+    )
+
+    assert validate_post_language(text) == []

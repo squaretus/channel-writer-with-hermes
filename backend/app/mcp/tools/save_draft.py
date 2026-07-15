@@ -13,7 +13,7 @@ from app.mcp.helpers import (
 from app.mcp.registry import tool
 from app.services import post_actions
 from app.services import posts as posts_svc
-from app.services.post_style_lint import lint_post_text
+from app.services.post_style_lint import lint_post_text, validate_post_language
 
 
 @tool(category="Черновики/одобрение")
@@ -27,20 +27,30 @@ async def save_draft(
 ) -> dict:
     """Сохрани ЧЕРНОВИК поста на одобрение владельца (НЕ публикует!).
 
-    Владелец получит черновик в личку АВТОМАТИЧЕСКИ — НЕ перепечатывай пост, отчитайся коротко
-    (тема, draft_id, картинка по has_media). Дальше: «ок» → approve_draft(draft_id),
-    правки → edit_draft, отказ → reject_draft.
+    Владелец получит черновик в личку автоматически. При ok=true текущий автономный проход
+    ЗАВЕРШЁН: немедленно остановись. Не вызывай после этого save_draft, get_draft, edit_draft,
+    approve_draft, reject_draft или publish и не перепечатывай пост, тему либо draft_id.
+    Даже owner_notified=false не разрешает дополнительные инструменты: можно лишь одной строкой
+    сообщить, что авто-превью не доставлено.
     Обязателен только text — чистый текст поста. media_path — картинка из новости; источники —
     source_message_ids=[id, ...]. Для памяти ЗАПОЛНЯЙ summary (1-2 фразы) и topics (теги: люди/компании/
     темы) — по ним recent_posts/find_posts ловят дубли и связывают события. Возвращает draft_id,
-    has_media (про фото — строго по этому полю), owner_notified (false → покажи пост владельцу сам) и
-    warning, если тема уже была недавно."""
+    has_media (про фото — строго по этому полю), owner_notified и warning, если тема уже была
+    недавно. next_action=stop — обязательное завершение текущего прохода."""
     from app.telegram.normalize import strip_for_channel
 
     text = strip_for_channel(text)
     too_long = post_actions.channel_text_too_long(text)
     if too_long:
         return {"ok": False, "error": too_long}
+    language_errors = validate_post_language(text)
+    if language_errors:
+        return {
+            "ok": False,
+            "error": language_errors[0]["message"],
+            "validation_errors": language_errors,
+            "next_action": "rewrite_in_russian_then_save_once",
+        }
     style_warnings = lint_post_text(text)
 
     mids = _parse_source_ids(source_message_id, source_message_ids)
@@ -56,6 +66,8 @@ async def save_draft(
                 "draft_id": str(dup.id),
                 "has_media": bool(posts_svc.draft_media_path(dup)),
                 "owner_notified": False,
+                "next_action": "stop",
+                "draft_finalized_for_this_run": True,
                 "note": "идентичный черновик только что создан — не дублирую (владельцу уже отправлено)",
             }
         urls = await _source_urls(session, mids)
@@ -73,6 +85,8 @@ async def save_draft(
         "has_media": bool(media_path),
         "media_path": media_path,
         "owner_notified": notified,
+        "next_action": "stop",
+        "draft_finalized_for_this_run": True,
     }
     if overlap is not None:
         result["warning"] = _overlap_warning(overlap)

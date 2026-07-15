@@ -14,8 +14,8 @@ export function Switch({ className, ...props }: SwitchProps) {
         className={cn(
           "relative flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors duration-200",
           "border-border-subtle bg-bg-tertiary",
-          "group-data-[selected]:border-accent group-data-[selected]:bg-accent",
-          "group-data-[focus-visible]:ring-2 group-data-[focus-visible]:ring-accent/40 group-data-[focus-visible]:ring-offset-2 group-data-[focus-visible]:ring-offset-bg",
+          "group-data-[selected]:border-accent-2 group-data-[selected]:bg-accent-2",
+          "group-data-[focus-visible]:ring-2 group-data-[focus-visible]:ring-accent-2/40 group-data-[focus-visible]:ring-offset-2 group-data-[focus-visible]:ring-offset-bg",
           "group-data-[disabled]:opacity-50",
         )}
       >

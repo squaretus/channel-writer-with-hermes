@@ -160,12 +160,12 @@ export function TimeRangePicker({ value, onChange, className }: Props) {
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
       <Popover.Trigger asChild>
-        <Button variant="secondary" className={cn("gap-2 font-normal", className)}>
-          <Clock size={14} className="text-text-tertiary" />
-          <span className="text-text-primary">{describeTrigger(value)}</span>
+        <Button variant="default" className={cn("gap-2 font-normal", className)}>
+          <Clock size={14} className="opacity-80" />
+          <span>{describeTrigger(value)}</span>
           <ChevronDown
             size={14}
-            className={cn("text-text-tertiary transition-transform", open && "rotate-180")}
+            className={cn("opacity-80 transition-transform", open && "rotate-180")}
           />
         </Button>
       </Popover.Trigger>
