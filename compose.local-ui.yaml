@@ -1,0 +1,11 @@
+# Локальная разработка UI: бэкенд в Docker с проброшенным портом 8000,
+# фронтенд запускается нативно (npm run dev) и проксирует /api → localhost:8000.
+# Гермес/листенер/воркер/mcp не поднимаются.
+# Использование: docker compose -f compose.yaml -f compose.local-ui.yaml up -d db backend
+services:
+  backend:
+    ports:
+      - "127.0.0.1:8000:8000"
+  db:
+    ports:
+      - "127.0.0.1:5432:5432"

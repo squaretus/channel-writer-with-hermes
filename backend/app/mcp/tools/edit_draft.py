@@ -27,5 +27,5 @@ async def edit_draft(text: str, draft_id: str | None = None) -> dict:
         has_media = bool(posts_svc.draft_media_path(draft))
         did = draft.id
         summary = draft.summary or ""
-    notified = await _notify_owner_draft(did, text, has_media, urls, summary=summary, edited=True)
-    return {"ok": True, "draft_id": str(did), "owner_notified": notified}
+    owner_message_id = await _notify_owner_draft(did, text, has_media, urls, summary=summary, edited=True)
+    return {"ok": True, "draft_id": str(did), "owner_notified": owner_message_id is not None}

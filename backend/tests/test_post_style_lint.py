@@ -45,3 +45,20 @@ def test_language_validation_allows_english_names_inside_russian_post():
     )
 
     assert validate_post_language(text) == []
+
+
+def test_autopost_rejects_visible_editorial_scaffold():
+    from app.services.post_style_lint import validate_autopost
+
+    result = validate_autopost("**Заголовок**\n\nВнутренний редакторский каркас:\n- событие")
+    assert "visible_scaffold" in {e["code"] for e in result.errors}
+
+
+def test_autopost_requires_two_domains_and_enough_substance():
+    from app.services.post_style_lint import validate_autopost
+
+    result = validate_autopost(
+        "**Коротко**\n\nОдна сухая фраза.",
+        sources=[{"url": "https://one.example/a", "title": "One", "kind": "primary"}],
+    )
+    assert {"too_short", "insufficient_source_domains"} <= {e["code"] for e in result.errors}

@@ -17,7 +17,7 @@ def _account_ns(**over):
     base = dict(
         id=uuid7(), label="acc", account_ref="123", use_proxy=False, proxy_type="",
         status="online", last_error=None, tg_user_id=None, tg_username=None,
-        reconnect_requested_at=None,
+        reconnect_requested_at=None, listener_heartbeat_at=datetime.now(timezone.utc),
         added_at=datetime.now(timezone.utc), updated_at=datetime.now(timezone.utc),
     )
     base.update(over)
@@ -96,3 +96,11 @@ def test_reconnect_endpoint_marks_reconnecting():
     body = r.json()
     assert body["status"] == "reconnecting"
     assert body["last_error"] is None
+
+
+def test_reconnect_rejects_when_listener_is_stale():
+    """Нет свежего heartbeat listener'а → 503: переподключать некому."""
+    acc = _account_ns(status="reconnecting", listener_heartbeat_at=None)
+    r = _client(acc).post(f"/admin/accounts/{acc.id}/reconnect")
+    assert r.status_code == 503
+    assert "listener" in r.json()["detail"]

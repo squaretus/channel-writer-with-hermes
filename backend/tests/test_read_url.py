@@ -160,3 +160,36 @@ async def test_read_url_both_down_is_error(monkeypatch):
     res = await m.read_url("https://example.com/a")
     assert res["ok"] is False
     assert "не удалось скачать" in res["error"]
+
+
+_OG_HTML = (
+    '<html><head><meta property="og:image" content="https://cdn.example.com/lead.jpg">'
+    "<title>Заголовок тестовой статьи</title></head><body><article>"
+    "<h1>Заголовок тестовой статьи</h1>"
+    "<p>Компания представила новую модель, которая обрабатывает запросы значительно быстрее "
+    "предыдущего поколения и потребляет меньше памяти. Архитектура переработана с нуля.</p>"
+    "<p>Ключевое улучшение — новый механизм кэширования, снижающий задержку в среднем на сорок "
+    "процентов на реальных нагрузках. Публичный релиз запланирован на следующий квартал.</p>"
+    "</article></body></html>"
+)
+
+
+@pytest.mark.asyncio
+async def test_read_url_include_image_returns_local_media_path(monkeypatch):
+    """include_image=true: read_url извлекает og:image, скачивает медиа и выдаёт research_ref (e2e — нужна БД)."""
+    from app.mcp.tools import read_url as read_url_module
+
+    _patch_record(monkeypatch)
+
+    async def fake_article_html(_url):
+        return _OG_HTML
+
+    async def fake_download(url, *, media_dir, max_bytes=8_000_000):
+        return "/media/web_abc/0.jpg"
+
+    monkeypatch.setattr(read_url_module, "_fetch_cloak", fake_article_html)
+    monkeypatch.setattr(read_url_module, "download_article_image", fake_download)
+    result = await read_url_module.read_url("https://example.com/story", include_image=True)
+    assert result["image_url"] == "https://cdn.example.com/lead.jpg"
+    assert result["media_path"] == "/media/web_abc/0.jpg"
+    assert result["research_ref"]

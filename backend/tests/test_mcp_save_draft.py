@@ -45,7 +45,7 @@ def _patch_db(monkeypatch, resolved_media_path, notified=True):
         return []
 
     async def fake_notify(*_a, **_k):
-        return notified
+        return "901" if notified else None
 
     async def fake_dup(*_a, **_k):
         return None

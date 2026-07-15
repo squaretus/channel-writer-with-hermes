@@ -14,6 +14,7 @@ _EXPECTED = {
     "recent_posts": "Сбор/лента",
     "find_posts": "Сбор/лента",
     "publish": "Публикация",
+    "publish_researched_post": "Публикация",
     "delete_post": "Публикация",
     "edit_post": "Публикация",
     "get_post_info": "Публикация",
@@ -35,7 +36,7 @@ def _tools():
 
 
 def test_registry_has_exactly_expected_tools():
-    """Ровно 24 тула, набор имён совпадает — ничего не потеряли и не добавили лишнего."""
+    """Ровно 25 тулов, набор имён совпадает — ничего не потеряли и не добавили лишнего."""
     names = {t.name for t in _tools()}
     assert names == set(_EXPECTED)
 

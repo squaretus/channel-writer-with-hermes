@@ -84,14 +84,14 @@ log "config.yaml = $CFG"
 MCP_URL="$MCP_URL" CFG="$CFG" python3 - <<'PY' || log "WARN: mcp inject"
 import os, yaml
 path, url = os.environ["CFG"], os.environ["MCP_URL"]
-WRITER_TOOLS = [
+AUTOPUBLISH_TOOLS = [
     "get_pending",
     "get_archive",
     "recent_posts",
     "read_message",
     "web_search",
     "read_url",
-    "save_draft",
+    "publish_researched_post",
 ]
 data = {}
 if os.path.exists(path):
@@ -101,16 +101,16 @@ data.setdefault("mcp_servers", {})["tgchan"] = {
     "url": url,
     "tools": {"prompts": False, "resources": False},
 }
-data["mcp_servers"]["tgchan-writer"] = {
+data["mcp_servers"]["tgchan-autopublisher"] = {
     "url": url,
     "tools": {
-        "include": WRITER_TOOLS,
+        "include": AUTOPUBLISH_TOOLS,
         "prompts": False,
         "resources": False,
     },
 }
 platform_toolsets = data.setdefault("platform_toolsets", {})
-platform_toolsets["cron"] = ["tgchan-writer"]
+platform_toolsets["cron"] = ["tgchan-autopublisher"]
 platform_toolsets["telegram"] = ["tgchan", "skills", "clarify", "cronjob"]
 data.setdefault("tools", {})["tool_search"] = {
     "enabled": os.environ.get("TOOL_SEARCH_MODE", "auto"),
@@ -126,7 +126,7 @@ data.setdefault("agent", {})["disabled_toolsets"] = [
 with open(path, "w") as f:
     yaml.safe_dump(data, f, sort_keys=False, allow_unicode=True)
 print("[hermes-init] mcp_servers.tgchan =", url,
-      "| cron MCP allowlist = tgchan-writer | disabled_toolsets применён | tool_search =",
+      "| cron MCP allowlist = tgchan-autopublisher | disabled_toolsets применён | tool_search =",
       data["tools"]["tool_search"]["enabled"])
 PY
 
@@ -139,12 +139,12 @@ sync_cron_job() {
 
   if hermes cron list 2>/dev/null | grep -Fq "$name"; then
     hermes cron edit "$name" --schedule "$schedule" --prompt "$prompt" --skill "$skill" \
-      --deliver telegram \
+      --deliver local \
       && log "cron $name обновлён ($schedule, skill=$skill)" \
       || log "WARN: cron $name edit"
   else
     hermes cron create "$schedule" "$prompt" --name "$name" --skill "$skill" \
-      --deliver telegram \
+      --deliver local \
       && log "cron $name создан ($schedule, skill=$skill)" \
       || log "WARN: cron $name create"
   fi
@@ -153,7 +153,7 @@ sync_cron_job() {
 if [ -n "${TG_TARGET_CHANNEL:-}" ]; then
   [ ! -f /opt/hermes/pipeline-prompt.txt ] || sync_cron_job \
     "tgchan-pipeline" "${TG_PIPELINE_SCHEDULE:-every 3h}" \
-    /opt/hermes/pipeline-prompt.txt "news-post-writer"
+    /opt/hermes/pipeline-prompt.txt "news-autopublisher"
   [ ! -f /opt/hermes/retro-prompt.txt ] || sync_cron_job \
     "tgchan-retro" "${TG_RETRO_SCHEDULE:-every 24h}" \
     /opt/hermes/retro-prompt.txt "retro-post-writer"
