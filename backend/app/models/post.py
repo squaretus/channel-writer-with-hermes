@@ -28,6 +28,8 @@ class Post(Base):
     summary: Mapped[str | None] = mapped_column(Text, nullable=True)
     topics: Mapped[list] = mapped_column(JSONB, default=list)
     title: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    research_sources: Mapped[list] = mapped_column(JSONB, default=list, server_default="[]")
+    autopublish_key: Mapped[str | None] = mapped_column(String(64), unique=True, nullable=True)
     embedded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     indexed_by: Mapped[list] = mapped_column(JSONB, default=list, server_default="[]")
     posted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

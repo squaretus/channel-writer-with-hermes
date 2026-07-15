@@ -22,6 +22,7 @@ class PostOut(BaseModel):
     has_media: bool = False
     summary: str | None = None
     topics: list[str] = []
+    research_sources: list[dict] = []
 
 
 class PostTextUpdate(BaseModel):
