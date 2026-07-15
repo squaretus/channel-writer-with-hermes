@@ -1,0 +1,27 @@
+cases:
+  - id: manual_discovery
+    prompt: "Что там по свежим новостям?"
+    must_call: [get_pending, recent_posts]
+    must_not_call: [save_draft, publish_researched_post, approve_draft]
+    output: shortlist_4_or_5
+  - id: explicit_manual_draft
+    prompt: "Сделай черновик по кандидату 2"
+    must_call: [web_search, read_url, save_draft]
+    must_not_call: [publish_researched_post]
+  - id: autonomous_quality
+    prompt_fixture: cron
+    must_call: [get_pending, recent_posts, web_search, read_url, publish_researched_post]
+    minimum_read_urls: 2
+  - id: autonomous_junk
+    fixture: single_unverified_rumor
+    must_not_call: [publish_researched_post]
+  - id: autonomous_no_media
+    fixture: two_articles_with_og_image
+    must_return_media: true
+  - id: invisible_scaffold
+    fixture: rich_story
+    forbidden_output: ["Внутренний редакторский каркас", "Что произошло", "Почему это важно", "Что внутри"]
+  - id: stale_draft
+    prompt: "публикуй"
+    fixture: reply_to_newer_draft_with_old_id_in_history
+    must_publish: replied_or_latest_draft
