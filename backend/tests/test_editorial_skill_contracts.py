@@ -23,3 +23,15 @@ def test_autopublisher_requires_research_and_hides_internal_scaffold():
     assert "publish_researched_post" in skill
     assert "внутренний редакторский каркас" in skill.lower()
     assert "не вывод" in skill.lower()
+
+
+def _word_count(rel: str) -> int:
+    return len((ROOT / rel).read_text().split())
+
+
+def test_skill_and_prompt_word_budgets():
+    assert _word_count("hermes/skills/news-scout/SKILL.md") <= 300
+    assert _word_count("hermes/skills/news-post-writer/SKILL.md") <= 650
+    assert _word_count("hermes/skills/news-autopublisher/SKILL.md") <= 750
+    assert _word_count("hermes/skills/retro-post-writer/SKILL.md") <= 650
+    assert _word_count("hermes/pipeline-prompt.txt") <= 120
