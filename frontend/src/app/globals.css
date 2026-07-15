@@ -1,7 +1,6 @@
 @import "tailwindcss";
 
 @theme {
-  /* Aurora mix: фон #08111a-#152435 · A1 индиго #818cf8 · A2 янтарь #f59e0b · A3 роза #fb7185 */
   --color-bg: #08111a;
   --color-bg-secondary: #0e1926;
   --color-bg-tertiary: #152435;
@@ -11,13 +10,10 @@
   --color-text-secondary: #8fa8bd;
   --color-text-tertiary: #5a7286;
 
-  /* A1 — основной бренд-акцент (кнопки, активный пункт, ссылки, ring) */
   --color-accent: #818cf8;
   --color-on-accent: #0f0a2e;
-  /* A2 — вторичный (Live-тумблер, активный фильтр, «второстепенные» акценты) */
   --color-accent-2: #f59e0b;
   --color-on-accent-2: #1c1206;
-  /* A3 — третичный (бейджи, счётчики, выделения) */
   --color-accent-3: #fb7185;
   --color-on-accent-3: #2a0b12;
 
