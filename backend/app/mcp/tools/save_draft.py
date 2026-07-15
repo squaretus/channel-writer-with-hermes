@@ -11,9 +11,11 @@ from app.mcp.helpers import (
     _source_urls,
 )
 from app.mcp.registry import tool
+from app.models.post import Post
 from app.services import post_actions
 from app.services import posts as posts_svc
 from app.services.post_style_lint import lint_post_text, validate_post_language
+from app.services.research_sources import resolve_research_refs
 
 
 @tool(category="Черновики/одобрение")
@@ -24,6 +26,7 @@ async def save_draft(
     source_message_ids: list[str] | None = None,
     summary: str | None = None,
     topics: list[str] | None = None,
+    research_refs: list[str] | None = None,
 ) -> dict:
     """Сохрани ЧЕРНОВИК поста на одобрение владельца (НЕ публикует!).
 
@@ -71,20 +74,33 @@ async def save_draft(
                 "note": "идентичный черновик только что создан — не дублирую (владельцу уже отправлено)",
             }
         urls = await _source_urls(session, mids)
+        refs_result = await resolve_research_refs(session, research_refs or [])
+        sources = refs_result.sources
         overlap = await posts_svc.overlapping_recent_post(session, topics=topics, hours=24)
         post = await posts_svc.create_post(
             session, text=text, target=(settings.tg_target_channel or ""),
             media=media, status="draft", message_ids=mids, summary=summary, topics=topics,
+            research_sources=sources,
         )
-    notified = await _notify_owner_draft(
-        post.id, text, bool(media_path), urls, summary=(post.summary or "")
+    notify_urls = [s["url"] for s in sources] or urls
+    owner_message_id = await _notify_owner_draft(
+        post.id, text, bool(media_path), notify_urls, summary=(post.summary or "")
     )
+    if owner_message_id is not None:
+        try:
+            async with SessionLocal() as session:
+                saved = await session.get(Post, post.id)
+                if saved is not None:
+                    saved.owner_message_id = str(owner_message_id)
+                    await session.commit()
+        except Exception:  # noqa: BLE001 — owner_message_id вторичен (reply-трекинг), не рушим save_draft
+            pass
     result = {
         "ok": True,
         "draft_id": str(post.id),
         "has_media": bool(media_path),
         "media_path": media_path,
-        "owner_notified": notified,
+        "owner_notified": owner_message_id is not None,
         "next_action": "stop",
         "draft_finalized_for_this_run": True,
     }

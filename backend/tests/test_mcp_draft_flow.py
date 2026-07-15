@@ -78,9 +78,9 @@ class _FakeBot:
         return f"<b>{text}</b>"
 
 
-async def test_notify_sends_two_messages_head_and_post(monkeypatch):
-    """РОВНО 2 сообщения: шапка (draft_id + Тема + статус картинки) → сам пост с источником в конце.
-    Не 4 (было: шапка/пост/источник+CTA + отчёт модели) — превью шлёт платформа, модель молчит."""
+async def test_notify_sends_one_message_with_head_body_sources(monkeypatch):
+    """РОВНО 1 сообщение: шапка (draft_id + Тема + статус картинки) + пост + источник в конце.
+    Превью шлёт платформа, модель молчит; возвращается Telegram message_id."""
     from app.mcp import helpers
 
     bot = _FakeBot()
@@ -89,17 +89,17 @@ async def test_notify_sends_two_messages_head_and_post(monkeypatch):
     monkeypatch.setattr(settings, "tg_home_channel", "42")
 
     did = uuid.uuid4()
-    ok = await _notify_owner_draft(did, "Пост", True, ["https://src.io/a"], summary="Тема поста")
-    assert ok is True
-    assert len(bot.sent) == 2
-    head, post = bot.sent
-    assert "Предложение нового поста" in head[0]
-    assert str(did) in head[0] and "Тема поста" in head[0] and "Картинка:" in head[0]
-    assert "Пост" in post[0] and "Источник: https://src.io/a" in post[0]
+    msg_id = await _notify_owner_draft(did, "Пост", True, ["https://src.io/a"], summary="Тема поста")
+    assert msg_id == "1"
+    assert len(bot.sent) == 1
+    msg = bot.sent[0][0]
+    assert "Предложение нового поста" in msg
+    assert str(did) in msg and "Тема поста" in msg and "Картинка:" in msg
+    assert "Пост" in msg and "Источник: https://src.io/a" in msg
 
 
 async def test_notify_falls_back_to_plain_on_broken_html(monkeypatch):
-    """Битый HTML-рендер → и шапка, и пост уходят plain-текстом, превью не теряется"""
+    """Битый HTML-рендер → единственное сообщение уходит plain-текстом, превью не теряется"""
     from app.mcp import helpers
 
     bot = _FakeBot(fail_html=True)
@@ -107,15 +107,15 @@ async def test_notify_falls_back_to_plain_on_broken_html(monkeypatch):
     monkeypatch.setattr(settings, "tg_bot_token", "t")
     monkeypatch.setattr(settings, "tg_home_channel", "42")
 
-    assert await _notify_owner_draft(uuid.uuid4(), "Пост", False, [], summary="t") is True
+    assert await _notify_owner_draft(uuid.uuid4(), "Пост", False, [], summary="t") == "1"
     kinds = [pm for _, pm in bot.sent]
-    assert kinds == [None, None]
+    assert kinds == [None]
 
 
-async def test_notify_without_home_channel_returns_false(monkeypatch):
-    """Личка не настроена → False (модель покажет пост сама), исключений нет"""
+async def test_notify_without_home_channel_returns_none(monkeypatch):
+    """Личка не настроена → None (модель покажет пост сама), исключений нет"""
     monkeypatch.setattr(settings, "tg_home_channel", "")
-    assert await _notify_owner_draft(uuid.uuid4(), "Пост", False, []) is False
+    assert await _notify_owner_draft(uuid.uuid4(), "Пост", False, []) is None
 
 
 

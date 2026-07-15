@@ -157,20 +157,16 @@ async def _notify_owner_draft(
     *,
     summary: str = "",
     edited: bool = False,
-) -> bool:
-    """Отправить владельцу черновик ботом РОВНО ДВУМЯ сообщениями:
-    1) шапка: «Предложение нового поста» + draft_id + Тема (summary) + статус картинки;
-    2) сам пост (HTML-рендер, как уйдёт в канал) с источниками в конце ТОГО ЖЕ сообщения.
-
-    Зачем 2, а не 4: превью шлёт ПЛАТФОРМА (не модель) → модель не перепечатывает пост
-    (перепечатки раздували контекст и ломали кириллицу/эмодзи), а раздельные шапка/пост/источник
-    (3 сообщения) + отчёт модели (4-е) — это шум и расход. Тема в шапке = summary → модели больше
-    незачем слать отдельный отчёт (см. промпты пайплайна).
-    Best-effort: False, если личка/токен не настроены или отправка не удалась — тогда модель
-    сама показывает пост владельцу (см. owner_notified в ответе тула)."""
+) -> "str | None":
+    """Отправить владельцу превью черновика ботом РОВНО ОДНИМ сообщением: шапка (draft_id + Тема +
+    статус картинки) + сам пост (HTML-рендер, как уйдёт в канал) + источники в конце. Превью шлёт
+    ПЛАТФОРМА (не модель) → модель не перепечатывает пост (перепечатки раздували контекст и ломали
+    кириллицу). Длиннее лимита Telegram → компактное превью с draft_id и отсылкой в админку.
+    Возвращает Telegram message_id (str) или None (личка/токен не настроены либо отправка не удалась —
+    тогда модель сама показывает пост владельцу, см. owner_notified в ответе тула)."""
     token, chat = settings.tg_bot_token, settings.tg_home_channel
     if not token or not chat:
-        return False
+        return None
     head_lines = [
         "**✏️ Черновик обновлён**" if edited else "**📝 Предложение нового поста**",
         f"**draft_id:** {draft_id}",
@@ -179,22 +175,24 @@ async def _notify_owner_draft(
         head_lines.append(f"**Тема:** {summary.strip()}")
     head_lines.append(f"**Картинка:** {'есть' if has_media else 'нет'}")
     head = "\n".join(head_lines)
-    body_md = text
+    body = text.rstrip()
     if source_urls:
-        body_md = text.rstrip() + "\n\n" + "\n".join(f"📎 Источник: {u}" for u in source_urls)
+        body = body + "\n\n" + "\n".join(f"📎 Источник: {u}" for u in source_urls)
+    message = head + "\n\n———\n\n" + body
+    if len(message) > 4000:
+        message = head + "\n\n———\n\nПост длинный — открой черновик в админке."
 
-    async def _send(md: str) -> None:
+    async def _send(md: str):
         try:
-            await tg_bot.send_message(token, chat, tg_bot.md_to_html(md), disable_preview=True)
+            return await tg_bot.send_message(token, chat, tg_bot.md_to_html(md), disable_preview=True)
         except Exception:  # noqa: BLE001
-            await tg_bot.send_message(token, chat, md, disable_preview=True, parse_mode=None)
+            return await tg_bot.send_message(token, chat, md, disable_preview=True, parse_mode=None)
 
     try:
-        await _send(head)
-        await _send(body_md)
-        return True
+        return await _send(message)
     except Exception as e:  # noqa: BLE001 — превью вторично, черновик уже сохранён
         print(f"[draft-notify] не удалось отправить черновик владельцу: {e}")
+        return None
         return False
 
 
