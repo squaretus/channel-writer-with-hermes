@@ -6,6 +6,7 @@ failures that should never appear accidentally in Russian Telegram posts.
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass, field
 
 
 _CJK_RE = re.compile(
@@ -63,3 +64,88 @@ def lint_post_text(text: str) -> list[dict[str, str]]:
             "message": f"В тексте есть CJK-символы: {', '.join(found)}",
         }
     ]
+
+
+_MIN_CHARS = 900
+_MAX_CHARS = 3200
+_COMPACT_CHARS = 1200
+_TELEGRAM_LIMIT = 4096
+
+# Видимые редакционные каркасы: запрещены как строки-заголовки (не как слова в предложении).
+_SCAFFOLD_LABELS = [
+    "что произошло",
+    "почему это важно",
+    "почему важно",
+    "что внутри",
+    "контекст",
+    "что дальше",
+    "вывод",
+    "внутренний редакторский каркас",
+]
+_SCAFFOLD_RE = [
+    re.compile(r"(?mi)^[\s>*_#]*" + re.escape(label) + r"\s*[:：]?\s*\*{0,2}\s*$")
+    for label in _SCAFFOLD_LABELS
+]
+
+
+@dataclass
+class AutopostValidation:
+    errors: list[dict] = field(default_factory=list)
+    warnings: list[dict] = field(default_factory=list)
+
+    @property
+    def ok(self) -> bool:
+        return not self.errors
+
+
+def _paragraphs(text: str) -> list[str]:
+    return [p.strip() for p in re.split(r"\n\s*\n", text or "") if p.strip()]
+
+
+def validate_autopost(text: str, sources: list[dict] | None = None) -> AutopostValidation:
+    """Детерминированный quality-gate для автономного поста. Hard errors блокируют публикацию;
+    warnings — нет. Стиль (сила текста) НЕ оценивается — только доказуемые нарушения."""
+    from app.services.research_sources import distinct_domains, render_source_footer
+    from app.telegram.normalize import is_telegram_url
+
+    result = AutopostValidation()
+    body = (text or "").strip()
+
+    for err in validate_post_language(body):
+        result.errors.append(err)
+    for warn in lint_post_text(body):
+        result.errors.append({"code": "broken_unicode", "message": warn["message"]})
+
+    length = len(body)
+    if length < _MIN_CHARS:
+        result.errors.append({"code": "too_short", "message": f"менее {_MIN_CHARS} знаков"})
+    elif length > _MAX_CHARS:
+        result.errors.append({"code": "too_long", "message": f"более {_MAX_CHARS} знаков"})
+    elif length < _COMPACT_CHARS:
+        result.warnings.append({"code": "compact", "message": "900–1199 знаков"})
+
+    if len(_paragraphs(body)) < 3:
+        result.errors.append({"code": "too_few_paragraphs", "message": "менее 3 смысловых абзацев"})
+
+    for rx in _SCAFFOLD_RE:
+        if rx.search(body):
+            result.errors.append({"code": "visible_scaffold", "message": "видимый редакционный каркас"})
+            break
+
+    srcs = [s for s in (sources or []) if s.get("url")]
+    if any(is_telegram_url(s.get("url")) for s in srcs):
+        result.errors.append({"code": "telegram_source", "message": "Telegram-URL среди источников"})
+    if len(distinct_domains(srcs)) < 2:
+        result.errors.append({"code": "insufficient_source_domains", "message": "менее двух внешних доменов"})
+
+    if len(re.findall(r"\*\*.+?\*\*", body)) > 3:
+        result.warnings.append({"code": "too_many_bold", "message": "более трёх жирных фрагментов"})
+    if len(re.findall(r"(?m)^>\s", body)) > 2:
+        result.warnings.append({"code": "too_many_quotes", "message": "более двух цитатных блоков"})
+
+    if srcs:
+        full = body.rstrip() + "\n\n" + render_source_footer(srcs)
+        if len(full) > _TELEGRAM_LIMIT:
+            result.errors.append({"code": "over_telegram_limit", "message": "текст с footer превышает лимит Telegram"})
+
+    return result
