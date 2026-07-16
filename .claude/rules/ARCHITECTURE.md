@@ -29,13 +29,15 @@
 .venv/bin/alembic upgrade head                   # миграции
 .venv/bin/uvicorn app.main:app --reload          # API :8000
 .venv/bin/python listener_main.py                # listener
-.venv/bin/python -m pytest -q                    # тесты
 # frontend (из frontend/)
 npm run dev                                       # админка :3000
-# весь стек / только Postgres для natively-запуска
+# весь стек / только Postgres с проброшенным портом для natively-запуска
 docker compose up -d --build
-docker compose up -d db
+docker compose -f compose.yaml -f compose.local-ui.yaml up -d db
 ```
+
+**Тестов в проекте нет** — решение владельца (16.07.2026): `backend/tests/` удалён, pytest из
+зависимостей убран. Проверка изменений — ревью + живой прогон на сервере.
 
 ## Дерево верхнего уровня
 
@@ -47,8 +49,7 @@ telegram-channel/
 ├── parse_tg/                 # бандлы аккаунтов (creds/session/tdata) — В GITIGNORE
 ├── backend/
 │   ├── app/                  # main, config, database, models, schemas, services, api/v1, telegram/, tasks/
-│   ├── alembic/              # async-миграции (head 0024 = accounts.reconnect_requested_at; 0023 = title-only indexed_by + posts.title; 0022 = procrastinate schema; 0021 = vector-индексация)
-│   ├── tests/                # pytest
+│   ├── alembic/              # async-миграции (head 0026 = editorial_runs; 0025 = post_research_sources + listener heartbeat; 0024 = accounts.reconnect_requested_at; 0023 = indexed_by + posts.title)
 │   ├── listener_main.py      # процесс listener'ов (advisory-lock = single-instance)
 │   ├── mcp_main.py           # тонкий вход MCP-сервера (реестр+тулы в app/mcp/)
 │   ├── check_session.py      # проверка сессии аккаунта
@@ -108,6 +109,29 @@ telegram-channel/
   СОХРАНЁННЫЙ текст. SOUL ведёт диалог. Гарды: `_existing_message_ids` фильтрует битые source_id
   ДО отправки (иначе FK откатывал запись после send — пост-сирота в канале), publish при упавшей
   БД-записи возвращает ok+warning (пост уже в канале — факт не теряем).
+- **editorial-rails** — границы автономного редактора. **Принцип: backend держит рельсы, тему и стиль
+  выбирает агент.** Рельсы: (1) **event-дедуп** (`services/event_dedup.py`) — блокирует ТОЛЬКО тот же
+  инфоповод тремя слоями `same_source` (новость уже стала постом, через `post_sources`) → `same_url`
+  (тот же canonical URL, `research_sources.canonical_url` схлопывает utm/amp/www/якорь) → `same_event`
+  (эмбеддинг title+summary против постов за `event_dedup_window_hours`, порог `event_dedup_similarity`
+  =0.86). Нет embedding-провайдера / Qdrant → вердикт `unavailable` и **fail-open** (молчаливое «дублей
+  нет» опаснее пропущенного дубля; для этого у `vector_store.search` есть `strict`). **Теги НЕ решают
+  ничего** — `check_event` их даже не принимает; удалённый `overlapping_recent_post` считал дублем один
+  общий тег (`ai`/`google`) и выдавливал агента на off-topic (регресс 16.07.2026: 18 отказов против 9
+  публикаций → пост про Stranger Things). Дедуп на ВСЕХ путях в канал: автономный `publish_researched_post`
+  — hard block, ручные `save_draft`/`publish`/`approve_draft` — warning (владелец в цикле).
+  (2) **Один пост за проход** — `editorial_runs` (миграция 0026, `services/editorial_runs.py`):
+  `editorial_feed` открывает run, `publish_researched_post` требует `run_id`, успех закрывает → второй
+  вызов `run_closed`. **Отказ run НЕ закрывает** — агент берёт следующего кандидата (иначе канал молчал
+  бы после первой отбраковки); ограничивает `MAX_PUBLISH_ATTEMPTS`=5. Висяк старше 2ч закрывается при
+  открытии следующего. Таблица же даёт наблюдаемость: кандидаты, `feed_shape`, выбор, `rationale`,
+  причины отказов, итог. (3) `post_style_lint.validate_autopost` блокирует только объективно сломанное
+  (не по-русски, CJK, `broken_output` <300 знаков, лимит Telegram) и источники (Telegram-URL, <2 доменов);
+  длина 900/3200, число абзацев и «каркас» — **warnings**, решает агент.
+  **`editorial_feed`** (`services/editorial_feed.py` + одноимённый тул, только cron-поверхность) — не
+  фильтр, а affordance: round-robin по `channel_key` (источник не занимает окно целиком) + `feed_shape`
+  (перекос виден агенту) + `recent_posts`. Источники НЕ отключаем — перекос HN лечится представительством
+  в выдаче, а не удалением фида. Тематического отбора нет нигде: тему решает агент, характер канала — в SOUL.
 - **research** — ресёрч под богатый пост СВОИМИ MCP-тулами: **`web_search`** (наш тул поверх self-hosted
   **SearXNG**, compose-сервис `searxng`, `SEARXNG_URL`) находит ссылки → **`read_url`** читает статью →
   пишет по реальным фактам. **`read_url` фетчит через CloakBrowser** (compose-сервис `cloak`, `CLOAK_CDP_URL`,
@@ -183,10 +207,11 @@ telegram-channel/
   но может оставить УСТАРЕВШИЕ определения тулов (кэш tools/list); при смене формы результата
   тула это даёт «Tool X has an output schema but did not return structured content» на каждом
   вызове до рестарта (поймано 09.07.2026 на get_pending).
-  **Контекст-бюджет** (июль 2026): включён нативный **Tool Search** Hermes — `TOOL_SEARCH_MODE=on`
+  **Контекст-бюджет** (июль 2026): включён нативный **Tool Search** Hermes — `TOOL_SEARCH_MODE=auto`
   в `.env` → entrypoint пишет `tools.tool_search.enabled` в config.yaml; модель видит ТРИ моста
   (`tool_search`/`tool_describe`/`tool_call`) вместо полных схем всех MCP-тулов и дочитывает их по
-  требованию (режим `auto` НЕ срабатывает: порог 10% окна, наши схемы ~5%). Служебные MCP-тулы
+  требованию. Режим `on` пробовали и откатили (коммит e264488): модель звала прямой `get_pending`,
+  которого на её поверхности нет, и жгла ходы на `tool_search`/`tool_describe`. Служебные MCP-тулы
   отключены: `mcp_servers.tgchan.tools: {prompts: false, resources: false}` (FastMCP декларирует
   capabilities даже пустыми → Hermes добавлял 4 лишних схемы). Докстринги тулов — КОРОТКИЕ (это
   промпт на каждый запрос; ужаты ~вдвое, инварианты поведения сохранены). Компрессию контекста

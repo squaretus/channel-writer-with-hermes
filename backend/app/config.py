@@ -66,7 +66,6 @@ class Settings(BaseSettings):
     tg_autopublish_require_two_domains: bool = True
     tg_autopublish_min_chars: int = 900
     tg_autopublish_max_chars: int = 3200
-    tg_autopublish_allow_text_only: bool = True
 
     # Event-дедуп: НАСКОЛЬКО похожими должны быть заголовок+саммари, чтобы счесть это тем же
     # инфоповодом. Порог намеренно высокий — сомнение трактуем в пользу публикации: ложный «дубль»

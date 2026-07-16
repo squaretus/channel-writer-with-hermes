@@ -19,7 +19,6 @@
 
 ```bash
 # backend (из backend/)
-.venv/bin/python -m pytest -q                    # тесты
 .venv/bin/alembic upgrade head                   # миграции
 .venv/bin/uvicorn app.main:app --reload          # API :8000
 .venv/bin/python listener_main.py                # listener (отдельный процесс)
@@ -84,10 +83,10 @@ docker compose up -d db
 
 ## Тесты
 
-- pytest, стиль как в `backend/tests/` (русские docstring/assert, моки только на границе Telethon).
-- Pure-логика (normalize, ingestion, period, bundle) — без сети; SSE-генератор и listener-хендлер —
-  через инъекции/фейки; DB-эндпоинты — e2e с реальным Postgres.
-- Перед написанием тестов подключай skill `test-pytest`.
+**Тестов в проекте нет и мы их не пишем** — решение владельца (16.07.2026): `backend/tests/` удалён,
+pytest убран из зависимостей. Глобальное правило «написание тестов обязательно» и скиллы
+`test-pytest` / `superpowers:test-driven-development` здесь НЕ применяются. Реализацию пиши сразу;
+проверка — ревью владельца и живой прогон (`docker compose up -d --build` на сервере).
 
 ## Внешние библиотеки
 

@@ -9,7 +9,7 @@ Two ways to run: full stack in Docker Compose (as on server), or local dev (Post
    - `DATABASE_URL` — must match `POSTGRES_*`; host is `db` inside compose (`postgresql+asyncpg://tgchan:...@db:5432/tgchan`). For native backend use `@localhost:5432`.
    - `TELEGRAM_BOT_TOKEN` / `TG_TARGET_CHANNEL` — bot posting (Slice 2). Empty → `tg_post` is a safe no-op. Bot must be channel admin. (Token shares the name Hermes reads — `config.py` field `tg_bot_token`, `validation_alias="TELEGRAM_BOT_TOKEN"`.)
    - `ACCOUNT_ID` / `ACCOUNT_LABEL` — Telegram account for listener. `USE_PROXY=false` by default (account proxy expired, risk accepted).
-   - `TOOL_SEARCH_MODE=on` — Hermes native Tool Search (model sees 3 bridges, reads schemas on demand → saves context). `off` = full MCP tool schemas each request.
+   - `TOOL_SEARCH_MODE=auto` — Hermes native Tool Search (model sees 3 bridges, reads schemas on demand → saves context). `off` = full MCP tool schemas each request.
    - `HERMES_STATE_DB` / `HERMES_CRON_DIR` / `HERMES_SOUL_PATH` — paths on shared volume `tgchan_hermes_state` (state.db chat, cron jobs.json, SOUL.md persona).
    - `SEARXNG_URL` / `CLOAK_CDP_URL` / `SEARXNG_BASE_URL` — research services (compose-network hostnames).
    - `PORT_EXTERNAL` — the only host port exposed (Caddy, bound to `127.0.0.1`; host nginx sits in front).

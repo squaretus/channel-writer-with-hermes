@@ -1,5 +1,6 @@
 #!/bin/bash
 set -uo pipefail
+log(){ echo "[hermes-init] $*"; }
 export HERMES_HOME="${HERMES_HOME:-/root/.hermes}"
 mkdir -p "$HERMES_HOME"
 
@@ -21,9 +22,17 @@ if [ -d /hermes-state ]; then
     rm -f "$HERMES_HOME/SOUL.md"
     ln -s /hermes-state/SOUL.md "$HERMES_HOME/SOUL.md"
   fi
-  if [ ! -e /hermes-state/SOUL.md ] && [ -f /opt/hermes/SOUL.md ]; then
+  # SOUL.md: истина — РЕПОЗИТОРИЙ. Раскатываем репозиторную версию на каждом старте, как скиллы.
+  # Раньше сидили first-run-only (по факту существования файла на томе) — и правки в репозитории не
+  # доезжали до контейнера НИКОГДА: на проде остался SOUL со ссылкой на несуществующий скилл.
+  # Правки владельца (веб) и агента (edit_soul) живут до рестарта; их история и откат — в
+  # `soul_versions`, плюс бэкап последней активной версии кладём рядом на том.
+  if [ -f /opt/hermes/SOUL.md ]; then
+    if [ -s /hermes-state/SOUL.md ]; then
+      cp /hermes-state/SOUL.md /hermes-state/SOUL.md.bak
+    fi
     sed "s|__TARGET_CHANNEL__|${TG_TARGET_CHANNEL:-}|g" /opt/hermes/SOUL.md > /hermes-state/SOUL.md \
-      && log "SOUL.md засеян на том (редактор канала, target=${TG_TARGET_CHANNEL:-—})"
+      && log "SOUL.md раскатан из репозитория (target=${TG_TARGET_CHANNEL:-—}); прошлая версия → SOUL.md.bak"
   fi
 fi
 
@@ -85,6 +94,7 @@ MCP_URL="$MCP_URL" CFG="$CFG" python3 - <<'PY' || log "WARN: mcp inject"
 import os, yaml
 path, url = os.environ["CFG"], os.environ["MCP_URL"]
 AUTOPUBLISH_TOOLS = [
+    "editorial_feed",
     "get_pending",
     "get_archive",
     "recent_posts",
