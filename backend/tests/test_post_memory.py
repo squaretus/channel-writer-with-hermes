@@ -83,22 +83,8 @@ def test_post_meta_dict_compact_shape():
 
 
 
-async def test_overlapping_recent_post_flags_shared_topic(monkeypatch):
-    """Пересечение тегов с недавним постом → возвращает тот пост (нудж «возможно дубль»)"""
-    prev = _post(topics=("chatgpt", "openai"))
-
-    async def fake_recent(_s, hours=24, limit=50):
-        return [prev]
-
-    monkeypatch.setattr(posts_svc, "recent_posted", fake_recent)
-    assert await posts_svc.overlapping_recent_post(_Fake(), topics=["ChatGPT"]) is prev
-    assert await posts_svc.overlapping_recent_post(_Fake(), topics=["nvidia"]) is None
-
-
-async def test_overlapping_recent_post_empty_topics_short_circuits():
-    """Пустые topics → None БЕЗ запроса в БД (фейк-сессия без execute это подтверждает)"""
-    assert await posts_svc.overlapping_recent_post(_Fake(), topics=None) is None
-    assert await posts_svc.overlapping_recent_post(_Fake(), topics=[]) is None
+# Дедуп по пересечению тегов удалён (см. app/services/posts.py) — его заменил event-дедуп,
+# тесты которого живут в tests/test_event_dedup.py. Теги остаются памятью/поиском, но не решают.
 
 
 
@@ -150,17 +136,22 @@ async def test_find_posts_tool_searches_and_empty_query_is_empty(monkeypatch):
 
 
 
-async def test_save_draft_surfaces_overlap_warning(monkeypatch):
-    """topics пересеклись с недавним постом → в ответе save_draft есть warning (не блок)"""
+async def test_save_draft_surfaces_dedup_warning(monkeypatch):
+    """Ручной путь: тот же инфоповод → warning со ссылкой на прошлый пост, но черновик создаётся.
+    Владелец в цикле — он и решает; блокирует только автономный publish_researched_post."""
     import uuid as _uuid
 
     from app.mcp import registry
     from app.mcp.tools import save_draft as sd
+    from app.services.event_dedup import DedupVerdict
 
-    prev = _post(external_id="42")
+    async def fake_title(*_a, **_k):
+        return ""
 
-    async def fake_overlap(_s, *, topics, hours=24):
-        return prev
+    async def fake_dedup(*_a, **_k):
+        return DedupVerdict(
+            True, "same_event", matched_post_id="p", matched_post_url="https://t.me/ch/42",
+        )
 
     async def fake_create(*_a, **_k):
         return types.SimpleNamespace(id=_uuid.uuid4(), summary="Про X")
@@ -189,10 +180,12 @@ async def test_save_draft_surfaces_overlap_warning(monkeypatch):
     monkeypatch.setattr(sd, "_existing_message_ids", fake_existing)
     monkeypatch.setattr(sd, "_source_urls", fake_urls)
     monkeypatch.setattr(sd, "_notify_owner_draft", fake_notify)
-    monkeypatch.setattr(sd.posts_svc, "overlapping_recent_post", fake_overlap)
+    monkeypatch.setattr(sd, "_first_source_title", fake_title)
+    monkeypatch.setattr(sd.event_dedup, "check_event", fake_dedup)
     monkeypatch.setattr(sd.posts_svc, "create_post", fake_create)
     monkeypatch.setattr(registry, "_record_usage", fake_record)
 
-    res = await sd.save_draft("Пост про ту же тему", topics=["chatgpt"])
+    res = await sd.save_draft("Пост про то же событие", topics=["chatgpt"])
     assert res["ok"] is True
     assert "warning" in res and "42" in res["warning"]
+    assert res["draft_id"]

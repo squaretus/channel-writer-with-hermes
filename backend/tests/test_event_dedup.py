@@ -158,6 +158,24 @@ async def test_missing_semantic_layer_is_reported_not_silently_passed():
     assert verdict.reason == "unavailable"
 
 
+@pytest.mark.asyncio
+async def test_verdict_points_at_the_post_that_already_covered_the_event():
+    """Агент должен видеть, ЧТО совпало и где это вышло, — иначе «дубль» неотличим от произвола
+    и он не может решить, брать ли другого кандидата."""
+    await _reset()
+    async with SessionLocal() as s:
+        mid = await _message(s, "Тема", "https://ex.com/2")
+        await create_post(
+            s, text="т", target="@ch", status="posted", message_ids=[mid],
+            external_id="70", summary="s", topics=[],
+        )
+        verdict = await event_dedup.check_event(
+            s, source_message_ids=[mid], title="Тема", summary="s", ranker=_no_vector_matches,
+        )
+    assert verdict.duplicate is True
+    assert verdict.matched_post_url == "https://t.me/ch/70"
+
+
 async def test_live_ranker_says_unavailable_when_there_is_no_embedding_provider(monkeypatch):
     """Граница: без embedding-провайдера ranker обязан вернуть None (недоступно), а не [] —
     пустой список означал бы «похожих постов нет» и тихо снял бы защиту от повтора."""

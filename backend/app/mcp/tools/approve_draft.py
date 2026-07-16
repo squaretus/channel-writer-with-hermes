@@ -4,12 +4,14 @@ from app.config import settings
 from app.database import SessionLocal
 from app.mcp.helpers import (
     _channel_post_url,
+    _dedup_warning,
     _resolve_draft,
     _resolve_media_path,
     _send_to_channel,
     _source_urls,
 )
 from app.mcp.registry import tool
+from app.services import event_dedup
 from app.services import messages as messages_svc
 from app.services import posts as posts_svc
 from app.services.autopublish import render_public_post
@@ -55,6 +57,17 @@ async def approve_draft(draft_id: str | None = None, force: bool = False) -> dic
                 host = urlparse(url).netloc.lower()
                 host = host[4:] if host.startswith("www.") else host
                 sources.append({"url": url, "title": host or url, "kind": "primary"})
+        # Одобрение — последний путь в канал. Дедуп здесь предупреждает, а не блокирует: владелец
+        # уже сказал «да», он и есть последняя инстанция (в отличие от автономного cron).
+        verdict = await event_dedup.check_event(
+            session,
+            source_message_ids=mids,
+            source_urls=[s["url"] for s in sources if s.get("url")],
+            title=draft.title or "",
+            summary=draft.summary or "",
+            hours=settings.event_dedup_window_hours,
+            ranker=event_dedup.live_ranker(session),
+        )
         public_text = render_public_post(draft.text, sources)
         try:
             sent = await _send_to_channel(public_text, media_path)
@@ -73,5 +86,8 @@ async def approve_draft(draft_id: str | None = None, force: bool = False) -> dic
             except ValueError:
                 pass
         await session.commit()
-    return {"ok": True, "url": _channel_post_url(settings.tg_target_channel, sent.main_id),
-            "external_id": sent.main_id, "post_id": str(draft.id)}
+    result = {"ok": True, "url": _channel_post_url(settings.tg_target_channel, sent.main_id),
+              "external_id": sent.main_id, "post_id": str(draft.id)}
+    if verdict.duplicate:
+        result["warning"] = _dedup_warning(verdict)
+    return result

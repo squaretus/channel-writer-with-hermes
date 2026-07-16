@@ -324,15 +324,5 @@ async def search_by_text(
     return list((await session.execute(stmt)).scalars().all())
 
 
-async def overlapping_recent_post(
-    session: AsyncSession, *, topics: Sequence[str] | None, hours: int = 24
-) -> Post | None:
-    """Первый недавний пост (за N ч), чьи topics пересекаются с данными — мягкий дедуп-нудж для
-    save_draft/publish. Пустые topics → None (сравнивать нечего)."""
-    tags = set(_norm_topics(topics))
-    if not tags:
-        return None
-    for p in await recent_posted(session, hours=hours, limit=50):
-        if tags & set(_norm_topics(p.topics)):
-            return p
-    return None
+# Дедуп по пересечению тегов удалён (16.07.2026): один общий тег вида `ai`/`google` делал дублем
+# любую вторую AI-новость за сутки и выдавливал агента на off-topic. Теперь — services/event_dedup.py.

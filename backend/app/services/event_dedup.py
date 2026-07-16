@@ -27,6 +27,13 @@ from app.services.research_sources import canonical_url
 # Сколько соседей просим у вектор-поиска: дубль ожидается в самом верху выдачи.
 _VECTOR_LIMIT = 10
 
+# Что именно совпало. Единый словарь: агент должен понимать причину, а не получать голое «дубль».
+REASON_LABELS = {
+    "same_source": "та же новость-источник",
+    "same_url": "та же статья",
+    "same_event": "то же событие",
+}
+
 
 def _is_recent(post: Post, hours: int) -> bool:
     posted_at = post.posted_at
@@ -92,13 +99,22 @@ async def check_event(
     (post_id, score) либо None, если семантика недоступна."""
     matched = await _post_by_source(session, source_message_ids)
     if matched is not None:
-        return DedupVerdict(True, "same_source", matched_post_id=str(matched.id))
+        return _duplicate(matched, "same_source")
 
     matched = await _post_by_url(session, source_urls, hours)
     if matched is not None:
-        return DedupVerdict(True, "same_url", matched_post_id=str(matched.id))
+        return _duplicate(matched, "same_url")
 
     return await _check_semantic(session, title=title, summary=summary, hours=hours, ranker=ranker)
+
+
+def _duplicate(post: Post, reason: str, similarity: float | None = None) -> DedupVerdict:
+    from app.mcp.helpers import _channel_post_url
+
+    url = _channel_post_url(post.target, post.external_id) if post.external_id else None
+    return DedupVerdict(
+        True, reason, matched_post_id=str(post.id), matched_post_url=url, similarity=similarity
+    )
 
 
 async def _vector_hits(session, text: str, limit: int) -> list[tuple[uuid.UUID, float]] | None:
@@ -170,5 +186,5 @@ async def _check_semantic(session, *, title: str, summary: str, hours: int, rank
         post = await session.get(Post, post_id)
         if post is None or post.status != "posted" or not _is_recent(post, hours):
             continue
-        return DedupVerdict(True, "same_event", matched_post_id=str(post.id), similarity=score)
+        return _duplicate(post, "same_event", similarity=score)
     return DedupVerdict(False, "no_match")

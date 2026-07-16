@@ -16,25 +16,6 @@ _REWRITABLE = {
     "too_many_bold", "broken_unicode", "non_russian_text",
 }
 
-# Что именно совпало — агент должен понимать причину, а не получать голое «дубль».
-_DEDUP_REASONS = {
-    "same_source": "та же новость-источник",
-    "same_url": "та же статья",
-    "same_event": "то же событие",
-}
-
-
-async def _first_source_title(session, mids: list) -> str:
-    """Заголовок главной новости-источника — та же логика, что у `create_post` для `Post.title`,
-    чтобы дедуп сравнивал кандидата с постами по одинаково собранному тексту."""
-    from app.models.message import Message
-
-    if not mids:
-        return ""
-    src = await session.get(Message, mids[0])
-    return (src.title if src else "") or ""
-
-
 def render_public_post(text: str, sources: list[dict]) -> str:
     """Публичный текст поста = тело + компактная кликабельная строка источников."""
     body = (text or "").rstrip()
@@ -73,7 +54,13 @@ async def publish_researched(
 
     from app.config import settings
     from app.database import SessionLocal
-    from app.mcp.helpers import _channel_post_url, _existing_message_ids, _parse_source_ids, _resolve_media_path
+    from app.mcp.helpers import (
+        _channel_post_url,
+        _existing_message_ids,
+        _first_source_title,
+        _parse_source_ids,
+        _resolve_media_path,
+    )
     from app.models.post import Post
     from app.services import messages as messages_svc
     from app.services import posts as posts_svc
@@ -122,7 +109,7 @@ async def publish_researched(
     if verdict.duplicate:
         return {
             "ok": False,
-            "error": f"этот инфоповод уже опубликован ({_DEDUP_REASONS[verdict.reason]})",
+            "error": f"этот инфоповод уже опубликован ({event_dedup.REASON_LABELS[verdict.reason]})",
             "next_action": "stop_without_post",
             "outcome": "duplicate_event",
             "reason": verdict.reason,

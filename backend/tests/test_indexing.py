@@ -1,5 +1,6 @@
-"""Индексатор _index_batch (title-only): векторизует заголовки новостей И постов, у которых нет индекса
-под текущий ключ; помечает indexed_by += key; всегда delete_by_object перед upsert. Границы — фейки."""
+"""Индексатор _index_batch: векторизует новости (заголовок) и посты (заголовок+саммари — под дедуп
+событий), у которых нет индекса под текущий ключ; помечает indexed_by += key; всегда delete_by_object
+перед upsert. Границы — фейки."""
 import types
 import uuid
 
@@ -98,3 +99,29 @@ async def test_index_batch_skips_empty_titles(monkeypatch):
         ensure_collection=ensure_collection, upsert=None, delete_by_object=None,
     )
     assert res["points"] == 0
+
+
+async def test_post_is_indexed_by_title_and_summary(monkeypatch):
+    """Event-дедуп сравнивает СУТЬ события, а не только заголовок: у поста в вектор идёт
+    title + summary. По одному заголовку «Anthropic запустил...» и «Anthropic привлёк...» слишком
+    близки, а суть события различает саммари."""
+    p = _post(title="Anthropic запустил Claude for Teachers")
+    p.summary = "Бесплатный доступ для школьных учителей, проверка через FERPA"
+    _wire(monkeypatch, [], [p])
+
+    embedded: list[str] = []
+
+    async def embed(texts):
+        embedded.extend(texts)
+        return [[0.1, 0.2, 0.3] for _ in texts]
+
+    async def noop(*_a, **_k):
+        return None
+
+    await indexing._index_batch(
+        _Session(), embed=embed, provider_type="openrouter", model="bge-m3", key=KEY,
+        ensure_collection=noop, upsert=noop, delete_by_object=noop,
+    )
+    assert len(embedded) == 1
+    assert "Claude for Teachers" in embedded[0]
+    assert "FERPA" in embedded[0]

@@ -50,8 +50,16 @@ def _patch_db(monkeypatch, resolved_media_path, notified=True):
     async def fake_dup(*_a, **_k):
         return None
 
+    async def fake_title(*_a, **_k):
+        return ""
+
+    async def fake_dedup(*_a, **_k):
+        return sd.event_dedup.DedupVerdict(False, "no_match")
+
     monkeypatch.setattr(sd, "_resolve_media_path", fake_resolve)
     monkeypatch.setattr(sd, "SessionLocal", lambda: _FakeSession())
+    monkeypatch.setattr(sd, "_first_source_title", fake_title)
+    monkeypatch.setattr(sd.event_dedup, "check_event", fake_dedup)
     monkeypatch.setattr(sd.posts_svc, "find_recent_duplicate_draft", fake_dup)
     monkeypatch.setattr(sd.posts_svc, "create_post", fake_create_post)
     monkeypatch.setattr(sd, "_existing_message_ids", fake_existing)
@@ -173,11 +181,7 @@ async def test_save_draft_returns_cjk_style_warning(monkeypatch):
     """CJK-символ внутри русского слова → style_warnings (объективный Unicode-артефакт, не вкусовщина)"""
     from app.mcp.tools import save_draft as sd
 
-    async def fake_overlap(*_a, **_k):
-        return None
-
     _patch_db(monkeypatch, None)
-    monkeypatch.setattr(sd.posts_svc, "overlapping_recent_post", fake_overlap)
 
     res = await sd.save_draft(text="лучшая推荐ка", topics=["anthropic"])
     assert res["ok"] is True

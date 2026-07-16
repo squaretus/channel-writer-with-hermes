@@ -272,11 +272,26 @@ def _post_meta_dict(p) -> dict:
     }
 
 
-def _overlap_warning(p) -> str:
-    """Мягкий дедуп-нудж для save_draft/publish: тема пересеклась с недавним постом."""
-    url = _channel_post_url(p.target, p.external_id) if p.external_id else None
-    tail = f" ({url})" if url else ""
-    return f"тема пересекается с недавним постом{tail} — сверься с recent_posts, возможно дубль"
+def _dedup_warning(verdict) -> str:
+    """Мягкий дедуп-нудж для РУЧНЫХ путей (save_draft/publish/approve_draft): владелец в цикле, он и
+    решает — поэтому предупреждаем, а не блокируем. Автономный publish_researched_post тем же
+    вердиктом блокирует: там человека нет."""
+    from app.services.event_dedup import REASON_LABELS
+
+    what = REASON_LABELS.get(verdict.reason, "похоже на недавний пост")
+    tail = f" ({verdict.matched_post_url})" if verdict.matched_post_url else ""
+    return f"похоже на дубль — {what}{tail}; сверься с recent_posts"
+
+
+async def _first_source_title(session, mids: list) -> str:
+    """Заголовок главной новости-источника — та же логика, что у `create_post` для `Post.title`,
+    чтобы дедуп сравнивал кандидата с постами по одинаково собранному тексту."""
+    from app.models.message import Message
+
+    if not mids:
+        return ""
+    src = await session.get(Message, mids[0])
+    return (src.title if src else "") or ""
 
 
 def _post_preview_url(row) -> str | None:

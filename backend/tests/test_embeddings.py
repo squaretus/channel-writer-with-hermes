@@ -88,3 +88,13 @@ async def test_get_embedding_provider_none_when_no_embedding(monkeypatch):
     monkeypatch.setattr(embeddings, "list_providers", fake_list)
     monkeypatch.setattr(embeddings, "primary_provider", lambda providers, category="chat": None)
     assert await embeddings.get_embedding_provider(object()) is None
+
+
+def test_model_key_is_versioned_so_changing_embedded_text_forces_reindex():
+    """Ключ indexed_by включает версию СОСТАВА текста, а не только провайдер+модель. Меняем состав
+    (title-only → title+summary) — старые точки перестают считаться актуальными и переиндекс
+    запускается сам, существующим механизмом бэклога."""
+    provider = types.SimpleNamespace(provider_type="openrouter", model="bge-m3")
+    key = embeddings.model_key(provider)
+    assert key.startswith("openrouter:bge-m3")
+    assert key != "openrouter:bge-m3"
