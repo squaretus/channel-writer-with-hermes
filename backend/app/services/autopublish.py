@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 
+from app.services import event_dedup
 from app.services.research_sources import render_source_footer
 
 # style-only ошибки, исправимые одним переписыванием; source/дубль — не исправимы rewrite'ом
@@ -14,6 +15,24 @@ _REWRITABLE = {
     "too_short", "too_long", "too_few_paragraphs", "visible_scaffold",
     "too_many_bold", "broken_unicode", "non_russian_text",
 }
+
+# Что именно совпало — агент должен понимать причину, а не получать голое «дубль».
+_DEDUP_REASONS = {
+    "same_source": "та же новость-источник",
+    "same_url": "та же статья",
+    "same_event": "то же событие",
+}
+
+
+async def _first_source_title(session, mids: list) -> str:
+    """Заголовок главной новости-источника — та же логика, что у `create_post` для `Post.title`,
+    чтобы дедуп сравнивал кандидата с постами по одинаково собранному тексту."""
+    from app.models.message import Message
+
+    if not mids:
+        return ""
+    src = await session.get(Message, mids[0])
+    return (src.title if src else "") or ""
 
 
 def render_public_post(text: str, sources: list[dict]) -> str:
@@ -72,9 +91,16 @@ async def publish_researched(
     async with SessionLocal() as session:
         mids = await _existing_message_ids(session, mids)
         refs_result = await resolve_research_refs(session, research_refs or [])
-        overlap = await posts_svc.overlapping_recent_post(session, topics=topics, hours=24)
-
-    sources = refs_result.sources
+        sources = refs_result.sources
+        verdict = await event_dedup.check_event(
+            session,
+            source_message_ids=mids,
+            source_urls=[s["url"] for s in sources],
+            title=await _first_source_title(session, mids),
+            summary=summary,
+            hours=settings.event_dedup_window_hours,
+            ranker=event_dedup.live_ranker(session),
+        )
 
     # media: явный web-путь → картинка источника → картинка входной новости
     if not media_path:
@@ -93,8 +119,16 @@ async def publish_researched(
         outcome = "insufficient_sources" if (codes & {"insufficient_source_domains", "telegram_source"}) else "quality_gate_failed"
         return {"ok": False, "errors": validation.errors, "next_action": next_action, "outcome": outcome}
 
-    if overlap is not None:
-        return {"ok": False, "error": "тема пересекается с недавним постом", "next_action": "stop_without_post", "outcome": "duplicate_topic"}
+    if verdict.duplicate:
+        return {
+            "ok": False,
+            "error": f"этот инфоповод уже опубликован ({_DEDUP_REASONS[verdict.reason]})",
+            "next_action": "stop_without_post",
+            "outcome": "duplicate_event",
+            "reason": verdict.reason,
+            "matched_post_id": verdict.matched_post_id,
+            "similarity": verdict.similarity,
+        }
 
     if not settings.tg_autopublish_enabled:
         # Shadow-режим: выбор/research/валидация выполнены, но пост в канал НЕ уходит.

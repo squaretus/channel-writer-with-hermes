@@ -3,6 +3,8 @@
 import types
 import uuid
 
+import pytest
+
 from app.services import vector_store
 
 
@@ -50,3 +52,17 @@ async def test_search_swallows_errors_to_empty(monkeypatch):
 
     monkeypatch.setattr(vector_store, "get_client", lambda: _Boom())
     assert await vector_store.search("c", [0.1], obj_type="post", limit=3) == []
+
+
+async def test_search_strict_surfaces_outage_instead_of_pretending_nothing_matched(monkeypatch):
+    """Для дедупа «Qdrant лежит» и «похожих постов нет» — РАЗНЫЕ ответы. Обычный поиск глотает сбой
+    и уходит на ilike; strict пробрасывает его, иначе недоступность читалась бы как «дублей нет»."""
+
+    class _Down:
+        async def query_points(self, **_kw):
+            raise RuntimeError("qdrant down")
+
+    monkeypatch.setattr(vector_store, "get_client", lambda: _Down())
+    assert await vector_store.search("c", [0.1], obj_type="post") == []
+    with pytest.raises(RuntimeError):
+        await vector_store.search("c", [0.1], obj_type="post", strict=True)

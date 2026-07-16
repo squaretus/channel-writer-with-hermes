@@ -11,7 +11,7 @@ from app.mcp import registry
 from app.mcp.tools.publish_researched_post import publish_researched_post
 from app.models.post import Post
 from app.models.research_read import ResearchRead
-from app.services import autopublish
+from app.services import autopublish, event_dedup
 from app.services import posts as posts_svc
 from app.telegram.bot import SentPost
 
@@ -39,9 +39,12 @@ async def _reset_channel():
 
 
 async def _make_two_refs():
+    """Два источника с РАЗНЫМИ доменами. URL уникальны на вызов: это разные статьи, и event-дедуп
+    (слой same_url) иначе честно опознал бы пост соседнего теста как ту же статью."""
+    slug = uuid.uuid4().hex
     async with SessionLocal() as s:
-        a = ResearchRead(id=uuid.uuid4(), url="https://anthropic.com/news/x", domain="anthropic.com", title="Anthropic")
-        b = ResearchRead(id=uuid.uuid4(), url="https://wired.com/story/x", domain="wired.com", title="WIRED")
+        a = ResearchRead(id=uuid.uuid4(), url=f"https://anthropic.com/news/{slug}", domain="anthropic.com", title="Anthropic")
+        b = ResearchRead(id=uuid.uuid4(), url=f"https://wired.com/story/{slug}", domain="wired.com", title="WIRED")
         s.add_all([a, b])
         await s.commit()
         return [str(a.id), str(b.id)]
@@ -105,7 +108,8 @@ async def test_publish_invalid_text_sends_nothing(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_publish_duplicate_topic_sends_nothing(monkeypatch):
+async def test_publish_same_event_sends_nothing(monkeypatch):
+    """Тот же инфоповод — не выпускаем. Блокирует вердикт event-дедупа, а не пересечение тегов."""
     _setup(monkeypatch)
     sent = []
 
@@ -113,11 +117,11 @@ async def test_publish_duplicate_topic_sends_nothing(monkeypatch):
         sent.append(text)
         return SentPost(main_id="2", photo_id=None)
 
-    async def fake_overlap(session, *, topics, hours=24):
-        return object()
+    async def fake_check(session, **kwargs):
+        return event_dedup.DedupVerdict(True, "same_event", matched_post_id="p1", similarity=0.94)
 
     monkeypatch.setattr(autopublish, "_send_to_channel", fake_send)
-    monkeypatch.setattr(posts_svc, "overlapping_recent_post", fake_overlap)
+    monkeypatch.setattr(event_dedup, "check_event", fake_check)
     result = await publish_researched_post(
         text=GOOD_TEXT,
         source_message_ids=[],
@@ -127,7 +131,37 @@ async def test_publish_duplicate_topic_sends_nothing(monkeypatch):
     )
     assert result["ok"] is False
     assert sent == []
+    assert result["outcome"] == "duplicate_event"
     assert result["next_action"] == "stop_without_post"
+
+
+@pytest.mark.asyncio
+async def test_shared_topics_alone_do_not_block_a_different_event(monkeypatch):
+    """РЕГРЕСС 16.07.2026: Grok Build отклонялся как дубль поста про Claude Code — общий тег `ai`.
+    Разные события с общими тегами публикуются; иначе агента выдавливает на off-topic."""
+    _setup(monkeypatch)
+    await _reset_channel()
+    sent = []
+
+    async def fake_send(text, media):
+        sent.append(text)
+        return SentPost(main_id="71", photo_id=None)
+
+    monkeypatch.setattr(autopublish, "_send_to_channel", fake_send)
+    async with SessionLocal() as s:
+        await posts_svc.create_post(
+            s, text="прошлый пост", target="@ch", status="posted",
+            summary="Anthropic выпустил Claude Code", topics=["ai", "anthropic", "open-source"],
+        )
+    result = await publish_researched_post(
+        text=GOOD_TEXT,
+        source_message_ids=[],
+        research_refs=await _make_two_refs(),
+        summary="xAI открыла исходники Grok Build и сняла лимиты",
+        topics=["ai", "xai", "open-source"],
+    )
+    assert result["ok"] is True
+    assert len(sent) == 1
 
 
 @pytest.mark.asyncio

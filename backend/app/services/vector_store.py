@@ -97,9 +97,12 @@ async def delete_by_object(name: str, obj_type: str, obj_id: uuid.UUID) -> None:
 
 
 async def search(name: str, vector: list[float], *, obj_type: str, limit: int = 10,
-                 score_threshold: float = 0.3) -> list[ScoredPoint]:
+                 score_threshold: float = 0.3, strict: bool = False) -> list[ScoredPoint]:
     """Ближайшие точки типа obj_type (message|post). Коллекции нет / Qdrant недоступен → пусто
-    (вызывающий уходит на ilike). qdrant-client 1.14+: `query_points` (старый `search` удалён)."""
+    (вызывающий уходит на ilike). qdrant-client 1.14+: `query_points` (старый `search` удалён).
+
+    strict=True → сбой пробрасывается. Нужен event-дедупу: для поиска «Qdrant лёг» и «ничего не
+    нашлось» — одно и то же (ilike подхватит), для дедупа второе означало бы «дублей нет»."""
     try:
         resp = await get_client().query_points(
             collection_name=name,
@@ -111,4 +114,6 @@ async def search(name: str, vector: list[float], *, obj_type: str, limit: int = 
         )
         return list(resp.points)
     except Exception:
+        if strict:
+            raise
         return []
