@@ -21,7 +21,11 @@ feed collection, news status management, web research, post publishing, drafts/a
 Transport: streamable-http on container port `9000`; endpoint `http://mcp:9000/mcp`.
 
 Tools by category (`@tool(category=...)`):
-- Сбор/лента: `get_pending(limit=5, offset=0, query=None)` → `{news, showing, total_pending, has_more}`,
+- Сбор/лента: `editorial_feed(limit=24, offset=0)` → `{run_id, now, news, feed_shape, recent_posts}` —
+  entry point of an autonomous pass: opens an `editorial_run` and returns a source-diversified window
+  (no topical scoring — see modules/editorial-rails.md). Exposed ONLY on the cron surface.
+  `get_pending(limit=5, offset=0, query=None)` → `{news, showing, total_pending, has_more}` — raw feed
+  for the admin/manual path,
   `read_message(message_id)`, `get_posted(limit=10, query=None)`, `recent_posts(hours=24, limit=20)`,
   `find_posts(query, limit=10, include_drafts=True)`, `get_archive(limit=8)`,
   `set_status(message_ids=[...], status)`, `delete_messages(message_ids=[...])`,

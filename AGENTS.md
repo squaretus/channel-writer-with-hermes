@@ -1,90 +1,58 @@
-# telegram-channel — правила работы
+# telegram-channel
 
-Автономный контент-менеджер: личные TG-аккаунты онлайн (Telethon event-listener, read-only)
-собирают новости из подписанных каналов → **Hermes Agent** (мозг, MCP-тулы, родной cron)
-анализирует/ресёрчит/постит в TG-канал (позже Threads). **n8n не используется** (выкинут).
+Автономный контент-менеджер: личные TG-аккаунты (Telethon, read-only) и RSS собирают новости
+в Postgres → Hermes Agent (MCP-тулы, свой cron) ресёрчит, готовит черновики и после одобрения
+владельца постит в TG-канал. Стек: FastAPI + Next.js, деплой — Docker Compose. n8n не используется.
 
-Компоненты: `backend/` (FastAPI + listener), `frontend/` (Next.js админка). Деплой — **Docker Compose**.
-Текущий срез — **Срез 1** (фундамент: сбор → Postgres → админка с лайв-лентой). Hermes/MCP/постинг — далее.
-
-## Стек
-
-- **backend**: Python 3.12, FastAPI, SQLAlchemy 2 async + asyncpg, PostgreSQL, Alembic, Poetry,
-  Telethon (`>=1.36,<2`), python-socks. Отдельный процесс `listener_main.py`.
-- **frontend**: Next.js 15 + React 19 + Tailwind v4 (shadcn-стиль). Лайв — **SSE** (не WebSockets).
-- Деплой: **Docker Compose** (`docker compose up -d --build` → db + backend + listener + frontend;
-  `docker compose logs -f` — все части). MCP + Hermes — задел в compose (Срез 2). caddy — reverse-proxy (/ → фронт, /api → бэк, SSE).
-
-## Команды
+## Запуск
 
 ```bash
+docker compose up -d --build                     # весь стек (как на сервере)
+docker compose -f compose.yaml -f compose.local-ui.yaml up -d db   # Postgres с портом наружу
 # backend (из backend/)
-.venv/bin/python -m pytest -q                    # тесты
 .venv/bin/alembic upgrade head                   # миграции
 .venv/bin/uvicorn app.main:app --reload          # API :8000
 .venv/bin/python listener_main.py                # listener (отдельный процесс)
-.venv/bin/python check_session.py                # проверка сессии аккаунта (read-only)
-
 # frontend (из frontend/)
-npm run dev                                       # админка :3000 (проксирует /api → :8000)
-npm run build
-
-# весь стек в Docker (как на сервере)
-docker compose up -d --build
-docker compose logs -f
-# или только Postgres для natively-запуска backend/frontend
-docker compose up -d db
+npm run dev                                      # админка :3000 (проксирует /api → :8000)
 ```
-
-## Паттерны
-
-- **Граница системы — только Telethon** (`app/telegram/listener.py`, `telegram_reader.py`).
-  Остальная логика чистая, тестируется без сети. Не тащи Telethon-импорты в `normalize.py`/сервисы.
-- **UUIDv7 PK везде** — все `id` (PK и FK) наших моделей на UUIDv7 (`uuid6.uuid7`). Core-insert не
-  применяет ORM-дефолт → в `save_message` id задаём явно.
-- **Дедуп — централизованно** через `content_hash(title, url)` (`app/telegram/normalize.py`),
-  UNIQUE на `messages.hash`, `INSERT … ON CONFLICT DO NOTHING`.
-- **Read-only.** Юзер-аккаунт ничего не пишет/не шлёт (риск бана). Постинг — только ботом (Срез 2).
-- **Frontend UI = shadcn/OriginUI на Tailwind v4.** Компоненты — в `src/components/ui/` (`button`,
-  `dropdown-menu`, `Switch`…), в стиле 21st.dev. В `globals.css` есть slug shadcn-токенов
-  (`--color-primary/secondary/destructive/muted/popover/border/input/ring/foreground…`), замапленный
-  на тёмную палитру → вставки с 21st.dev заводятся почти как есть. **ВАЖНО:** бренд-азур — это `accent`
-  (`text-accent`, `bg-accent/15`), а shadcn-нейтральный «accent» (hover/highlight) в компонентах
-  заменяй на `muted` — иначе конфликт (ghost/outline позеленеют азуром). Новые кнопки — через `Button`
-  (`variant` default/secondary/outline/ghost/destructive/link, `asChild`).
-- **Списки — клиентская пагинация** через `components/ui/Pagination.tsx` (контролируемый:
-  `page`/`pageSize` в стейте страницы, срез массива на месте). Показываем, когда элементов больше
-  минимального размера страницы. Но **фильтры ленты (статус/канал) — СЕРВЕРНЫЕ** (`?status=&channel=`,
-  опции каналов — `/admin/messages/channels`); клиентский только предикат на SSE-live-вставки.
-  Не тащим TanStack Table, пока не нужна сортировка/ресайз колонок.
-- **Бизнес-логика — на backend.** Правила (переходы статусов, guard'ы удаления, валидации url/текста,
-  позиции/роли провайдеров) живут в `app/services/*` + pydantic-схемах; фронт — отображение и
-  легковесные пре-валидации, серверные 409/422 показывает тостами как есть.
-- **Прокси — опциональный, без silent-fallback.** Если `use_proxy` — идём через прокси бандла;
-  сейчас пользователь выбрал `USE_PROXY=false` (прокси протух, риск принят). Не добавляй молчаливый
-  фолбэк — режим коннекта всегда явный из конфига.
-- **Лайв = SSE** (FastAPI `StreamingResponse` + опрос БД по курсору id; клиент — fetch-reader +
-  backoff). Не вводи WebSockets — равняемся на blik. Фильтр даты — единый `period` (пресет | JSON-range).
-  **SSE-ответ ОБЯЗАН нести `Cache-Control: no-transform`** (`services/sse.py::sse_headers()`): иначе
-  Next.js-прокси (`next start`, `compress:true`) gzip'ит event-stream, БУФЕРИЗУЕТ его и лента виснет в
-  браузере (curl без gzip при этом работает — обманка). Диагностируй лайв через браузер с `Accept-Encoding: gzip`.
-- **Listener — отдельный процесс** (не Procrastinate-джоба): долгоживущие коннекты. Web и listener
-  развязаны через Postgres.
-- **Секреты `parse_tg/` и `backend/.env` не коммитим** (creds, `.session`, tdata, пароль БД).
-
-## Тесты
-
-- pytest, стиль как в `backend/tests/` (русские docstring/assert, моки только на границе Telethon).
-- Pure-логика (normalize, ingestion, period, bundle) — без сети; SSE-генератор и listener-хендлер —
-  через инъекции/фейки; DB-эндпоинты — e2e с реальным Postgres.
-- Перед написанием тестов подключай skill `test-pytest`.
-
-## Внешние библиотеки
-
-Telethon, FastAPI, SQLAlchemy, Hermes Agent — перед правкой API сверяйся через Context7/веб
-(Telethon: v1.x и v2 несовместимы; Hermes Agent вышел 2026, MCP через `~/.hermes/config.yaml`).
 
 ## Документация
 
-`.Codex/docs/` ещё не инициализирована. Дизайн — `docs/superpowers/specs/`. Перед значимой
-задачей предложи `/docs-init`.
+- Карта проекта (стек, команды, структура, индекс модулей, базовый образ): `.claude/rules/ARCHITECTURE.md`
+- Операционная память (modules / features / bugs / decisions / runbooks): `.claude/docs/`
+- Дизайн-планы и спеки: `docs/superpowers/` (в .gitignore, только локально)
+
+@.claude/rules/ARCHITECTURE.md
+
+## Соглашения
+
+- **Граница системы — только Telethon** (`app/telegram/`): остальная логика чистая и работает без
+  сети; Telethon-импорты в `normalize.py`/сервисы не тащить.
+- **Read-only юзер-аккаунт**: ничего не пишет/не шлёт (риск бана); постинг — только ботом через MCP-тулы.
+- **Backend держит рельсы, тему и стиль выбирает агент.** Рельс ровно три: тот же инфоповод не выйдет
+  дважды (`services/event_dedup.py`), за проход уходит один пост (`editorial_runs`), источники —
+  реально прочитанные внешние URL с двух доменов. Тема, ракурс, длина, структура, тон и решение
+  промолчать — за агентом; подсказки ему даём warnings'ами, а не блокировкой. Не заводи тематических
+  фильтров и стилевых гейтов: теговый дедуп уже выдавливал агента на off-topic (16.07.2026).
+- **UUIDv7 PK везде** (`uuid6.uuid7`, app-side); core-insert не применяет ORM-дефолт — id задавать явно.
+- **Дедуп новостей централизованно**: `content_hash(title, url)` + UNIQUE `messages.hash` +
+  `ON CONFLICT DO NOTHING` — это про «та же ЗАПИСЬ»; про «тот же ИНФОПОВОД» — `event_dedup`.
+- **Бизнес-логика — на backend** (`app/services/*` + pydantic-схемы); фронт — отображение,
+  серверные 409/422 показывает тостами как есть.
+- **Лайв = SSE, не WebSockets**; SSE-ответ обязан нести `Cache-Control: no-transform`
+  (`services/sse.py::sse_headers()`), иначе Next.js-прокси буферизует стрим и лента виснет.
+- **Frontend UI = shadcn/OriginUI на Tailwind v4**; бренд-акцент — `accent`, shadcn-нейтральный
+  «accent» (hover) в компонентах заменять на `muted`; кнопки — через `Button`; уведомления — `lib/toast`.
+- **Списки — клиентская `Pagination`**, но фильтры ленты (статус/канал) — серверные (`?status=&channel=`).
+- **Прокси аккаунта — опциональный, без silent-fallback**: режим коннекта всегда явный из конфига.
+- **Listener — отдельный процесс** (не Procrastinate-джоба); web и listener развязаны через Postgres.
+- **Фоновые задачи — Procrastinate** (Postgres-очередь, сервис `worker`); схему очереди воркер
+  накатывает сам, в Alembic её нет.
+- **Qdrant/embedding недоступны → ilike-фолбэк**, без падений (RAG-поиск деградирует мягко).
+- **Секреты не коммитим**: `parse_tg/` (creds, `.session`, tdata), `backend/.env`, `scripts/`.
+- **Тестов в проекте НЕТ и мы их не пишем** (решение владельца, 16.07.2026): `backend/tests/` удалён,
+  pytest убран из зависимостей. Глобальное «написание тестов обязательно» и скиллы `test-pytest` /
+  `superpowers:test-driven-development` здесь не применяются. Проверка — ревью + живой прогон.
+- **Внешние библиотеки** (Telethon, FastAPI, SQLAlchemy, Hermes Agent) — перед правкой API сверяйся
+  через Context7/веб: Telethon v1.x и v2 несовместимы; Hermes Agent вышел в 2026.

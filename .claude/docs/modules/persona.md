@@ -1,11 +1,29 @@
 # Persona (SOUL.md)
 
 ## Purpose
-Self-editable agent persona. The active persona is a file (`SOUL.md`) on the shared volume that
-Hermes loads into Layer 1 of its system prompt. Both the owner (from the web "Персона" screen) and the
-agent (via MCP tool `edit_soul`) can rewrite it. Every write snapshots a version into Postgres so the
-owner can inspect history and revert. Edits take effect from the *next* agent session (prompt is frozen
-per session).
+Agent persona: character of the channel, tone, editorial identity. The active persona is a file
+(`SOUL.md`) on the shared volume that Hermes loads into Layer 1 of its system prompt. Both the owner
+(from the web "Персона" screen) and the agent (via MCP tool `edit_soul`) can rewrite it. Every write
+snapshots a version into Postgres so the owner can inspect history and revert. Edits take effect from
+the *next* agent session (prompt is frozen per session).
+
+## The repository is the source of truth (16.07.2026)
+`hermes/entrypoint.sh` **overwrites `/hermes-state/SOUL.md` from the repository on every start** —
+owner's decision. Before that it seeded first-run-only (keyed on the file merely existing), so repo
+edits never reached a running container: production ran a SOUL that referenced `tech-article-writer`,
+a skill that no longer exists, and knew nothing about `news-scout` / `news-autopublisher`.
+
+**Consequence, by design:** owner/agent edits live until the next restart. History and revert stay in
+`soul_versions`, and the previous active file is copied to `/hermes-state/SOUL.md.bak` before every
+overwrite. If the "Персона" screen is meant to be an authoring surface rather than a viewer, this
+tension needs resolving — right now the repo always wins on restart.
+
+Note the asymmetry with skills: `hermes/skills/` is bind-mounted (`compose.yaml`), so skill edits
+land on restart without a rebuild; `SOUL.md` is baked via `COPY` and rendered by the entrypoint
+(`__TARGET_CHANNEL__` substitution).
+
+**SOUL carries taste, not rails.** It is editable by owner and agent, so it cannot be a line of
+defence — enforcement lives in the backend (see `editorial-rails.md`).
 
 ## Key files
 - `backend/app/services/soul.py` — read/write/validate + versions + revert
