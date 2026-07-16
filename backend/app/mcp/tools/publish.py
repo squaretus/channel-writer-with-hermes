@@ -4,12 +4,14 @@ from app.config import settings
 from app.database import SessionLocal
 from app.mcp.helpers import (
     _channel_post_url,
+    _dedup_warning,
     _existing_message_ids,
-    _overlap_warning,
+    _first_source_title,
     _parse_source_ids,
     _resolve_media_path,
 )
 from app.mcp.registry import tool
+from app.services import event_dedup
 from app.services import messages as messages_svc
 from app.services import post_actions
 from app.services import posts as posts_svc
@@ -45,7 +47,14 @@ async def publish(
     mids = _parse_source_ids(source_message_id, source_message_ids)
     async with SessionLocal() as session:
         mids = await _existing_message_ids(session, mids)
-        overlap = await posts_svc.overlapping_recent_post(session, topics=topics, hours=24)
+        verdict = await event_dedup.check_event(
+            session,
+            source_message_ids=mids,
+            title=await _first_source_title(session, mids),
+            summary=summary or "",
+            hours=settings.event_dedup_window_hours,
+            ranker=event_dedup.live_ranker(session),
+        )
     media_path = await _resolve_media_path(mids, media_path)
 
     try:
@@ -64,8 +73,8 @@ async def publish(
         "external_id": sent.main_id,
         "has_media": sent.photo_id is not None,
     }
-    if overlap is not None:
-        result["warning"] = _overlap_warning(overlap)
+    if verdict.duplicate:
+        result["warning"] = _dedup_warning(verdict)
     try:
         async with SessionLocal() as session:
             post = await posts_svc.create_post(

@@ -15,10 +15,17 @@ from .provider_types import auth_headers
 _EMBED_PROTECTED = frozenset({"model", "input"})
 
 
+# Версия СОСТАВА эмбеддируемого текста. Меняется вместе с тем, что кладём в вектор (v1 — только
+# заголовок; v2 — заголовок + саммари поста ради дедупа событий). Часть ключа indexed_by → смена
+# состава сама помечает старый индекс неактуальным и переиндекс идёт обычным бэклогом.
+TEXT_SCHEMA_VERSION = "v2"
+
+
 def model_key(provider: LlmProvider) -> str:
-    """Ключ коллекции = провайдер+модель (размерность детерминирована моделью). Хранится в indexed_by:
-    «есть ли у записи актуальный индекс под эту модель». Смена модели → другой ключ → переиндекс."""
-    return f"{provider.provider_type}:{provider.model}"
+    """Ключ коллекции = провайдер+модель+версия состава текста (размерность детерминирована моделью).
+    Хранится в indexed_by: «есть ли у записи актуальный индекс». Смена модели ИЛИ состава текста →
+    другой ключ → переиндекс."""
+    return f"{provider.provider_type}:{provider.model}:{TEXT_SCHEMA_VERSION}"
 
 
 async def get_embedding_provider(session: AsyncSession) -> LlmProvider | None:

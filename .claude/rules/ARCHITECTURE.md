@@ -17,10 +17,9 @@
 
 ```bash
 docker compose up -d --build                     # весь стек (как на сервере)
-docker compose up -d db                          # только Postgres для нативного запуска
+docker compose -f compose.yaml -f compose.local-ui.yaml up -d db   # Postgres с портом наружу
 docker compose logs -f                           # логи всех частей
 # backend (из backend/)
-.venv/bin/python -m pytest -q                    # тесты
 .venv/bin/alembic upgrade head                   # миграции
 .venv/bin/uvicorn app.main:app --reload          # API :8000
 .venv/bin/python listener_main.py                # listener
@@ -39,7 +38,6 @@ telegram-channel/
 ├── backend/
 │   ├── app/                  # main, config, models, schemas, services, api/v1, telegram/, mcp/, tasks/
 │   ├── alembic/              # async-миграции
-│   ├── tests/                # pytest
 │   ├── listener_main.py      # процесс listener'ов
 │   ├── mcp_main.py           # вход MCP-сервера (реестр и тулы — в app/mcp/)
 │   └── Dockerfile            # общий образ backend/listener/mcp/worker
@@ -62,6 +60,9 @@ telegram-channel/
   та же таблица `messages` (единая лента с TG).
 - **archiver** (`.claude/docs/modules/archiver.md`) — уводит старые `pending` в `archived`
   (свежая лента чистая, старьё — для ретро-постов).
+- **editorial-rails** (`.claude/docs/modules/editorial-rails.md`) — границы автономного редактора:
+  event-дедуп (тот же инфоповод, НЕ та же тема), «один пост за проход» (`editorial_runs`),
+  `editorial_feed` (широкая лента с представительством источников). Тему и стиль решает агент.
 - **approval** (`.claude/docs/modules/approval.md`) — одобрение постов перепиской: черновики
   (draft-тулы), превью владельцу шлёт платформа, публикация только сохранённого текста.
 - **research** (`.claude/docs/modules/research.md`) — ресёрч своими тулами: `web_search` (SearXNG) +

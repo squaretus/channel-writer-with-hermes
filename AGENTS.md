@@ -8,9 +8,8 @@
 
 ```bash
 docker compose up -d --build                     # весь стек (как на сервере)
-docker compose up -d db                          # только Postgres для нативного запуска
+docker compose -f compose.yaml -f compose.local-ui.yaml up -d db   # Postgres с портом наружу
 # backend (из backend/)
-.venv/bin/python -m pytest -q                    # тесты
 .venv/bin/alembic upgrade head                   # миграции
 .venv/bin/uvicorn app.main:app --reload          # API :8000
 .venv/bin/python listener_main.py                # listener (отдельный процесс)
@@ -28,11 +27,17 @@ npm run dev                                      # админка :3000 (про�
 
 ## Соглашения
 
-- **Граница системы — только Telethon** (`app/telegram/`): остальная логика чистая, тестируется без
+- **Граница системы — только Telethon** (`app/telegram/`): остальная логика чистая и работает без
   сети; Telethon-импорты в `normalize.py`/сервисы не тащить.
 - **Read-only юзер-аккаунт**: ничего не пишет/не шлёт (риск бана); постинг — только ботом через MCP-тулы.
+- **Backend держит рельсы, тему и стиль выбирает агент.** Рельс ровно три: тот же инфоповод не выйдет
+  дважды (`services/event_dedup.py`), за проход уходит один пост (`editorial_runs`), источники —
+  реально прочитанные внешние URL с двух доменов. Тема, ракурс, длина, структура, тон и решение
+  промолчать — за агентом; подсказки ему даём warnings'ами, а не блокировкой. Не заводи тематических
+  фильтров и стилевых гейтов: теговый дедуп уже выдавливал агента на off-topic (16.07.2026).
 - **UUIDv7 PK везде** (`uuid6.uuid7`, app-side); core-insert не применяет ORM-дефолт — id задавать явно.
-- **Дедуп централизованно**: `content_hash(title, url)` + UNIQUE `messages.hash` + `ON CONFLICT DO NOTHING`.
+- **Дедуп новостей централизованно**: `content_hash(title, url)` + UNIQUE `messages.hash` +
+  `ON CONFLICT DO NOTHING` — это про «та же ЗАПИСЬ»; про «тот же ИНФОПОВОД» — `event_dedup`.
 - **Бизнес-логика — на backend** (`app/services/*` + pydantic-схемы); фронт — отображение,
   серверные 409/422 показывает тостами как есть.
 - **Лайв = SSE, не WebSockets**; SSE-ответ обязан нести `Cache-Control: no-transform`
@@ -46,7 +51,8 @@ npm run dev                                      # админка :3000 (про�
   накатывает сам, в Alembic её нет.
 - **Qdrant/embedding недоступны → ilike-фолбэк**, без падений (RAG-поиск деградирует мягко).
 - **Секреты не коммитим**: `parse_tg/` (creds, `.session`, tdata), `backend/.env`, `scripts/`.
-- **Тесты — pytest в стиле `backend/tests/`** (русские docstring/assert, моки только на границе
-  Telethon); перед написанием тестов подключай skill `test-pytest`.
+- **Тестов в проекте НЕТ и мы их не пишем** (решение владельца, 16.07.2026): `backend/tests/` удалён,
+  pytest убран из зависимостей. Глобальное «написание тестов обязательно» и скиллы `test-pytest` /
+  `superpowers:test-driven-development` здесь не применяются. Проверка — ревью + живой прогон.
 - **Внешние библиотеки** (Telethon, FastAPI, SQLAlchemy, Hermes Agent) — перед правкой API сверяйся
   через Context7/веб: Telethon v1.x и v2 несовместимы; Hermes Agent вышел в 2026.

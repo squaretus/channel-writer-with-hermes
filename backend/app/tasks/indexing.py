@@ -1,6 +1,8 @@
-"""Фоновый индексатор в Qdrant (периодический скан, отдельный воркер-контейнер). TITLE-ONLY: у новостей
-(messages) и постов (posts) векторизуем ТОЛЬКО заголовок — минимум данных/нагрузки на API. Цель — дедуп:
-чтобы агент перед черновиком проверял, не предлагал ли уже похожий материал.
+"""Фоновый индексатор в Qdrant (периодический скан, отдельный воркер-контейнер). У новостей (messages)
+векторизуем заголовок, у постов (posts) — заголовок + саммари: по одному заголовку «Anthropic запустил X»
+и «Anthropic привлёк раунд» почти неразличимы, а дедуп событий (services/event_dedup.py) обязан их
+различать. Состав текста версионирован в `embeddings.TEXT_SCHEMA_VERSION` → его смена сама запускает
+переиндекс обычным бэклогом. Цель — дедуп: не выпускать один инфоповод дважды.
 
 Отслеживание — набор `indexed_by` (ключи коллекций provider:model), под которыми у записи есть индекс:
 смена модели → новый ключ → переиндекс; смена туда-обратно не дублирует. Нет провайдера / провайдер в
@@ -30,17 +32,26 @@ def _now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def _post_text(post) -> str:
+    """Что кладём в вектор поста: заголовок + саммари. Заголовка мало — «Anthropic запустил X» и
+    «Anthropic привлёк раунд» по нему почти неразличимы, а суть события несёт саммари (см.
+    services/event_dedup.py). Состав текста версионирован в `embeddings.TEXT_SCHEMA_VERSION`."""
+    parts = [(getattr(post, "title", "") or "").strip(), (getattr(post, "summary", "") or "").strip()]
+    return "\n".join(p for p in parts if p)[:600]
+
+
 async def _index_batch(
     session: AsyncSession, *, embed, provider_type: str, model: str, key: str,
     ensure_collection, upsert, delete_by_object, batch: int = 50,
 ) -> dict:
-    """Проиндексировать заголовки новостей и постов, которым не хватает индекса под `key`. Инъекция I/O:
+    """Проиндексировать новости (заголовок) и посты (заголовок+саммари), которым не хватает индекса
+    под `key`. Инъекция I/O:
     embed(list[str])->list[list[float]], ensure_collection(name,dims), upsert(name,points),
     delete_by_object(name,obj_type,obj_id). Возвращает счётчики + collection/dims."""
     msgs = await messages_svc.list_to_index(session, key=key, limit=batch)
     posts = await posts_svc.list_posts_to_index(session, key=key, limit=batch)
     items = [("message", m, (m.title or m.text or "").strip()[:300]) for m in msgs]
-    items += [("post", p, (p.title or "").strip()[:300]) for p in posts]
+    items += [("post", p, _post_text(p)) for p in posts]
     items = [(ot, o, t) for (ot, o, t) in items if t]
 
     counters = {"messages_indexed": 0, "posts_indexed": 0, "points": 0, "collection": None, "dims": None}

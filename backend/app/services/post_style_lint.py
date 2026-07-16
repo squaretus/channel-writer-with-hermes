@@ -68,8 +68,10 @@ def lint_post_text(text: str) -> list[dict[str, str]]:
 
 _MIN_CHARS = 900
 _MAX_CHARS = 3200
-_COMPACT_CHARS = 1200
 _TELEGRAM_LIMIT = 4096
+# Пол против мусора: ниже этого — не «короткий пост», а обрывок/сбой генерации. Единственный
+# порог длины, который БЛОКИРУЕТ; 900/3200 остаются ориентирами-warning'ами для агента.
+_BROKEN_CHARS = 300
 
 # Видимые редакционные каркасы: запрещены как строки-заголовки (не как слова в предложении).
 _SCAFFOLD_LABELS = [
@@ -110,9 +112,10 @@ def validate_autopost(
     max_chars: int = _MAX_CHARS,
     require_two_domains: bool = True,
 ) -> AutopostValidation:
-    """Детерминированный quality-gate для автономного поста. Hard errors блокируют публикацию;
-    warnings — нет. Пороги длины и требование двух доменов — параметры (обратимые rollout-флаги).
-    Стиль (сила текста) НЕ оценивается — только доказуемые нарушения."""
+    """Рельсы автономного поста. Блокируют ТОЛЬКО объективно сломанное (не по-русски, битый юникод,
+    обрывок, превышение лимита Telegram) и нарушение источников (Telegram как источник, менее двух
+    доменов). Длина, структура, каркас и оформление — редакторские решения агента: они возвращаются
+    warnings'ами, и что с ними делать, решает он. Пороги-ориентиры — параметры (rollout-флаги)."""
     from app.services.research_sources import distinct_domains, render_source_footer
     from app.telegram.normalize import is_telegram_url
 
@@ -124,20 +127,24 @@ def validate_autopost(
     for warn in lint_post_text(body):
         result.errors.append({"code": "broken_unicode", "message": warn["message"]})
 
+    # Длина/структура/каркас — РЕДАКТОРСКИЕ решения агента, а не рельсы. Возвращаем как warnings:
+    # он их видит и решает сам. Блокирует только объективно сломанный выход (см. _BROKEN_CHARS).
     length = len(body)
-    if length < min_chars:
-        result.errors.append({"code": "too_short", "message": f"менее {min_chars} знаков"})
+    if length < _BROKEN_CHARS:
+        result.errors.append(
+            {"code": "broken_output", "message": f"менее {_BROKEN_CHARS} знаков — это не пост, а обрывок"}
+        )
+    elif length < min_chars:
+        result.warnings.append({"code": "too_short", "message": f"менее {min_chars} знаков"})
     elif length > max_chars:
-        result.errors.append({"code": "too_long", "message": f"более {max_chars} знаков"})
-    elif length < _COMPACT_CHARS:
-        result.warnings.append({"code": "compact", "message": "900–1199 знаков"})
+        result.warnings.append({"code": "too_long", "message": f"более {max_chars} знаков"})
 
     if len(_paragraphs(body)) < 3:
-        result.errors.append({"code": "too_few_paragraphs", "message": "менее 3 смысловых абзацев"})
+        result.warnings.append({"code": "too_few_paragraphs", "message": "менее 3 смысловых абзацев"})
 
     for rx in _SCAFFOLD_RE:
         if rx.search(body):
-            result.errors.append({"code": "visible_scaffold", "message": "видимый редакционный каркас"})
+            result.warnings.append({"code": "visible_scaffold", "message": "видимый редакционный каркас"})
             break
 
     srcs = [s for s in (sources or []) if s.get("url")]

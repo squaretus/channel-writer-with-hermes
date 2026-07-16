@@ -9,7 +9,7 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
-from urllib.parse import urlparse, urlunparse
+from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -19,6 +19,10 @@ _ALLOWED_KINDS = {"primary", "independent"}
 _MAX_SOURCES = 3
 _MAX_TITLE = 120
 _REF_MAX_AGE = timedelta(hours=24)
+
+# Трекинг-хвосты, не влияющие на то, какая это статья (см. canonical_url).
+_TRACKING_PARAM_PREFIXES = ("utm_",)
+_TRACKING_PARAMS = {"fbclid", "gclid", "yclid", "igshid", "mc_cid", "mc_eid", "ref_src", "_hsenc"}
 
 
 @dataclass
@@ -40,6 +44,28 @@ def _domain(url: str) -> str:
 
 def _strip_fragment(url: str) -> str:
     return urlunparse(urlparse(url)._replace(fragment=""))
+
+
+def _is_tracking_param(key: str) -> bool:
+    k = key.lower()
+    return k in _TRACKING_PARAMS or k.startswith(_TRACKING_PARAM_PREFIXES)
+
+
+def canonical_url(url: str) -> str:
+    """Канонический ключ статьи для event-дедупа: один материал, пришедший с трекинг-хвостом,
+    из amp-зеркала, с www или с якорем, сводится к одной строке. Значимый query (id статьи)
+    сохраняется — иначе разные статьи схлопнулись бы в одну."""
+    parsed = urlparse((url or "").strip())
+    host = parsed.netloc.lower().split("@")[-1].split(":")[0]
+    if host.startswith("www."):
+        host = host[4:]
+    path = parsed.path.rstrip("/")
+    if path.endswith("/amp"):
+        path = path[:-4]
+    query = urlencode(
+        [(k, v) for k, v in parse_qsl(parsed.query, keep_blank_values=True) if not _is_tracking_param(k)]
+    )
+    return urlunparse((parsed.scheme.lower(), host, path, "", query, ""))
 
 
 def normalize_sources(raw: list[dict]) -> NormalizeResult:

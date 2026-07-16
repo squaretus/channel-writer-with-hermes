@@ -3,16 +3,17 @@ from __future__ import annotations
 from app.config import settings
 from app.database import SessionLocal
 from app.mcp.helpers import (
+    _dedup_warning,
     _existing_message_ids,
+    _first_source_title,
     _notify_owner_draft,
-    _overlap_warning,
     _parse_source_ids,
     _resolve_media_path,
     _source_urls,
 )
 from app.mcp.registry import tool
 from app.models.post import Post
-from app.services import post_actions
+from app.services import event_dedup, post_actions
 from app.services import posts as posts_svc
 from app.services.post_style_lint import lint_post_text, validate_post_language
 from app.services.research_sources import resolve_research_refs
@@ -76,7 +77,15 @@ async def save_draft(
         urls = await _source_urls(session, mids)
         refs_result = await resolve_research_refs(session, research_refs or [])
         sources = refs_result.sources
-        overlap = await posts_svc.overlapping_recent_post(session, topics=topics, hours=24)
+        verdict = await event_dedup.check_event(
+            session,
+            source_message_ids=mids,
+            source_urls=[s["url"] for s in sources],
+            title=await _first_source_title(session, mids),
+            summary=summary or "",
+            hours=settings.event_dedup_window_hours,
+            ranker=event_dedup.live_ranker(session),
+        )
         post = await posts_svc.create_post(
             session, text=text, target=(settings.tg_target_channel or ""),
             media=media, status="draft", message_ids=mids, summary=summary, topics=topics,
@@ -104,8 +113,8 @@ async def save_draft(
         "next_action": "stop",
         "draft_finalized_for_this_run": True,
     }
-    if overlap is not None:
-        result["warning"] = _overlap_warning(overlap)
+    if verdict.duplicate:
+        result["warning"] = _dedup_warning(verdict)
     if style_warnings:
         result["style_warnings"] = style_warnings
     if not topics:

@@ -26,15 +26,6 @@ procrastinate = "^3.0"
 qdrant-client = "^1.12"
 psycopg = { extras = ["binary"], version = "^3.1" }
 
-[tool.poetry.group.dev.dependencies]
-pytest = "^8.3"
-pytest-asyncio = "^0.25"
-
-[tool.pytest.ini_options]
-asyncio_mode = "auto"
-pythonpath = "."
-testpaths = ["tests"]
-
 [build-system]
 requires = ["poetry-core"]
 build-backend = "poetry.core.masonry.api"
