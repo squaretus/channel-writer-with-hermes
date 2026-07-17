@@ -32,6 +32,10 @@ docker compose up -d --build      # включая 2 Hermes, 3 MCP surfaces и i
 docker compose logs -f            # all services
 ```
 
+- Production release/deploy contract: deploy is always a clean, up-to-date `master` on the server
+  with containers rebuilt from that exact checkout. Feature/fix branches may be used for development
+  or emergency inspection, but a release means merge required functionality into `master`, push it,
+  switch the server checkout to `master`, pull, then rebuild/recreate containers there.
 - Migrations run in a dedicated one-shot `migrate` service (`alembic upgrade head`, `restart: "no"`); `backend`/`mcp`/`worker` wait on it via `service_completed_successfully`, then `backend` runs uvicorn on `:8000`.
 - Access via Caddy: `http://127.0.0.1:${PORT_EXTERNAL}` (`/` → frontend, `/api` → backend, SSE-aware).
 - `db` has a healthcheck (`pg_isready`); `backend` and `frontend` also have healthchecks; dependents wait for `service_healthy`.
