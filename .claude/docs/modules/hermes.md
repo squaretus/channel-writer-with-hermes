@@ -22,7 +22,8 @@
 - `hermes/autonomous_jobs/*.yaml`, `autonomous_job_manifest.py` — явные capabilities, slot,
   idempotency и finish каждого autonomous context; ambient inheritance отсутствует.
 - `hermes/skills/` — общий repo-managed каталог specialist workflows; immutable в image и доступен
-  обоим агентам для выбора/чтения.
+  обоим агентам для выбора/чтения. Включает официальный bundled `humanizer`, скопированный в
+  repo-managed каталог, чтобы editorial видел его без подключения всего bundled-набора.
 - `hermes/skill_guard.py` — startup обоих агентов запрещает локальному skill занять имя repo-managed.
 - `hermes/evals/` — executable YAML cases + JSON traces; hard failure даёт exit 1.
 
@@ -40,7 +41,7 @@
 
 Physical MCP registries:
 
-- `personal`: generic research, read-only post/feed, supervisor, workspace approval request/status;
+- `personal`: generic research, read-only post/feed, supervisor, workspace approval request/decision/status;
 - `editorial-interactive`: feed/research, drafts, exact owner approval, channel maintenance, persona;
 - `editorial-cron`: feed/research, one-shot image receipt, guarded publish/finish;
 - `editorial-delegated`: API research/task/draft surface без channel publish/maintenance/persona tools;
@@ -59,6 +60,9 @@ Personal — orchestrator superset по функциям: через свой se
 editorial bot/API key: channel credential находится внутри `mcp-personal`, который раскрывает только
 явно разрешённые guarded tools. Sandbox не имеет сети, Postgres, Docker socket или state mounts.
 Client `tools.include` уменьшает контекст, но security boundary — физический server-side profile.
+Workspace approvals не требуют похода в админку: `request_workspace_approval` возвращает структурный
+prompt для Hermes `clarify`, Telegram показывает кнопки, а `decide_workspace_approval` фиксирует
+ответ владельца перед выдачей one-shot token через `get_workspace_approval`.
 
 ## Модели и autonomous job
 
@@ -93,6 +97,8 @@ platform toolsets. Summary содержит только ids/revisions/routes, �
 - Autonomous publish существует только на `editorial-cron` и требует открытый hourly slot,
   evidence, два внешних домена и dedup `clear`.
 - Общие repo-managed specialist skills нельзя подменить persistent skill с тем же name ни в одном instance.
+- Публичный текст из `news-post-writer`, `news-autopublisher` и `retro-post-writer` проходит
+  финальный `humanizer`; служебные draft/audit/summary секции этого skill не попадают в пост.
 - Learned personal skills переживают recreate и не создают новую capability.
 - Сгенерированная картинка — максимум один provider call на slot; publish принимает её только по
   ready receipt того же run с canonical path + SHA-256.

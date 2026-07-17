@@ -5,7 +5,7 @@ from typing import Any
 from app.database import SessionLocal
 from app.mcp.registry import tool
 from app.schemas.workspace_approval import WorkspaceApprovalOut
-from app.services.workspace_approvals import request_approval
+from app.services.workspace_approvals import approval_clarify_payload, request_approval
 
 
 @tool(category="Workspace")
@@ -15,8 +15,9 @@ async def request_workspace_approval(
     """Попроси владельца подтвердить одно точное опасное workspace-действие.
 
     Передай operation и approval_payload, которые вернул workspace tool. Этот вызов только создаёт
-    pending request и сам не подтверждает действие. После решения владельца используй
-    get_workspace_approval.
+    pending request и сам не подтверждает действие. Сразу после ответа вызови `clarify`
+    с `clarify.question` и `clarify.choices`, затем передай выбор владельца в
+    decide_workspace_approval. После approved=true используй get_workspace_approval.
     """
     async with SessionLocal() as session:
         try:
@@ -28,5 +29,6 @@ async def request_workspace_approval(
     return {
         "ok": True,
         **WorkspaceApprovalOut.model_validate(approval).model_dump(mode="json"),
-        "next_action": "wait_for_owner_decision",
+        "clarify": approval_clarify_payload(approval),
+        "next_action": "ask_owner_via_clarify_buttons",
     }

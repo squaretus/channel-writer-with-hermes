@@ -18,6 +18,13 @@ from app.models.workspace_approval import WorkspaceApproval
 
 TOKEN_VERSION = 1
 ALLOWED_OPERATIONS = frozenset({"workspace_write", "workspace_delete", "workspace_exec"})
+OPERATION_LABELS = {
+    "workspace_exec": "выполнить команду",
+    "workspace_write": "перезаписать файл",
+    "workspace_delete": "удалить файл или каталог",
+}
+APPROVE_LABEL = "Разрешить один раз"
+DENY_LABEL = "Отклонить"
 
 
 def validate_approval_secret(secret: str) -> str:
@@ -42,6 +49,35 @@ def canonical_payload(payload: dict[str, Any]) -> str:
 
 def payload_hash(payload: dict[str, Any]) -> str:
     return hashlib.sha256(canonical_payload(payload).encode("utf-8")).hexdigest()
+
+
+def approval_clarify_payload(approval: WorkspaceApproval) -> dict[str, Any]:
+    """Structured prompt for Hermes clarify; Telegram renders it as inline buttons."""
+    operation = OPERATION_LABELS.get(approval.operation, approval.operation)
+    summary = (approval.summary or "").strip() or "без пояснения агента"
+    payload = json.dumps(
+        approval.payload,
+        ensure_ascii=False,
+        sort_keys=True,
+        indent=2,
+        allow_nan=False,
+    )
+    if len(payload) > 1500:
+        payload = payload[:1500].rstrip() + "\n..."
+    question = (
+        "Подтвердить одноразовое workspace-действие?\n\n"
+        f"Действие: {operation}\n"
+        f"Пояснение: {summary}\n"
+        f"approval_id: {approval.id}\n"
+        f"payload_hash: {approval.payload_hash}\n\n"
+        f"Аргументы:\n```json\n{payload}\n```"
+    )
+    return {
+        "question": question,
+        "choices": [APPROVE_LABEL, DENY_LABEL],
+        "approve_label": APPROVE_LABEL,
+        "deny_label": DENY_LABEL,
+    }
 
 
 def _b64encode(value: bytes) -> str:

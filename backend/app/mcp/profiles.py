@@ -30,6 +30,7 @@ _PERSONAL = (
     "list_editorial_runs",
     "set_editorial_enabled",
     "request_workspace_approval",
+    "decide_workspace_approval",
     "get_workspace_approval",
     "editorial_feed",
     "get_draft",
@@ -111,6 +112,7 @@ _EDITORIAL_DELEGATED = (
 _ALL_TOOL_MODULES = (
     "approve_draft",
     "delete_draft",
+    "decide_workspace_approval",
     "delete_messages",
     "delete_post",
     "edit_draft",

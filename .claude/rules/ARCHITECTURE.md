@@ -70,7 +70,8 @@ telegram-channel/
   event-дедуп (тот же инфоповод, НЕ та же тема), «один пост за проход» (`editorial_runs`),
   `editorial_feed` (широкая лента с представительством источников). Тему и стиль решает агент.
 - **approval** (`.claude/docs/modules/approval.md`) — одобрение постов перепиской: черновики
-  (draft-тулы), превью владельцу шлёт платформа, публикация только сохранённого текста.
+  (draft-тулы), превью владельцу шлёт платформа, публикация только сохранённого текста; workspace
+  approvals для опасных sandbox-действий идут через Hermes `clarify`-кнопки в Telegram + one-shot token.
 - **research** (`.claude/docs/modules/research.md`) — ресёрч своими тулами: `web_search` (SearXNG) +
   `read_url` (CloakBrowser → trafilatura, httpx-фолбэк); нативный web-тулсет Hermes отключён.
 - **mcp** (`.claude/docs/modules/mcp.md`) — один код, отдельные physical profiles и bearer tokens;
@@ -78,7 +79,8 @@ telegram-channel/
 - **persona** (`.claude/docs/modules/persona.md`) — самоправка SOUL.md (файл на общем томе),
   версии/откат, правят и владелец (веб), и агент (MCP).
 - **hermes** (`.claude/docs/modules/hermes.md`) — два физических агента с разными bots, полными
-  persistent homes, SOUL/memory/skills/tasks; personal наблюдает editor через supervisory MCP.
+  persistent homes, SOUL/memory/skills/tasks; personal наблюдает editor через supervisory MCP;
+  repo-managed editorial skills включают официальный `humanizer` для финального прохода статей.
 - **llm-proxy** (`.claude/docs/modules/llm-proxy.md`) — мультипровайдерный OpenAI-совместимый прокси:
   реестр типов, quota-aware failover, авто-ретрай, учёт `llm_usage`, категории chat/embedding/speech.
 - **admin-chat** (`.claude/docs/modules/admin-chat.md`) — переписка с ботом: читается напрямую из

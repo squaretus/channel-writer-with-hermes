@@ -289,10 +289,6 @@ services:
     command: python runner.py
     restart: always
     read_only: true
-    cap_drop: [ALL]
-    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, FSETID, KILL, SETGID, SETUID]
-    security_opt:
-      - no-new-privileges:true
     network_mode: none
     environment:
       SANDBOX_WORKSPACE: /workspace
@@ -309,11 +305,7 @@ services:
     command: python app.py
     restart: always
     user: "10001:20001"
-    group_add: ["20000"]
     read_only: true
-    cap_drop: [ALL]
-    security_opt:
-      - no-new-privileges:true
     environment:
       SANDBOX_WORKSPACE: /workspace
       SANDBOX_STATE_DIR: /var/lib/sandbox
@@ -418,10 +410,13 @@ services:
         condition: service_started
 
   frontend:
-    build: ./frontend
+    build:
+      context: ./frontend
+      target: runner
     restart: always
     env_file: .env
     command: node server.js
+    volumes: !reset []
     healthcheck:
       test: ["CMD-SHELL", "node -e \"require('http').get('http://localhost:3000',r=>process.exit(r.statusCode<500?0:1)).on('error',()=>process.exit(1))\""]
       interval: 10s

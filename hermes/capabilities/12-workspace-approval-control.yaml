@@ -5,7 +5,7 @@ contexts: [telegram]
 server: personal
 endpoint_env: PERSONAL_MCP_URL
 token_env: PERSONAL_MCP_TOKEN
-tools: [request_workspace_approval, get_workspace_approval]
+tools: [request_workspace_approval, decide_workspace_approval, get_workspace_approval]
 risk: approval_control
 confirmation: never
 secrets: [PERSONAL_MCP_TOKEN]
