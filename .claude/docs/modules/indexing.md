@@ -1,11 +1,11 @@
-# indexing (RAG title vectorization + dedup)
+# indexing (RAG vectorization + dedup)
 
 ## Purpose
-Vectorizes the **titles** of `messages` (news) AND `posts` into Qdrant so the Hermes Agent can do
+Vectorizes the **titles** of `messages` (news) and **title + summary** of `posts` into Qdrant so the Hermes Agent can do
 semantic (RAG) search — primarily for **dedup**: before drafting, the agent checks whether it already
-proposed a similar item. TITLE-ONLY by design: one point per record (title only, no chunking) to keep
-the embedding API load minimal. A dedicated Procrastinate `worker` container periodically scans records
-that lack an index under the current model, embeds their titles, and upserts one point each into a
+proposed a similar item. One point per record (no chunking) keeps the embedding API load minimal, while
+posts include summaries because title-only vectors miss same-event rewrites. A dedicated Procrastinate
+`worker` container periodically scans records that lack an index under the current model, embeds their text, and upserts one point each into a
 per-model Qdrant collection. Search is hybrid (ilike ∪ vector) and degrades to ilike-only when there is
 no embedding provider / it is in cooldown / Qdrant is off — the vector path is never a hard dependency.
 
@@ -82,7 +82,8 @@ no embedding provider / it is in cooldown / Qdrant is off — the vector path is
   (`provider_available` false) / Qdrant unreachable → the cycle records `skipped` (not `error`); search
   swallows Qdrant/embed errors → `[]` → ilike fallback.
 - Indexing scope: news `pending`/`posted`; posts `draft`/`posted` with a non-null `title`. Post titles
-  come from the main source news via `create_post` (migration 0023 `posts.title`).
+  come from the main source news via `create_post` (migration 0023 `posts.title`); post vector text is
+  capped `title + summary` and is schema-versioned in `embeddings.TEXT_SCHEMA_VERSION`.
 - Point ids are random uuid4; `obj_id` in payload lets `delete_by_object` filter by it.
 - Run history is our own projection table (`indexing_runs`); `posted_reindexed` column is reused for
   "posts indexed", `chunks` for "total points upserted".

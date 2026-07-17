@@ -5,7 +5,7 @@
 - **backend**: Python 3.12, FastAPI, SQLAlchemy 2 async + asyncpg, PostgreSQL 16, Alembic, Poetry,
   Telethon (`>=1.36,<2`, user-session, read-only), httpx, feedparser, trafilatura, Playwright.
 - **Фоновые задачи**: Procrastinate 3 (Postgres-очередь, сервис `worker`); listener — отдельный процесс.
-- **Вектора**: Qdrant (`qdrant-client`), RAG-поиск/дедуп по заголовкам; ilike-фолбэк без падений.
+- **Вектора**: Qdrant (`qdrant-client`), RAG-поиск/дедуп по заголовкам новостей и title+summary постов; ilike-фолбэк без падений.
 - **frontend**: Next.js 15 + React 19 + Tailwind v4 (shadcn/OriginUI), Recharts 3. Лайв — SSE.
 - **Агент**: Hermes Agent `v2026.6.5` / commit `3c231eb…` (свой pinned образ) + Ollama на хосте; наши ручки — MCP-сервер (FastMCP,
   streamable-http :9000); LLM — через свой OpenAI-совместимый прокси. n8n не используется.

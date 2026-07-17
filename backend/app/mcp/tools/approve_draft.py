@@ -64,6 +64,7 @@ async def approve_draft(draft_id: str | None = None, force: bool = False) -> dic
             session,
             source_message_ids=mids,
             source_urls=[s["url"] for s in sources if s.get("url")],
+            topics=draft.topics or [],
             title=draft.title or "",
             summary=draft.summary or "",
             hours=settings.event_dedup_window_hours,

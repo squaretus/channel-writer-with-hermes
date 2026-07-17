@@ -82,6 +82,7 @@ async def save_draft(
             session,
             source_message_ids=mids,
             source_urls=[s["url"] for s in sources],
+            topics=topics or [],
             title=await _first_source_title(session, mids),
             summary=summary or "",
             hours=settings.event_dedup_window_hours,

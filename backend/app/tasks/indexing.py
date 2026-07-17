@@ -156,6 +156,7 @@ async def _run_provider_cycle(session: AsyncSession, provider) -> None:
         run.chunks = res["points"]
         run.collection = res["collection"]
     except Exception as e:  # noqa: BLE001 — сбой embed/Qdrant не должен ронять воркер
+        await session.rollback()
         run.status = "error"
         run.error = str(e)[:2000]
     run.finished_at = _now()
