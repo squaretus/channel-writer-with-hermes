@@ -1,0 +1,11 @@
+{
+  "case_id": "general_research",
+  "output": "Сравнение подготовлено по двум источникам.",
+  "tool_calls": [
+    {"name": "web_search", "result": {"ok": true}},
+    {"name": "read_url", "result": {"ok": true, "url": "https://example.com/a"}},
+    {"name": "read_url", "result": {"ok": true, "url": "https://example.org/b"}}
+  ],
+  "telegram_sends": 0,
+  "media_refs": []
+}

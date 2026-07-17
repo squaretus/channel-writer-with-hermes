@@ -13,3 +13,4 @@ class McpToolOut(BaseModel):
     parameters: dict
     last_used_at: datetime | None = None
     source: str = ""
+    profiles: list[str] = []

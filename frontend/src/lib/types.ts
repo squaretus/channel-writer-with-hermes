@@ -225,6 +225,8 @@ export interface ChatMessagesResponse {
   unavailable: boolean;
 }
 
+export type HermesInstance = "personal" | "editorial";
+
 export interface CronSchedule {
   kind: string | null; 
   minutes: number | null;
@@ -274,6 +276,7 @@ export interface Soul {
 
 export interface SoulVersion {
   id: string;
+  instance: HermesInstance;
   author: string; 
   note: string | null; 
   char_count: number;
@@ -341,4 +344,95 @@ export interface McpTool {
   parameters: McpToolParamSchema;
   last_used_at: string | null; 
   source: string; 
+  profiles: string[];
+}
+
+export interface EditorialRun {
+  id: string;
+  kind: string;
+  origin: string;
+  slot_started_at: string;
+  status: string;
+  outcome: string;
+  decision: string;
+  model_route: string;
+  dedup_verdict: string;
+  publish_attempts: number;
+  candidate_count: number;
+  post_id: string | null;
+  post_url: string | null;
+  opened_at: string;
+  closed_at: string | null;
+}
+
+export interface EditorialRunDetail extends EditorialRun {
+  candidates_shown: Array<{ id?: string; channel?: string; title?: string }>;
+  feed_shape: Record<string, unknown>;
+  selected_message_ids: string[];
+  rationale: string;
+  rejections: Array<{ outcome?: string; detail?: string }>;
+  research_evidence: Array<{
+    claim?: string;
+    research_ref?: string;
+    support_quote?: string;
+    content_hash?: string;
+  }>;
+  shadow_preview_text: string;
+  shadow_preview_sources: Array<{
+    title?: string;
+    url?: string;
+    domain?: string;
+  }>;
+  shadow_preview_media_path: string;
+  image_receipt: {
+    image_ref: string;
+    status: string;
+    aspect_ratio: string;
+    provider: string;
+    model: string;
+    content_hash: string;
+    error: string;
+    created_at: string;
+    completed_at: string | null;
+  } | null;
+  error: string;
+}
+
+export interface WorkspaceApproval {
+  id: string;
+  operation: "workspace_write" | "workspace_delete" | "workspace_exec";
+  payload: Record<string, unknown>;
+  payload_hash: string;
+  summary: string;
+  status: "pending" | "approved" | "denied" | "expired";
+  decision_reason: string;
+  requested_at: string;
+  decided_at: string | null;
+  expires_at: string;
+}
+
+export interface SkillInventory {
+  name: string;
+  instance: HermesInstance;
+  ownership: "repo-managed" | "bundled" | "installed" | "agent-learned" | "manual";
+  version: string;
+  source: string;
+  content_hash: string;
+  state: string;
+  pinned: boolean;
+  created_at: string | null;
+  last_used_at: string | null;
+  updated_at: string;
+}
+
+export interface LlmRouteMembership {
+  id: string;
+  provider_id: string;
+  route: "general" | "editorial";
+  position: number;
+  certified_eval_revision: string;
+  certified_at: string | null;
+  created_at: string;
+  provider_label: string;
+  provider_model: string;
 }

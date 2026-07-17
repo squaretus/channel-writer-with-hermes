@@ -41,4 +41,10 @@ async def audio_transcriptions(file: UploadFile = File(...)):
 @router.get("/models")
 async def models():
     """Заглушка для клиентов, что дёргают /models. Реальную модель выбирает прокси на запросе."""
-    return {"object": "list", "data": [{"id": "router", "object": "model", "owned_by": "tgchan"}]}
+    return {
+        "object": "list",
+        "data": [
+            {"id": "general", "object": "model", "owned_by": "tgchan"},
+            {"id": "editorial", "object": "model", "owned_by": "tgchan"},
+        ],
+    }

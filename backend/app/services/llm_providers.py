@@ -83,6 +83,11 @@ async def create_provider(session: AsyncSession, body: LlmProviderCreate) -> Llm
         position=0 if max_pos is None else max_pos + 1,
     )
     session.add(p)
+    await session.flush()
+    if body.category == "chat":
+        from ..models.llm_provider_route import LlmProviderRoute
+
+        session.add(LlmProviderRoute(provider_id=p.id, route="general", position=p.position))
     await session.commit()
     await session.refresh(p)
     return p

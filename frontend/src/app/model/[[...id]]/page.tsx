@@ -6,7 +6,7 @@ import { AudioLines, Boxes, MessagesSquare, Plus, RefreshCw } from "lucide-react
 import { api } from "@/lib/api";
 import { confirmAction } from "@/lib/confirm";
 import { toast } from "@/lib/toast";
-import type { LlmProvider, ProviderCategory, ProviderTypeInfo } from "@/lib/types";
+import type { LlmProvider, LlmRouteMembership, ProviderCategory, ProviderTypeInfo } from "@/lib/types";
 import { useDialogRoute } from "@/lib/use-dialog-route";
 import { Button } from "@/components/ui/button";
 import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
@@ -16,6 +16,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { ProviderDetailDialog } from "@/components/model/ProviderDetailDialog";
 import { ProviderEditor } from "@/components/model/ProviderEditor";
 import { ProviderRow } from "@/components/model/ProviderRow";
+import { ModelRoutesPanel } from "@/components/model/ModelRoutesPanel";
 import type { Role } from "@/components/model/status";
 
 const triggerCls =
@@ -24,6 +25,7 @@ const triggerCls =
 export default function ModelPage() {
   const [providers, setProviders] = useState<LlmProvider[]>([]);
   const [types, setTypes] = useState<ProviderTypeInfo[]>([]);
+  const [routes, setRoutes] = useState<LlmRouteMembership[]>([]);
   const [loading, setLoading] = useState(false);
   const [adding, setAdding] = useState(false);
   const [tab, setTabState] = useState<ProviderCategory>("chat");
@@ -55,7 +57,12 @@ export default function ModelPage() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      setProviders(await api.listProviders());
+      const [nextProviders, nextRoutes] = await Promise.all([
+        api.listProviders(),
+        api.listLlmRoutes(),
+      ]);
+      setProviders(nextProviders);
+      setRoutes(nextRoutes);
     } catch (e) {
       toast.error(`Не удалось загрузить провайдеров: ${e}`);
     } finally {
@@ -205,6 +212,10 @@ export default function ModelPage() {
           </div>
         )}
       </div>
+
+      {activeTab === "chat" ? (
+        <ModelRoutesPanel providers={providers} memberships={routes} onChanged={load} />
+      ) : null}
 
       <ProviderDetailDialog
         p={selected}

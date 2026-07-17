@@ -7,11 +7,13 @@
 - **Фоновые задачи**: Procrastinate 3 (Postgres-очередь, сервис `worker`); listener — отдельный процесс.
 - **Вектора**: Qdrant (`qdrant-client`), RAG-поиск/дедуп по заголовкам; ilike-фолбэк без падений.
 - **frontend**: Next.js 15 + React 19 + Tailwind v4 (shadcn/OriginUI), Recharts 3. Лайв — SSE.
-- **Агент**: Hermes Agent (свой образ) + Ollama на хосте; наши ручки — MCP-сервер (FastMCP,
+- **Агент**: Hermes Agent `v2026.6.5` / commit `3c231eb…` (свой pinned образ) + Ollama на хосте; наши ручки — MCP-сервер (FastMCP,
   streamable-http :9000); LLM — через свой OpenAI-совместимый прокси. n8n не используется.
-- **Деплой**: Docker Compose — db, migrate, backend, listener, mcp, worker, qdrant, hermes,
-  frontend, caddy (reverse-proxy), searxng (метапоиск), cloak (стелс-Chromium для `read_url`).
-  Все переменные — в `.env` через `env_file`; порты на 127.0.0.1; single-instance (advisory-lock).
+- **Деплой**: Docker Compose — db, migrate, backend, listener, worker, qdrant, frontend, caddy,
+  searxng, cloak; `hermes-personal` + `hermes-editorial`; MCP `personal`,
+  `editorial-interactive`, `editorial-cron`, `editorial-delegated`; networkless
+  `agent-sandbox-runner` + control plane.
+  Секреты передаются service-by-service, а не общим env во все агентские контейнеры.
 
 ## Команды запуска
 
@@ -41,7 +43,11 @@ telegram-channel/
 │   ├── listener_main.py      # процесс listener'ов
 │   ├── mcp_main.py           # вход MCP-сервера (реестр и тулы — в app/mcp/)
 │   └── Dockerfile            # общий образ backend/listener/mcp/worker
-├── hermes/                   # образ Hermes Agent: Dockerfile + entrypoint.sh + SOUL.md + промпты
+├── hermes/                   # общий pinned image двух инстансов, SOUL/config/manifests/skills
+│   ├── capabilities/         # declarative MCP read/write capabilities
+│   ├── autonomous_jobs/      # explicit context/capabilities/slot/finish
+│   └── evals/                # executable YAML cases + JSON traces; hard violation → exit 1
+├── agent-sandbox/            # non-root workspace MCP + networkless command runner
 ├── frontend/                 # Next.js админка (src/app, src/components, src/lib) + Dockerfile
 ├── caddy/                    # reverse-proxy: / → фронт, /api → бэк (SSE)
 ├── searxng/                  # конфиг self-hosted метапоиска
@@ -67,12 +73,12 @@ telegram-channel/
   (draft-тулы), превью владельцу шлёт платформа, публикация только сохранённого текста.
 - **research** (`.claude/docs/modules/research.md`) — ресёрч своими тулами: `web_search` (SearXNG) +
   `read_url` (CloakBrowser → trafilatura, httpx-фолбэк); нативный web-тулсет Hermes отключён.
-- **mcp** (`.claude/docs/modules/mcp.md`) — реестр FastMCP, по файлу на тул (`app/mcp/tools/`),
-  23 тула поверх Postgres; витрина тулов в админке читает живой реестр.
+- **mcp** (`.claude/docs/modules/mcp.md`) — один код, отдельные physical profiles и bearer tokens;
+  клиентский include не считается security boundary.
 - **persona** (`.claude/docs/modules/persona.md`) — самоправка SOUL.md (файл на общем томе),
   версии/откат, правят и владелец (веб), и агент (MCP).
-- **hermes** (`.claude/docs/modules/hermes.md`) — контейнер агента: Ollama/прокси, cron-джобы
-  pipeline/retro, Tool Search, STT голосовых, home channel = личка владельца.
+- **hermes** (`.claude/docs/modules/hermes.md`) — два физических агента с разными bots, полными
+  persistent homes, SOUL/memory/skills/tasks; personal наблюдает editor через supervisory MCP.
 - **llm-proxy** (`.claude/docs/modules/llm-proxy.md`) — мультипровайдерный OpenAI-совместимый прокси:
   реестр типов, quota-aware failover, авто-ретрай, учёт `llm_usage`, категории chat/embedding/speech.
 - **admin-chat** (`.claude/docs/modules/admin-chat.md`) — переписка с ботом: читается напрямую из

@@ -7,12 +7,13 @@ import { api } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
-import type { ChatMessage, ChatSession } from "@/lib/types";
+import type { ChatMessage, ChatSession, HermesInstance } from "@/lib/types";
 import { useDialogRoute } from "@/lib/use-dialog-route";
 import { Thread } from "@/components/chat/Thread";
 import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/Switch";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 function sessionTitle(s: ChatSession): string {
   if (s.source === "telegram") return s.display_name || s.title || "TG-диалог";
@@ -21,6 +22,7 @@ function sessionTitle(s: ChatSession): string {
 }
 
 export default function ChatPage() {
+  const [instance, setInstance] = useState<HermesInstance>("personal");
   const [sessions, setSessions] = useState<ChatSession[]>([]);
   const [unavailable, setUnavailable] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -42,7 +44,7 @@ export default function ChatPage() {
   const loadSessions = useCallback(async () => {
     setLoadingSessions(true);
     try {
-      const res = await api.listChatSessions();
+      const res = await api.listChatSessions(instance);
       setSessions(res.sessions);
       setUnavailable(res.unavailable);
     } catch (e) {
@@ -50,7 +52,7 @@ export default function ChatPage() {
     } finally {
       setLoadingSessions(false);
     }
-  }, []);
+  }, [instance]);
 
   useEffect(() => {
     loadSessions();
@@ -59,7 +61,7 @@ export default function ChatPage() {
   const loadMessages = useCallback(async (sid: string) => {
     setLoadingMsgs(true);
     try {
-      const res = await api.getChatMessages(sid);
+      const res = await api.getChatMessages(instance, sid);
       setMessages(res.messages);
       setHasMore(res.has_more);
       requestAnimationFrame(() => {
@@ -73,7 +75,7 @@ export default function ChatPage() {
     } finally {
       setLoadingMsgs(false);
     }
-  }, []);
+  }, [instance]);
 
   useEffect(() => {
     if (activeSid) loadMessages(activeSid);
@@ -84,7 +86,7 @@ export default function ChatPage() {
     const el = scrollRef.current;
     const prevHeight = el?.scrollHeight ?? 0;
     try {
-      const res = await api.getChatMessages(activeSid, messages[0].id);
+      const res = await api.getChatMessages(instance, activeSid, messages[0].id);
       setMessages((cur) => [...res.messages, ...cur]);
       setHasMore(res.has_more);
       requestAnimationFrame(() => {
@@ -94,7 +96,15 @@ export default function ChatPage() {
     } catch (e) {
       toast.error(`Не удалось подгрузить историю: ${e}`);
     }
-  }, [activeSid, messages]);
+  }, [activeSid, instance, messages]);
+
+  const selectInstance = (value: string) => {
+    setInstance(value as HermesInstance);
+    setSessions([]);
+    setMessages([]);
+    setUnavailable(false);
+    route.close();
+  };
 
   const refresh = useCallback(() => {
     loadSessions();
@@ -105,8 +115,14 @@ export default function ChatPage() {
     <div className="flex h-[calc(100dvh-3rem)] flex-col">
       <PageHeader
         title="Админ-чат"
-        info="Переписка владельца с Hermes-ботом и cron-прогоны агента — читается напрямую из state.db Hermes (для дебага «когда бот делает ерунду»). Тумблер «служебные» показывает вызовы MCP-тулов и размышления модели. Данные — на момент открытия; «Обновить» перечитывает файл."
+        info="Переписка читается из отдельного state.db выбранного агента. Личный Hermes и редактор канала не делят сессии или память. Тумблер «служебные» показывает вызовы MCP-тулов и reasoning."
       >
+        <Tabs value={instance} onValueChange={selectInstance}>
+          <TabsList>
+            <TabsTrigger value="personal">Личный Hermes</TabsTrigger>
+            <TabsTrigger value="editorial">Редактор канала</TabsTrigger>
+          </TabsList>
+        </Tabs>
         <label className="flex cursor-pointer select-none items-center gap-2 text-sm text-text-secondary">
           служебные
           <Switch isSelected={service} onChange={setService} aria-label="Показывать вызовы тулов и reasoning" />

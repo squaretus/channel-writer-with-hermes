@@ -24,7 +24,7 @@ export default function CronPage() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await api.listCronJobs();
+      const res = await api.listCronJobs("editorial");
       setJobs(res.jobs);
       setUnavailable(res.unavailable);
     } catch (e) {
@@ -41,11 +41,11 @@ export default function CronPage() {
   return (
     <div className="space-y-5">
       <PageHeader
-        title="Расписание"
+        title="Расписание редактора"
         info={
           <div className="space-y-1.5">
             <p>
-              Cron-задачи агента: когда он сам запускается, что делает (промпт) и куда шлёт отчёт.
+              Cron-задачи editorial-инстанса: когда редактор сам запускается, что делает и куда шлёт отчёт.
               Читается напрямую из конфига Hermes. Клик по задаче — детали и промпт целиком.
             </p>
             <p>

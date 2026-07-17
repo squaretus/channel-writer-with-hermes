@@ -1,0 +1,9 @@
+id: editorial-hourly
+instance: editorial
+context: cron
+model_route: editorial
+capabilities: [editorial-cron-research, editorial-autonomous-publish, editorial-image-generation]
+idempotency_key: editorial-publication-slot
+slot: hour
+finish_tool: finish_editorial_run
+outcomes: [published, shadow_would_publish, no_worthy_story, insufficient_evidence, duplicate_event, blocked]

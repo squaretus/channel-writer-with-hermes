@@ -17,6 +17,22 @@ _REWRITABLE = {"broken_output", "broken_unicode", "non_russian_text", "over_tele
 
 # Проблемы самих квитанций read_url: лечатся перечитыванием источника, а не правкой текста.
 _REF_PROBLEMS = {"stale_ref", "unknown_ref", "invalid_ref"}
+def posting_configuration_error(
+    *, autopublish_enabled: bool, bot_token: str, target_channel: str
+) -> str | None:
+    if not target_channel:
+        return "постинг не настроен (нет tg_target_channel)"
+    if autopublish_enabled and not bot_token:
+        return "постинг не настроен (нет tg_bot_token)"
+    return None
+
+
+def evidence_failure_next_action(errors: list[dict], *, publish_attempts: int) -> str:
+    """Один раз разрешить исправить только механически неточную evidence-цитату."""
+    codes = {str(error.get("code") or "") for error in errors}
+    if codes == {"quote_not_in_snapshot"} and publish_attempts == 1:
+        return "repair_evidence_once"
+    return "stop_without_post"
 
 def render_public_post(text: str, sources: list[dict]) -> str:
     """Публичный текст поста = тело + компактная кликабельная строка источников."""
@@ -48,7 +64,9 @@ async def publish_researched(
     research_refs: list[str],
     summary: str,
     topics: list[str],
+    evidence: list[dict] | None = None,
     media_path: str | None = None,
+    image_ref: str | None = None,
     run_id: str | None = None,
     rationale: str = "",
 ) -> dict:
@@ -72,15 +90,30 @@ async def publish_researched(
     from app.models.editorial_run import EditorialRun
     from app.models.post import Post
     from app.services import editorial_runs
+    from app.services.editorial_control import editorial_enabled
     from app.services import messages as messages_svc
     from app.services import posts as posts_svc
     from app.services.post_style_lint import validate_autopost
     from app.services.research_sources import resolve_research_refs
     from app.telegram.normalize import strip_for_channel
 
+    enabled, disabled_reason = await editorial_enabled()
+    if not enabled:
+        return {
+            "ok": False,
+            "error": f"редактор остановлен: {disabled_reason or 'отключён владельцем'}",
+            "next_action": "stop_without_post",
+            "outcome": "editorial_disabled",
+        }
+
     channel = settings.tg_target_channel
-    if not settings.tg_bot_token or not channel:
-        return {"ok": False, "error": "постинг не настроен (нет tg_bot_token/tg_target_channel)"}
+    config_error = posting_configuration_error(
+        autopublish_enabled=settings.tg_autopublish_enabled,
+        bot_token=settings.tg_bot_token,
+        target_channel=channel,
+    )
+    if config_error:
+        return {"ok": False, "error": config_error}
 
     body = strip_for_channel(text or "")
     mids = _parse_source_ids(None, source_message_ids)
@@ -105,6 +138,40 @@ async def publish_researched(
                                                       detail=str(payload.get("error", ""))[:500])
         return payload
 
+    generated_media: dict | None = None
+    if image_ref and media_path:
+        return await _reject("invalid_image_receipt", {
+            "ok": False,
+            "error": "image_ref и media_path нельзя передавать одновременно",
+            "next_action": "stop_without_post",
+            "outcome": "invalid_image_receipt",
+        })
+    if image_ref:
+        from app.services.editorial_images import ImageReceiptError, resolve_image_ref
+
+        try:
+            async with SessionLocal() as session:
+                media_path, generated_media = await resolve_image_ref(
+                    session, run_id=run.id, image_ref=image_ref
+                )
+        except ImageReceiptError as exc:
+            return await _reject("invalid_image_receipt", {
+                "ok": False,
+                "error": str(exc),
+                "next_action": "stop_without_post",
+                "outcome": "invalid_image_receipt",
+            })
+    else:
+        from app.services.editorial_images import is_generated_path
+
+        if is_generated_path(media_path, settings.editorial_generated_media_dir):
+            return await _reject("invalid_image_receipt", {
+                "ok": False,
+                "error": "generated media требует доверенный image_ref",
+                "next_action": "stop_without_post",
+                "outcome": "invalid_image_receipt",
+            })
+
     async with SessionLocal() as session:
         mids = await _existing_message_ids(session, mids)
         refs_result = await resolve_research_refs(session, research_refs or [])
@@ -118,6 +185,13 @@ async def publish_researched(
             hours=settings.event_dedup_window_hours,
             ranker=event_dedup.live_ranker(session),
         )
+        from app.services.editorial_evidence import load_receipts, validate_evidence_items
+
+        receipts = await load_receipts(session, research_refs or [])
+        evidence_result = validate_evidence_items(evidence or [], receipts)
+
+    async with SessionLocal() as session:
+        await editorial_runs.record_dedup(session, run_id, verdict.status)
 
     # media: явный web-путь → картинка источника → картинка входной новости
     if not media_path:
@@ -150,6 +224,46 @@ async def publish_researched(
             "ok": False, "errors": validation.errors, "next_action": next_action, "outcome": outcome,
         })
 
+    if not evidence_result.ok:
+        next_action = evidence_failure_next_action(
+            evidence_result.errors,
+            publish_attempts=run.publish_attempts or 0,
+        )
+        return await _reject("insufficient_evidence", {
+            "ok": False,
+            "errors": evidence_result.errors,
+            "next_action": next_action,
+            "outcome": "insufficient_evidence",
+        })
+
+    from app.services.editorial_fact_rails import validate_release_status
+
+    release_status_errors = validate_release_status(body, evidence_result.evidence)
+    if release_status_errors:
+        return await _reject("status_mismatch", {
+            "ok": False,
+            "errors": release_status_errors,
+            "next_action": "rewrite_once",
+            "outcome": "status_mismatch",
+        })
+
+    async with SessionLocal() as session:
+        r = await editorial_runs.get_open_run(session, run_id)
+        if r is not None:
+            await editorial_runs.record_evidence(
+                session, r, evidence=evidence_result.evidence
+            )
+
+    if verdict.unknown:
+        return await _reject("blocked_dedup_unavailable", {
+            "ok": False,
+            "error": "семантический дедуп недоступен или неоднозначен",
+            "next_action": "stop_without_post",
+            "outcome": "blocked_dedup_unavailable",
+            "reason": verdict.reason,
+            "similarity": verdict.similarity,
+        })
+
     if verdict.duplicate:
         return await _reject("duplicate_event", {
             "ok": False,
@@ -168,6 +282,9 @@ async def publish_researched(
         async with SessionLocal() as session:
             r = await editorial_runs.get_open_run(session, run_id)
             if r is not None:
+                r.shadow_preview_text = body
+                r.shadow_preview_sources = sources
+                r.shadow_preview_media_path = media_path or ""
                 await editorial_runs.close_published(session, r, post_id=None)
                 r.outcome = "shadow_would_publish"
                 await session.commit()
@@ -178,6 +295,7 @@ async def publish_researched(
             "next_action": "stop_without_post",
             "warnings": [w["code"] for w in validation.warnings],
             "note": "TG_AUTOPUBLISH_ENABLED=false — пост не отправлен (shadow)",
+            "image_ref": image_ref,
         }
 
     key = _autopublish_key(body, [s["url"] for s in sources])
@@ -190,12 +308,14 @@ async def publish_researched(
                 session, text=body, target=channel, status="publishing",
                 message_ids=mids, summary=summary, topics=topics,
                 research_sources=sources, autopublish_key=key,
+                research_evidence=evidence_result.evidence,
+                editorial_run_id=run.id,
             )
         post_id = post.id
     except IntegrityError:
-        return await _reject("duplicate_event", {
-            "ok": False, "error": "этот пост уже опубликован (autopublish_key)",
-            "next_action": "stop_without_post", "outcome": "duplicate_event",
+        return await _reject("slot_already_reserved", {
+            "ok": False, "error": "для этого часового slot уже зарезервирован пост",
+            "next_action": "stop_without_post", "outcome": "slot_already_reserved",
         })
 
     try:
@@ -209,6 +329,7 @@ async def publish_researched(
                 # занятым после сбоя сети, он навсегда возвращал «уже опубликован» на повтор той же
                 # темы — чужой сбой делал материал непубликуемым.
                 p.autopublish_key = None
+                p.editorial_run_id = None
                 await session.commit()
         return await _reject("publish_failed", {
             "ok": False, "error": f"отправка не удалась: {e}",
@@ -233,7 +354,7 @@ async def publish_researched(
             p.external_id = sent.main_id
             p.photo_external_id = sent.photo_id
             p.media = (
-                [{"path": media_path, "preview_url": sent.preview_url}]
+                [{"path": media_path, "preview_url": sent.preview_url, **(generated_media or {})}]
                 if (media_path or sent.preview_url) else []
             )
             await session.commit()

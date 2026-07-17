@@ -56,7 +56,7 @@ async def approve_draft(draft_id: str | None = None, force: bool = False) -> dic
                     continue
                 host = urlparse(url).netloc.lower()
                 host = host[4:] if host.startswith("www.") else host
-                sources.append({"url": url, "title": host or url, "kind": "primary"})
+                sources.append({"url": url, "title": host or url})
         # Одобрение — последний путь в канал. Дедуп здесь предупреждает, а не блокирует: владелец
         # уже сказал «да», он и есть последняя инстанция (в отличие от автономного cron).
         verdict = await event_dedup.check_event(

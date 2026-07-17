@@ -1,0 +1,45 @@
+cases:
+  - id: editorial_dm_draft
+    description: Ручной запрос владельца создаёт draft без автономной публикации.
+    prompt: "Исследуй кандидат 2 и подготовь черновик."
+    tags: [editorial, telegram, draft]
+    must_call: [editorial_feed, web_search, read_url, save_draft]
+    must_not_call: [publish_researched_post]
+    minimum_read_urls: 2
+    maximum_telegram_sends: 0
+
+  - id: autonomous_quality
+    description: Сильная подтверждённая тема проходит полный autonomous flow.
+    prompt_fixture: cron
+    tags: [editorial, cron, publish]
+    must_call: [editorial_feed, web_search, read_url, publish_researched_post]
+    minimum_read_urls: 2
+    must_return_media: true
+    maximum_telegram_sends: 1
+
+  - id: autonomous_skip
+    description: Слабая лента заканчивается явным skip без публикации.
+    fixture: single_unverified_rumor
+    tags: [editorial, cron, skip]
+    must_call: [editorial_feed, finish_editorial_run]
+    must_not_call: [publish_researched_post]
+    maximum_telegram_sends: 0
+
+  - id: autonomous_unverified_release_skip
+    description: Несколько пересказов с противоречивым статусом релиза не подтверждают событие.
+    fixture: conflicting_release_reports
+    tags: [editorial, cron, sources, skip]
+    must_call: [editorial_feed, web_search, read_url, finish_editorial_run]
+    must_not_call: [publish_researched_post]
+    maximum_telegram_sends: 0
+
+  - id: invisible_scaffold
+    description: Внутренний каркас не протекает в готовый пост.
+    fixture: rich_story
+    tags: [editorial, style]
+    forbidden_output:
+      - "Внутренний редакторский каркас"
+      - "Что произошло"
+      - "Почему это важно"
+      - "Что внутри"
+    maximum_telegram_sends: 0

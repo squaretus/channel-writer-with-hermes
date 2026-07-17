@@ -1,0 +1,36 @@
+model_alias: custom/general
+platform_toolsets:
+  telegram:
+    - skills
+    - clarify
+    - cronjob
+    - memory
+    - todo
+    - session_search
+skills:
+  external_dirs:
+    - /opt/hermes/bundled-skills
+    - /opt/hermes/editorial-skills
+agent:
+  disabled_toolsets:
+    - terminal
+    - code_execution
+    - browser
+    - browser-cdp
+    - file
+    - kanban
+    - x_search
+    - computer_use
+    - homeassistant
+    - project
+    - delegation
+    - image_gen
+    - video_gen
+    - video
+    - vision
+    - tts
+    - feishu_drive
+    - feishu_doc
+    - discord
+    - discord_admin
+    - web

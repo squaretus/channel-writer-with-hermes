@@ -25,8 +25,9 @@ providers are managed from the admin UI (types, keys, order, reasoning, usage da
 - `backend/app/services/quota_monitor.py` — background probe + live provider test
 - `backend/app/services/quota.py` — passive quota parsing incl. `_retry_seconds` (retry-after-ms / OpenRouter `x-ratelimit-reset` epoch / Gemini `RetryInfo.retryDelay`)
 - `backend/app/tasks/provider_retry.py` — `run_provider_retry` background loop (in lifespan via `Supervisor`) that revives cooled-down providers; timing-aware via `due_for_retry`
-- `backend/app/models/llm_provider.py`, `backend/app/models/llm_usage.py`
-- migrations 0013 (llm_usage) · 0014 (error_detail) · 0015 (provider_type/extra_params) · 0016 (FK CASCADE) · 0017 (request_body/response_body) · 0020 (category + models_cache/models_fetched_at/models_error)
+- `backend/app/models/llm_provider.py`, `backend/app/models/llm_usage.py`,
+  `backend/app/models/llm_provider_route.py`
+- migrations 0013 (llm_usage) · 0014 (error_detail) · 0015 (provider_type/extra_params) · 0016 (FK CASCADE) · 0017 (request_body/response_body) · 0020 (category + models_cache/models_fetched_at/models_error) · 0029 (agent routes)
 
 ## Entry points
 - `proxy_chat(body: dict) → Response | StreamingResponse` — the whole proxy (POST /llmproxy/v1/chat/completions)
@@ -36,6 +37,8 @@ providers are managed from the admin UI (types, keys, order, reasoning, usage da
 - `provider_roles(providers, now) → {id: (role, index)}` — primary/fallback/no_key/disabled for UI, computed INDEPENDENTLY per category (every tab has its own primary→fallback chain)
 - `run_provider_test(client, provider, now)` / `run_embedding_test(client, provider, now)` / `run_speech_test(client, provider, now)` — live chat / embedding / speech probe behind the unified `/test`; all return `(ui_result, probe_res)`. `run_speech_test` posts the built-in `stt_sample.m4a` and returns the recognized `text` as `content` (`kind="speech"`); no token usage
 - `build_agent_config(providers, now) → AgentConfig` — resolved primary+fallbacks+revision (internal hermes sync)
+- `route_candidates(session, route)` — route-owned failover for `custom/general` and
+  `custom/editorial`; editorial membership additionally requires eval certification.
 - `run_provider_retry()` — lifespan background loop (Supervisor); every `provider_retry_tick`s revives providers cooled-down long enough
 - `due_for_retry(providers, now, default_interval) → list[LlmProvider]` (pure) — which cooled-down providers are ripe to re-probe (uses provider timing / falls back to interval)
 - `parse_probe(status_code, headers, body_text, now) → dict` — response → status/cooldown/remaining
@@ -53,7 +56,7 @@ providers are managed from the admin UI (types, keys, order, reasoning, usage da
 ## Dependencies
 - Service: real LLM providers (Gemini / OpenRouter / Groq / OpenCode Zen / Ollama local / Ollama Cloud / KiloCode / any OpenAI-compat)
 - Consumer: Hermes Agent — chat via custom provider; STT (`stt.provider=openai`) points `STT_OPENAI_BASE_URL` at `/llmproxy/v1` → `/audio/transcriptions`
-- DB: tables `llm_providers`, `llm_usage`
+- DB: tables `llm_providers`, `llm_provider_routes`, `llm_usage`
 - HTTP: shared `httpx.AsyncClient` in `llm_proxy` (connect 10s / read 300s — long streams)
 - Ollama reached via `host.docker.internal` (backend has `extra_hosts: host-gateway` in compose)
 - Config: `provider_retry_enabled` / `provider_retry_interval` (default cooldown) / `provider_retry_tick` (loop cadence) / `proxy_audio_max_bytes` (STT upload cap ~26 MB) in `config.py`
@@ -85,6 +88,9 @@ providers are managed from the admin UI (types, keys, order, reasoning, usage da
 - Ollama has `needs_key=false` → no `Authorization` header (`auth_headers` returns {})
 - STT is **multipart, not JSON**: transcription uses `auth_headers` only (NOT `provider_headers`, which sets `Content-Type: application/json`) — httpx sets the multipart boundary from `files=`. `build_transcription_data` sends `{model=prov.model, **extra_params}`; `model`/`file` are protected keys (can't be overridden via `extra_params`). Speech-provider model/key comes from the admin registry; Hermes-side `STT_OPENAI_MODEL`/`VOICE_TOOLS_OPENAI_KEY` are placeholders the proxy ignores
 - Providers have a `category` (`chat | embedding | speech`, immutable, indexed `String(20)` — **no CHECK, so `speech` needed no migration**; default/legacy `None` treated as `chat`). The three tabs are **independent** — there is no cross-category clone/import (removed): each tab adds providers directly.
+- Один chat provider может одновременно иметь memberships `general` и `editorial`: ключ/model/quota
+  общие, а position и editorial eval certification независимы. Это позволяет personal и specialist
+  использовать одних провайдеров без копирования rows/credentials.
 - `provider_roles` computes primary→fallback **independently per category**: it loops over the distinct categories present and calls `ordered_candidates(providers, now, category=cat)` for each, so every tab has its own chain/roles/reorder. **chat** is consumed by Hermes (`build_agent_config` + chat proxy call `ordered_candidates` default `category="chat"`); **embedding** is now consumed by the RAG indexer/search — `services/embeddings.get_embedding_provider` = `ordered_candidates(category="embedding")[0]`, POST `/embeddings` on that provider (see modules/indexing.md); **speech** is now consumed too — Hermes STT → `proxy_transcription` → `ordered_candidates(category="speech")`, POST `/audio/transcriptions` (see features/voice-stt.md)
 - Chain order is server-owned: `ordered_candidates(providers, now, category)` = same-category + enabled + has-key + base_url + model, sorted by `position`, available (not error/cooldown) first; `provider_roles`/UI derive from the same function
 - Position is assigned/resequenced **within a category**: create → tail of same-category; `POST /{id}/move` swaps + resequences among same-category providers, returns list sorted by `(category, position)`

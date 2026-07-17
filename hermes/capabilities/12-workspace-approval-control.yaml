@@ -1,0 +1,13 @@
+id: workspace-approval-control
+description: Request and poll owner decisions; cannot approve its own request.
+instance: personal
+contexts: [telegram]
+server: personal
+endpoint_env: PERSONAL_MCP_URL
+token_env: PERSONAL_MCP_TOKEN
+tools: [request_workspace_approval, get_workspace_approval]
+risk: approval_control
+confirmation: never
+secrets: [PERSONAL_MCP_TOKEN]
+network: personal
+ownership: repo-managed

@@ -20,8 +20,10 @@ Powers the "Админ-чат" admin screen.
 
 ## Dependencies
 - DB: Hermes SQLite `state.db` (tables `sessions`, `messages`), NOT our Postgres
-- Config: `settings.hermes_state_db` (`HERMES_STATE_DB`, path to state.db on shared volume)
-- Volume: `tgchan_hermes_state` (symlinked from `~/.hermes/state.db` by `hermes/entrypoint.sh`)
+- Config: `settings.hermes_paths(instance).state_db` (`HERMES_PERSONAL_STATE_DB` /
+  `HERMES_EDITORIAL_STATE_DB`); API требует explicit `instance`.
+- Volumes: `tgchan_hermes_personal_state`, `tgchan_hermes_editorial_state`; каждый содержит полный
+  `/var/lib/hermes`, без symlink-схемы.
 
 ## Side effects
 <!-- generated, verify -->
@@ -31,7 +33,7 @@ Powers the "Админ-чат" admin screen.
 
 ## Invariants / assumptions
 <!-- generated, verify -->
-- state.db schema is internal to Hermes 0.18; any read failure (missing file,
+- state.db schema is internal to pinned Hermes v2026.6.5; any read failure (missing file,
   schema drift after upgrade) degrades to `unavailable: true`, never a 500.
 - Empty `hermes_state_db` path → immediate `unavailable` without a DB touch.
 - Only roles `user | assistant | tool` are surfaced; `session_meta` is filtered out.
@@ -46,7 +48,7 @@ Powers the "Админ-чат" admin screen.
   `sqlite3.Error` → `unavailable`. Re-verify column list against the running Hermes version.
 - `tool_calls` JSON parsing: malformed/unexpected shape yields `[]` silently (`_parse_tool_calls`).
 - "Edit time" is not exposed — Hermes does not store it.
-- Reading before entrypoint creates the `~/.hermes/state.db` symlink → path absent → `unavailable`.
+- Reading before the selected instance creates `state.db` → path absent → `unavailable`.
 
 ## Related docs
 - modules/hermes.md

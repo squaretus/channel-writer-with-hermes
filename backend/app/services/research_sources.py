@@ -3,7 +3,7 @@
 Модель НЕ передаёт публичные URL в save/publish — она передаёт ``research_refs``, выданные
 ``read_url`` (квитанции ``ResearchRead``). Backend разрешает их, строго нормализует и сам
 формирует immutable snapshot ``Post.research_sources`` + компактный кликабельный footer для
-аудитории. Telegram-ссылки источником быть не могут (чужой репост, а не первоисточник)."""
+аудитории. Telegram-ссылка остаётся входным сигналом и не может быть публичной внешней ссылкой."""
 from __future__ import annotations
 
 import uuid
@@ -15,7 +15,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.telegram.normalize import is_telegram_url
 
-_ALLOWED_KINDS = {"primary", "independent"}
 _MAX_SOURCES = 3
 _MAX_TITLE = 120
 _REF_MAX_AGE = timedelta(hours=24)
@@ -72,14 +71,13 @@ def normalize_sources(raw: list[dict]) -> NormalizeResult:
     """Оставить не более трёх валидных публичных источников (один на домен), остальное — в errors.
 
     Правила: только http/https; без fragment; никаких Telegram-доменов; домен без ``www.``;
-    непустой title ≤120 символов; ``kind`` только ``primary|independent``. Структурные ошибки,
-    а не молчаливое принятие мусора."""
+    непустой title ≤120 символов. Backend не присваивает материалам классы надёжности. Структурные
+    ошибки возвращаем явно, а не молча принимаем мусор."""
     result = NormalizeResult()
     seen: set[str] = set()
     for item in raw or []:
         url = (item.get("url") or "").strip()
         title = (item.get("title") or "").strip()
-        kind = (item.get("kind") or "").strip()
         if not url:
             result.errors.append({"code": "empty_url", "url": url})
             continue
@@ -93,9 +91,6 @@ def normalize_sources(raw: list[dict]) -> NormalizeResult:
         if not title:
             result.errors.append({"code": "empty_title", "url": url})
             continue
-        if kind not in _ALLOWED_KINDS:
-            result.errors.append({"code": "invalid_kind", "url": url})
-            continue
         domain = _domain(url)
         if domain in seen:
             result.errors.append({"code": "duplicate_domain", "url": url})
@@ -107,7 +102,6 @@ def normalize_sources(raw: list[dict]) -> NormalizeResult:
         result.sources.append({
             "url": _strip_fragment(url),
             "title": title[:_MAX_TITLE].rstrip(),
-            "kind": kind,
             "domain": domain,
         })
     return result
@@ -126,14 +120,14 @@ def distinct_domains(sources: list[dict]) -> set[str]:
 async def resolve_research_refs(session: AsyncSession, refs: list[str]) -> SourceValidationResult:
     """Загрузить ``ResearchRead`` по UUID, отклонить отсутствующие/старше 24 часов и вернуть snapshots.
 
-    Первый ref — первичный источник, остальные — независимые подтверждения. Итог прогоняется через
-    ``normalize_sources`` (дедуп доменов, запрет Telegram и т.п.)."""
+    Итог прогоняется через ``normalize_sources``. Надёжность и согласованность материалов оценивает
+    редактор; backend проверяет реальные квитанции, разные домены и evidence-фрагменты."""
     from app.models.research_read import ResearchRead
 
     result = SourceValidationResult()
     raw: list[dict] = []
     now = datetime.now(timezone.utc)
-    for idx, ref in enumerate(refs or []):
+    for ref in refs or []:
         try:
             ref_id = uuid.UUID(str(ref))
         except (ValueError, TypeError):
@@ -152,7 +146,6 @@ async def resolve_research_refs(session: AsyncSession, refs: list[str]) -> Sourc
         raw.append({
             "url": row.url,
             "title": row.title,
-            "kind": "primary" if idx == 0 else "independent",
             "image_url": row.image_url,
             "media_path": row.media_path,
         })

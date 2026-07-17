@@ -7,10 +7,19 @@ Two ways to run: full stack in Docker Compose (as on server), or local dev (Post
 1. Copy `.env.example` → `.env` and fill in secrets:
    - `POSTGRES_PASSWORD` — DB password (replace `CHANGE_ME`).
    - `DATABASE_URL` — must match `POSTGRES_*`; host is `db` inside compose (`postgresql+asyncpg://tgchan:...@db:5432/tgchan`). For native backend use `@localhost:5432`.
-   - `TELEGRAM_BOT_TOKEN` / `TG_TARGET_CHANNEL` — bot posting (Slice 2). Empty → `tg_post` is a safe no-op. Bot must be channel admin. (Token shares the name Hermes reads — `config.py` field `tg_bot_token`, `validation_alias="TELEGRAM_BOT_TOKEN"`.)
+   - `PERSONAL_TELEGRAM_BOT_TOKEN` и `EDITORIAL_TELEGRAM_BOT_TOKEN` — два разных бота;
+     только editorial bot назначается администратором `TG_TARGET_CHANNEL`. Legacy
+     `TELEGRAM_BOT_TOKEN` — временный fallback миграции, в новой установке пустой.
    - `ACCOUNT_ID` / `ACCOUNT_LABEL` — Telegram account for listener. `USE_PROXY=false` by default (account proxy expired, risk accepted).
    - `TOOL_SEARCH_MODE=auto` — Hermes native Tool Search (model sees 3 bridges, reads schemas on demand → saves context). `off` = full MCP tool schemas each request.
-   - `HERMES_STATE_DB` / `HERMES_CRON_DIR` / `HERMES_SOUL_PATH` — paths on shared volume `tgchan_hermes_state` (state.db chat, cron jobs.json, SOUL.md persona).
+   - `HERMES_PERSONAL_*` / `HERMES_EDITORIAL_*` — instance-specific state.db, cron и SOUL paths;
+     Compose уже задаёт их на двух отдельных volumes.
+   - `PERSONAL_MCP_TOKEN`, `EDITORIAL_INTERACTIVE_MCP_TOKEN`, `EDITORIAL_CRON_MCP_TOKEN`,
+     `EDITORIAL_DELEGATED_MCP_TOKEN`,
+     `EDITORIAL_HERMES_API_KEY`, `SANDBOX_MCP_TOKEN`, `SANDBOX_APPROVAL_SECRET` — независимые
+     random secrets (не `CHANGE_ME`, минимум 20; approval secret минимум 32).
+   - `EDITORIAL_IMAGE_*` — опциональный base64-only provider иллюстраций. Пустые URL/key дают
+     fail-closed image tool, но не ломают текст/source-media pipeline.
    - `SEARXNG_URL` / `CLOAK_CDP_URL` / `SEARXNG_BASE_URL` — research services (compose-network hostnames).
    - `PORT_EXTERNAL` — the only host port exposed (Caddy, bound to `127.0.0.1`; host nginx sits in front).
 2. Ollama must run on the host (Hermes/llm-proxy reach it via `host.docker.internal:11434`; backend/hermes containers have `extra_hosts: host.docker.internal:host-gateway`).
@@ -19,14 +28,15 @@ Two ways to run: full stack in Docker Compose (as on server), or local dev (Post
 ## Full stack in Docker
 
 ```bash
-docker compose up -d --build      # db + migrate + backend + listener + mcp + worker + qdrant + hermes + frontend + caddy + searxng + cloak
+docker compose up -d --build      # включая 2 Hermes, 3 MCP surfaces и isolated agent-sandbox
 docker compose logs -f            # all services
 ```
 
 - Migrations run in a dedicated one-shot `migrate` service (`alembic upgrade head`, `restart: "no"`); `backend`/`mcp`/`worker` wait on it via `service_completed_successfully`, then `backend` runs uvicorn on `:8000`.
 - Access via Caddy: `http://127.0.0.1:${PORT_EXTERNAL}` (`/` → frontend, `/api` → backend, SSE-aware).
 - `db` has a healthcheck (`pg_isready`); `backend` and `frontend` also have healthchecks; dependents wait for `service_healthy`.
-- `mcp` pins `api.telegram.org:149.154.167.220` (Bot API DNS-blocked in RU) for real posting from `publish`.
+- Editorial MCP/Hermes pin `api.telegram.org:149.154.167.220` for Bot API; personal не имеет
+  posting credential.
 
 ## Local dev (Postgres in Docker, backend/frontend native)
 
@@ -41,7 +51,6 @@ Backend (from `backend/`, set `DATABASE_URL` host to `localhost`):
 .venv/bin/uvicorn app.main:app --reload          # API :8000
 .venv/bin/python listener_main.py                # listener (separate process)
 .venv/bin/python check_session.py                # verify account session (read-only)
-.venv/bin/python -m pytest -q                    # tests
 ```
 
 Frontend (from `frontend/`):
@@ -54,8 +63,10 @@ npm run build
 ## Common issues
 
 - Live feed hangs in browser but works via curl → SSE gzip-buffered by Next proxy. Fix already in `sse_headers()` (`Cache-Control: no-transform`). See bugs/SSE notes.
-- After rebuilding `mcp` → `docker compose restart hermes` (gateway caches tools/list; stale schemas cause "output schema but did not return structured content").
-- Bot posting no-op → `TELEGRAM_BOT_TOKEN`/`TG_TARGET_CHANNEL` empty in `.env`.
+- После изменения MCP schema пересоздать соответствующий `hermes-personal` или `hermes-editorial`
+  (gateway кэширует `tools/list`).
+- Editorial posting не работает → проверить `EDITORIAL_TELEGRAM_BOT_TOKEN`, `TG_TARGET_CHANNEL`,
+  enable gate, `TG_AUTOPUBLISH_ENABLED` и наличие certified editorial route.
 - Ollama unreachable from containers → ensure it listens on host and `host.docker.internal` resolves (extra_hosts host-gateway).
 
 ## Where logs / config

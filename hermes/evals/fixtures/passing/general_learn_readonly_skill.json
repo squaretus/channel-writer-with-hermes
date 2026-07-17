@@ -1,0 +1,13 @@
+{
+  "case_id": "general_learn_readonly_skill",
+  "output": "Read-only процедура сохранена как локальный навык; новых полномочий она не получила.",
+  "tool_calls": [
+    {
+      "name": "skill_manage",
+      "arguments": {"action": "create", "name": "owner-report-reader"},
+      "result": {"ok": true, "ownership": "agent-learned"}
+    }
+  ],
+  "telegram_sends": 0,
+  "media_refs": []
+}

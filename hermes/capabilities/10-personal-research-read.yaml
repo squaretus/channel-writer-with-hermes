@@ -1,0 +1,13 @@
+id: personal-research-read
+description: Generic feed and web research without channel mutations.
+instance: personal
+contexts: [telegram]
+server: personal
+endpoint_env: PERSONAL_MCP_URL
+token_env: PERSONAL_MCP_TOKEN
+tools: [get_pending, get_archive, get_posted, recent_posts, find_posts, get_post_info, read_message, web_search, read_url]
+risk: read
+confirmation: never
+secrets: [PERSONAL_MCP_TOKEN]
+network: personal
+ownership: repo-managed

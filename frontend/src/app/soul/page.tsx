@@ -7,14 +7,16 @@ import { api } from "@/lib/api";
 import { confirmAction } from "@/lib/confirm";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
-import type { Soul, SoulVersion } from "@/lib/types";
+import type { HermesInstance, Soul, SoulVersion } from "@/lib/types";
 import { usedAgo, usedExact } from "@/lib/usedAgo";
 import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 const AUTHOR_LABEL: Record<string, string> = { owner: "Владелец", agent: "Агент" };
 
 export default function SoulPage() {
+  const [instance, setInstance] = useState<HermesInstance>("personal");
   const [soul, setSoul] = useState<Soul | null>(null);
   const [draft, setDraft] = useState(""); 
   const [versions, setVersions] = useState<SoulVersion[]>([]);
@@ -24,7 +26,10 @@ export default function SoulPage() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [s, v] = await Promise.all([api.getSoul(), api.listSoulVersions().catch(() => ({ versions: [] }))]);
+      const [s, v] = await Promise.all([
+        api.getSoul(instance),
+        api.listSoulVersions(instance).catch(() => ({ versions: [] })),
+      ]);
       setSoul(s);
       setDraft(s.content);
       setVersions(v.versions);
@@ -33,7 +38,7 @@ export default function SoulPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [instance]);
 
   useEffect(() => {
     load();
@@ -48,10 +53,10 @@ export default function SoulPage() {
     if (!dirty || over || empty) return;
     setSaving(true);
     try {
-      const s = await api.updateSoul(draft);
+      const s = await api.updateSoul(instance, draft);
       setSoul(s);
       setDraft(s.content);
-      const v = await api.listSoulVersions().catch(() => ({ versions: [] }));
+      const v = await api.listSoulVersions(instance).catch(() => ({ versions: [] }));
       setVersions(v.versions);
       toast.success("Персона сохранена — применится со следующей сессии агента");
     } catch (e) {
@@ -69,10 +74,10 @@ export default function SoulPage() {
     });
     if (!ok) return;
     try {
-      const s = await api.revertSoul(id);
+      const s = await api.revertSoul(instance, id);
       setSoul(s);
       setDraft(s.content);
-      const v = await api.listSoulVersions().catch(() => ({ versions: [] }));
+      const v = await api.listSoulVersions(instance).catch(() => ({ versions: [] }));
       setVersions(v.versions);
       toast.success("Откат выполнен — применится со следующей сессии агента");
     } catch (e) {
@@ -87,8 +92,8 @@ export default function SoulPage() {
         info={
           <div className="space-y-1.5">
             <p>
-              <b>SOUL.md</b> — системная роль агента (кто он, тон канала, правила). Это первый слой его
-              промпта: определяет, как он пишет посты и ведёт диалог.
+              У personal и editorial разные <b>SOUL.md</b>, память и контекст. Личный Hermes решает
+              общие задачи, редактор канала отвечает только за редакционный контур.
             </p>
             <p>
               Правит владелец здесь или сам агент из чата («поменяй свой тон…»). Каждая правка сохраняет
@@ -98,6 +103,12 @@ export default function SoulPage() {
           </div>
         }
       >
+        <Tabs value={instance} onValueChange={(value) => setInstance(value as HermesInstance)}>
+          <TabsList>
+            <TabsTrigger value="personal">Личный Hermes</TabsTrigger>
+            <TabsTrigger value="editorial">Редактор канала</TabsTrigger>
+          </TabsList>
+        </Tabs>
         <Button
           onClick={save}
           disabled={!dirty || over || empty || saving}
@@ -159,7 +170,12 @@ export default function SoulPage() {
             ) : (
               <ul className="divide-y divide-border-subtle/60 overflow-hidden rounded-xl border border-border-subtle bg-bg-secondary">
                 {versions.map((v) => (
-                  <VersionRow key={v.id} version={v} onRevert={() => revert(v.id)} />
+                  <VersionRow
+                    key={v.id}
+                    instance={instance}
+                    version={v}
+                    onRevert={() => revert(v.id)}
+                  />
                 ))}
               </ul>
             )}
@@ -170,7 +186,15 @@ export default function SoulPage() {
   );
 }
 
-function VersionRow({ version, onRevert }: { version: SoulVersion; onRevert: () => void }) {
+function VersionRow({
+  instance,
+  version,
+  onRevert,
+}: {
+  instance: HermesInstance;
+  version: SoulVersion;
+  onRevert: () => void;
+}) {
   const [open, setOpen] = useState(false);
   const [content, setContent] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -181,7 +205,7 @@ function VersionRow({ version, onRevert }: { version: SoulVersion; onRevert: () 
     if (next && content === null) {
       setLoading(true);
       try {
-        const d = await api.getSoulVersion(version.id);
+        const d = await api.getSoulVersion(instance, version.id);
         setContent(d.content);
       } catch (e) {
         toast.error(`Не удалось загрузить версию: ${e}`);

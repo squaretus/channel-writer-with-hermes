@@ -1,0 +1,13 @@
+id: editorial-autonomous-publish
+description: Guarded finish or publish for one hourly slot with evidence and dedup rails.
+instance: editorial
+contexts: [cron]
+server: editorial-cron
+endpoint_env: EDITORIAL_CRON_MCP_URL
+token_env: EDITORIAL_CRON_MCP_TOKEN
+tools: [publish_researched_post, finish_editorial_run]
+risk: autonomous_write
+confirmation: tool_guarded
+secrets: [EDITORIAL_CRON_MCP_TOKEN]
+network: editorial
+ownership: repo-managed

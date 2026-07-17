@@ -1,6 +1,4 @@
-"""Единый реестр MCP-тулов (FastMCP). И сервер (`mcp_main.py`), и админ-API витрины тулов
-(`api/v1/admin_mcp.py`) импортируют ЭТОТ же объект — источник правды один, страница не может
-разойтись с тем, что реально видит Hermes.
+"""Профильный реестр MCP-тулов (FastMCP) с обязательной Bearer-аутентификацией серверов.
 
 Тулы регистрируются нашим декоратором ``@tool`` (обёртка над ``mcp.tool``): он проставляет категорию
 и на КАЖДЫЙ вызов пишет ``last_used_at`` (для витрины «актуальность тула»). ``functools.wraps`` сохраняет
@@ -8,17 +6,61 @@
 from __future__ import annotations
 
 import functools
+import os
+import secrets
 from typing import Any, Callable
 
 from mcp.server.fastmcp import FastMCP
+from mcp.server.auth.provider import AccessToken, TokenVerifier
+from mcp.server.auth.settings import AuthSettings
 
-mcp = FastMCP(
-    "tgchan",
-    host="0.0.0.0",
-    port=9000,
-    stateless_http=True,
-    json_response=True,
-)
+
+class StaticTokenVerifier(TokenVerifier):
+    """Проверка внутреннего machine-to-machine Bearer token без OAuth issuer."""
+
+    def __init__(self, token: str, *, client_id: str = "hermes") -> None:
+        self._token = token
+        self._client_id = client_id
+
+    async def verify_token(self, token: str) -> AccessToken | None:
+        if not secrets.compare_digest(token, self._token):
+            return None
+        return AccessToken(token=token, client_id=self._client_id, scopes=["mcp"])
+
+
+def validate_server_token(token: str) -> str:
+    if len(token) < 20:
+        raise ValueError("MCP_BEARER_TOKEN must contain at least 20 characters")
+    if token.upper().startswith("CHANGE_ME"):
+        raise ValueError("MCP_BEARER_TOKEN must not be a placeholder")
+    return token
+
+
+def create_registry(profile: str, token: str = "") -> FastMCP:
+    kwargs: dict[str, Any] = {}
+    if token:
+        issuer = os.getenv("MCP_AUTH_ISSUER_URL", f"http://mcp-{profile}:9000")
+        resource = os.getenv("MCP_RESOURCE_URL", issuer)
+        kwargs = {
+            "token_verifier": StaticTokenVerifier(token, client_id=f"hermes-{profile}"),
+            "auth": AuthSettings(
+                issuer_url=issuer,
+                resource_server_url=resource,
+                required_scopes=["mcp"],
+            ),
+        }
+    return FastMCP(
+        f"tgchan-{profile}",
+        host="0.0.0.0",
+        port=9000,
+        stateless_http=True,
+        json_response=True,
+        **kwargs,
+    )
+
+
+MCP_PROFILE = os.getenv("MCP_PROFILE", "admin-read")
+mcp = create_registry(MCP_PROFILE, os.getenv("MCP_BEARER_TOKEN", ""))
 
 
 async def _record_usage(name: str) -> None:

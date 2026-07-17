@@ -1,11 +1,11 @@
-"""Авто-дискавери тулов: импортируем все модули пакета — каждый регистрирует свой ``@mcp.tool`` в
-общем реестре. Добавил файл ``app/mcp/tools/<имя>.py`` → тул автоматически в реестре, править
-центральный список не нужно."""
+"""Загрузка только модулей из серверного capability allowlist."""
 from __future__ import annotations
 
 import importlib
-import pkgutil
 
-for _mod in pkgutil.iter_modules(__path__):
-    if not _mod.name.startswith("_"):
-        importlib.import_module(f"{__name__}.{_mod.name}")
+
+def load_tool_modules(names: tuple[str, ...]) -> None:
+    for name in names:
+        if not name or name.startswith("_") or "." in name:
+            raise ValueError(f"invalid MCP tool module: {name!r}")
+        importlib.import_module(f"{__name__}.{name}")

@@ -174,7 +174,7 @@ function RunHistory({ name }: { name: string }) {
     if (next && runs === null) {
       setLoading(true);
       try {
-        const res = await api.getCronJobRuns(name);
+        const res = await api.getCronJobRuns("editorial", name);
         setRuns(res.runs);
       } catch (e) {
         toast.error(`Не удалось загрузить историю: ${e}`);
@@ -204,7 +204,7 @@ function RunHistory({ name }: { name: string }) {
               {runs.map((r) => (
                 <li key={r.session_id}>
                   <Link
-                    href={`/chat/${r.session_id}`}
+                    href={`/chat/${r.session_id}?instance=editorial`}
                     className="flex items-center justify-between gap-2 px-3 py-1.5 text-xs transition-colors hover:bg-bg-tertiary/40"
                   >
                     <span className="truncate text-text-secondary">{r.title}</span>

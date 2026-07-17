@@ -4,7 +4,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, String, Text, func
+from sqlalchemy import DateTime, ForeignKey, String, Text, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 from uuid6 import uuid7
@@ -29,6 +29,10 @@ class Post(Base):
     topics: Mapped[list] = mapped_column(JSONB, default=list)
     title: Mapped[str | None] = mapped_column(String(300), nullable=True)
     research_sources: Mapped[list] = mapped_column(JSONB, default=list, server_default="[]")
+    research_evidence: Mapped[list] = mapped_column(JSONB, default=list, server_default="[]")
+    editorial_run_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("editorial_runs.id", ondelete="SET NULL"), unique=True, nullable=True
+    )
     autopublish_key: Mapped[str | None] = mapped_column(String(64), unique=True, nullable=True)
     owner_message_id: Mapped[str | None] = mapped_column(String(100), nullable=True)
     embedded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
