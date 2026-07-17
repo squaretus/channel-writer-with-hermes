@@ -7,7 +7,7 @@ delegation_modes: []
 metadata:
   hermes:
     tags: [telegram, news, autonomous, cron, research, publish]
-    related_skills: [editorial-polisher]
+    related_skills: [editorial-polisher, humanizer]
 ---
 
 # News Autopublisher
@@ -68,14 +68,18 @@ metadata:
    `**Заголовок**`. Заголовок формулируй сам по выбранному ракурсу, не копируй автоматически title
    входной новости и не обещай больше, чем подтверждают материалы. Не выводи наружу внутренний
    редакторский каркас и рассуждение о выборе темы.
-8. Передай 2–6 evidence items: `{claim, research_ref, support_quote}`. Цитату не пересказывай:
+8. Обязательно вызови/загрузи `humanizer` как финальный этап перед публикацией: примени его процесс
+   к тексту поста, не меняй факты, evidence, числа, даты, имена, ссылки и статус события. В
+   `publish_researched_post` передавай только финальную humanized-версию, без draft/audit/summary
+   секций самого skill.
+9. Передай 2–6 evidence items: `{claim, research_ref, support_quote}`. Цитату не пересказывай:
    backend проверяет её точное наличие в сохранённом snapshot статьи.
-9. `publish_researched_post(text, source_message_ids, research_refs, summary, topics, evidence,
+10. `publish_researched_post(text, source_message_ids, research_refs, summary, topics, evidence,
    run_id, rationale, media_path?, image_ref?)`. Для generated media передавай только `image_ref`;
    его нельзя сочетать с `media_path`. `rationale` — коротко, почему тема стоит поста.
-10. Если достойного материала нет, вызови `finish_editorial_run(run_id, outcome, rationale)`.
+11. Если достойного материала нет, вызови `finish_editorial_run(run_id, outcome, rationale)`.
     Молчаливый выход считается сбоем, а не редакционным решением.
-11. После publish/finish заверши без пользовательского текста и без отчёта.
+12. После publish/finish заверши без пользовательского текста и без отчёта.
 
 ## Ответ backend'а
 
@@ -103,3 +107,6 @@ Backend держит рельсы, а не вкус: он не пропусти�
 Перед письмом сформулируй для себя суть, ставку для читателя, механизм, факты, контекст и
 ограничитель. Проверь: после поста читатель понимает не только «что объявили», но и что изменилось,
 как это работает либо почему это важно. Это опора в голове — её текст в пост не выводится.
+
+Финальный `humanizer`-проход тоже невидим: он меняет только публичный текст поста, а не добавляет
+в публикацию служебный отчёт, список паттернов или объяснение правок.

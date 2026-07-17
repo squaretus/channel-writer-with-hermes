@@ -77,3 +77,20 @@ All `draft_id`-taking tools default to the latest draft when omitted (`_resolve_
 - modules/persona.md (SOUL drives the approval dialogue)
 - modules/hermes.md (cron pipeline that calls these tools)
 - modules/backend-api.md (admin post edit/delete shares `services/post_actions.py`)
+
+## Workspace approvals
+
+This is separate from draft approval. Dangerous sandbox actions (`workspace_write` overwrite,
+`workspace_delete`, arbitrary `workspace_exec`) still require an exact one-shot token bound to
+operation + payload hash. The owner decision path is now chat-first:
+
+1. workspace tool returns `approval_required`;
+2. agent calls `request_workspace_approval(operation, approval_payload, summary)`;
+3. tool creates/reuses a `workspace_approvals` row and returns `clarify.question/choices`;
+4. agent calls Hermes `clarify`, which Telegram renders as inline buttons;
+5. agent records the button result through `decide_workspace_approval`;
+6. if approved, `get_workspace_approval` returns the one-shot token and the agent retries the exact
+   original action once.
+
+The `/approvals` admin screen remains a fallback/audit surface, not the primary UX. Backend does not
+own a Telegram webhook for these buttons, because Hermes already owns the interactive bot gateway.

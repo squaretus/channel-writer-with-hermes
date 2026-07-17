@@ -9,7 +9,7 @@ from app.services.workspace_approvals import get_approval, issue_token
 
 @tool(category="Workspace")
 async def get_workspace_approval(approval_id: str) -> dict:
-    """Проверь решение владельца; one-shot token возвращается только после approve в админке."""
+    """Проверь решение владельца; one-shot token возвращается только после approve в чате или админке."""
     async with SessionLocal() as session:
         approval = await get_approval(session, approval_id)
         if approval is None:

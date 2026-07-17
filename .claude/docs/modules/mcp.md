@@ -26,6 +26,10 @@ Tools by category (`@tool(category=...)`):
   audited `research|draft|task` delegation на отдельном API registry без публикации. Точное
   owner-requested изменение personal выполняет через тот же guarded editorial tool напрямую.
   `delegation_modes` из frontmatter запрещает запуск cron/direct-only skill в несовместимом API-mode.
+- Workspace approvals (personal): `request_workspace_approval(operation, payload, summary?)` создаёт
+  pending-запрос и возвращает `clarify.question/choices`; Hermes обязан показать их владельцу через
+  `clarify` (Telegram inline-кнопки), затем вызвать `decide_workspace_approval(approval_id, approved,
+  owner_response)` и только после approved=true получить one-shot token через `get_workspace_approval`.
 - Сбор/лента: `editorial_feed(limit=24, offset=0)` → `{run_id, now, news, feed_shape, recent_posts}` —
   entry point of an autonomous pass: opens an `editorial_run` and returns a source-diversified window
   (no topical scoring — see modules/editorial-rails.md). Exposed ONLY on the cron surface.
@@ -50,7 +54,8 @@ HTTP: `GET /admin/mcp-tools` — list from live `mcp._tool_manager.list_tools()`
 
 ## Dependencies
 - DB: `messages`, `posts`, `post_sources` (migration 0012), `mcp_tool_usage` (0010);
-  `posts.summary`/`posts.topics` (0018), `posts.external_id`/`photo_external_id` (0009)
+  `posts.summary`/`posts.topics` (0018), `posts.external_id`/`photo_external_id` (0009),
+  `workspace_approvals` (0031)
 - Services: `app/services/messages.py`, `app/services/posts.py`, `app/services/post_actions.py`,
   `app/services/soul.py`, `app/services/post_style_lint.py`, `app/services/news_search.py`
   (`search_messages_live` for `get_pending`/`get_posted` `query=`; `search_posts_live` for `find_posts`)
@@ -72,6 +77,9 @@ HTTP: `GET /admin/mcp-tools` — list from live `mcp._tool_manager.list_tools()`
 - External calls: Telegram Bot API (publish/edit/delete post, owner draft preview), SearXNG, CloakBrowser
 - Filesystem reads: media images (`_media_path`), owner images (`_newest_image`); SOUL.md read/write on shared volume
 - Owner notifications: `save_draft`/`edit_draft` send EXACTLY two messages to owner DM (header + rendered post)
+- Workspace approval side effects: `request_workspace_approval` inserts/reuses pending row;
+  `decide_workspace_approval` flips it to approved/denied after Hermes `clarify`; `get_workspace_approval`
+  issues a short-lived one-shot token only for approved rows.
 
 ## Invariants / assumptions
 <!-- generated, verify -->
@@ -86,6 +94,8 @@ HTTP: `GET /admin/mcp-tools` — list from live `mcp._tool_manager.list_tools()`
 - `publish` returns ok+warning even if the DB write fails after a successful channel send (post is a fact)
 - Dedup is at the POST level: `overlapping_recent_post` (topic overlap in 24h) is a soft nudge (`warning`), not a block
 - Tool docstrings are the per-request prompt for Hermes — keep them short (context budget)
+- Approval decision tools are not a sandbox bypass: sandbox still verifies operation + payload hash +
+  one-shot token before write/delete/exec.
 - Category order on the page: `Сбор/лента`, `Публикация`, `Черновики/одобрение`, `Прочее`;
   `Персона` is not in `_CATEGORY_ORDER` → sorts to the end
 
