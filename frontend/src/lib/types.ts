@@ -25,6 +25,13 @@ export interface ProviderTypeInfo {
 
 export type ProviderCategory = "chat" | "embedding" | "speech";
 
+export type HermesInstance = "personal" | "editorial";
+
+export interface AgentDefinition {
+  key: HermesInstance;
+  label: string;
+}
+
 export interface LlmProvider {
   id: string;
   label: string;
@@ -53,6 +60,7 @@ export interface LlmProvider {
   checked_at: string | null;
   monitor_enabled: boolean;
   models_fetched_at: string | null; 
+  agents: HermesInstance[];
 }
 
 export interface LlmProviderInput {
@@ -65,6 +73,7 @@ export interface LlmProviderInput {
   max_tokens?: number | null;
   enabled?: boolean;
   extra_params?: Record<string, unknown>;
+  agents?: HermesInstance[];
 }
 
 export interface ProviderModelsResponse {
@@ -224,8 +233,6 @@ export interface ChatMessagesResponse {
   has_more: boolean; 
   unavailable: boolean;
 }
-
-export type HermesInstance = "personal" | "editorial";
 
 export interface CronSchedule {
   kind: string | null; 
@@ -423,16 +430,4 @@ export interface SkillInventory {
   created_at: string | null;
   last_used_at: string | null;
   updated_at: string;
-}
-
-export interface LlmRouteMembership {
-  id: string;
-  provider_id: string;
-  route: "general" | "editorial";
-  position: number;
-  certified_eval_revision: string;
-  certified_at: string | null;
-  created_at: string;
-  provider_label: string;
-  provider_model: string;
 }

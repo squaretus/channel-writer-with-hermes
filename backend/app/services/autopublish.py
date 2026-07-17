@@ -183,7 +183,7 @@ async def publish_researched(
             title=await _first_source_title(session, mids),
             summary=summary,
             hours=settings.event_dedup_window_hours,
-            ranker=event_dedup.live_ranker(session),
+            ranker=event_dedup.live_ranker(session, "editorial"),
         )
         from app.services.editorial_evidence import load_receipts, validate_evidence_items
 

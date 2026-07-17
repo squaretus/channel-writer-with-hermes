@@ -116,46 +116,64 @@ async def _backlog(session: AsyncSession, key: str | None) -> int:
     )
 
 
+async def _run_provider_cycle(session: AsyncSession, provider) -> None:
+    key = model_key(provider)
+    backlog = await _backlog(session, key)
+    if backlog == 0:
+        return
+    if not provider_available(provider):
+        await _skip(
+            session,
+            backlog,
+            f"embedding-провайдер {provider.label} в кулдауне/ошибке",
+        )
+        return
+    if not await _qdrant_reachable():
+        await _skip(session, backlog, "Qdrant недоступен")
+        return
+
+    run = IndexingRun(
+        status="ok", backlog_before=backlog, model=provider.model, started_at=_now()
+    )
+    try:
+        async with httpx.AsyncClient() as client:
+            async def embed(texts):
+                return await embeddings.embed_texts(client, provider, texts)
+
+            res = await _index_batch(
+                session,
+                embed=embed,
+                provider_type=provider.provider_type,
+                model=provider.model,
+                key=key,
+                ensure_collection=vector_store.ensure_collection,
+                upsert=vector_store.upsert,
+                delete_by_object=vector_store.delete_by_object,
+                batch=settings.index_batch_size,
+            )
+        run.messages_indexed = res["messages_indexed"]
+        run.posted_reindexed = res["posts_indexed"]
+        run.chunks = res["points"]
+        run.collection = res["collection"]
+    except Exception as e:  # noqa: BLE001 — сбой embed/Qdrant не должен ронять воркер
+        run.status = "error"
+        run.error = str(e)[:2000]
+    run.finished_at = _now()
+    session.add(run)
+    await session.commit()
+
+
 async def run_index_cycle() -> None:
-    """Один прогон скана. Нечего индексировать — тихо выходим. Есть бэклог, но нет провайдера / провайдер
-    в кулдауне / Qdrant недоступен — skipped (не чаще раза за «сухую» серию). Ошибка embed/Qdrant уже В
-    процессе батча (health-check прошёл) → error."""
+    """Index every distinct embedding model currently needed by at least one agent."""
     async with SessionLocal() as session:
-        provider = await embeddings.get_embedding_provider(session)
-        key = model_key(provider) if provider else None
-        backlog = await _backlog(session, key)
-        if backlog == 0:
+        providers = await embeddings.get_embedding_providers(session)
+        if not providers:
+            backlog = await _backlog(session, None)
+            if backlog:
+                await _skip(session, backlog, "нет назначенного embedding-провайдера")
             return
-
-        if provider is None:
-            return await _skip(session, backlog, "нет embedding-провайдера")
-        if not provider_available(provider):
-            return await _skip(session, backlog, "embedding-провайдер в кулдауне/ошибке")
-        if not await _qdrant_reachable():
-            return await _skip(session, backlog, "Qdrant недоступен")
-
-        run = IndexingRun(status="ok", backlog_before=backlog, model=provider.model, started_at=_now())
-        try:
-            async with httpx.AsyncClient() as client:
-                async def embed(texts):
-                    return await embeddings.embed_texts(client, provider, texts)
-
-                res = await _index_batch(
-                    session, embed=embed, provider_type=provider.provider_type,
-                    model=provider.model, key=key, ensure_collection=vector_store.ensure_collection,
-                    upsert=vector_store.upsert, delete_by_object=vector_store.delete_by_object,
-                    batch=settings.index_batch_size,
-                )
-            run.messages_indexed = res["messages_indexed"]
-            run.posted_reindexed = res["posts_indexed"]
-            run.chunks = res["points"]
-            run.collection = res["collection"]
-        except Exception as e:  # noqa: BLE001 — сбой embed/Qdrant не должен ронять воркер
-            run.status = "error"
-            run.error = str(e)[:2000]
-        run.finished_at = _now()
-        session.add(run)
-        await session.commit()
+        for provider in providers:
+            await _run_provider_cycle(session, provider)
 
 
 @task_app.periodic(cron="* * * * *")

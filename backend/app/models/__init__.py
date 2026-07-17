@@ -5,7 +5,7 @@ from .editorial_image_receipt import EditorialImageReceipt
 from .feed import Feed
 from .indexing_run import IndexingRun
 from .llm_provider import LlmProvider
-from .llm_provider_route import LlmProviderRoute
+from .llm_provider_agent import LlmProviderAgent
 from .llm_usage import LlmUsage
 from .mcp_tool_usage import McpToolUsage
 from .message import Message
@@ -18,6 +18,6 @@ from .workspace_approval import WorkspaceApproval
 __all__ = [
     "Account", "Message", "Post", "PostSource", "LlmProvider", "LlmUsage", "Feed",
     "McpToolUsage", "SoulVersion", "IndexingRun", "ResearchRead",
-    "EditorialAgentControl", "EditorialAgentRequest", "EditorialImageReceipt", "LlmProviderRoute",
+    "EditorialAgentControl", "EditorialAgentRequest", "EditorialImageReceipt", "LlmProviderAgent",
     "WorkspaceApproval",
 ]

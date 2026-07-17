@@ -1,5 +1,4 @@
-"""Схемы LLM-провайдеров. Наружу (админка) api_key не отдаём — только флаг/хвост; сырой ключ
-уходит лишь во внутренний agent-config для синк-цикла hermes."""
+"""Схемы LLM-провайдеров. Наружу (админка) api_key не отдаём — только флаг/хвост."""
 from __future__ import annotations
 
 import json
@@ -8,8 +7,9 @@ from datetime import datetime
 
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from ..config import HermesInstance
 from ..services.provider_types import (
     PROTECTED_BODY_KEYS,
     resolve_base_url,
@@ -63,11 +63,19 @@ class LlmProviderCreate(BaseModel):
     enabled: bool = True
     reasoning_effort: str = "off"
     extra_params: dict = {}
+    agents: list[HermesInstance] = Field(
+        default_factory=lambda: ["personal", "editorial"]
+    )
 
     @field_validator("extra_params")
     @classmethod
     def _extra(cls, v: dict) -> dict:
         return _clean_extra_params(v)
+
+    @field_validator("agents")
+    @classmethod
+    def _agents(cls, v: list[HermesInstance]) -> list[HermesInstance]:
+        return list(dict.fromkeys(v))
 
     @model_validator(mode="after")
     def _resolve_urls(self) -> "LlmProviderCreate":
@@ -91,6 +99,7 @@ class LlmProviderUpdate(BaseModel):
     monitor_enabled: bool | None = None
     reasoning_effort: str | None = None
     extra_params: dict | None = None
+    agents: list[HermesInstance] | None = None
 
     @field_validator("base_url")
     @classmethod
@@ -101,6 +110,11 @@ class LlmProviderUpdate(BaseModel):
     @classmethod
     def _extra(cls, v: dict | None) -> dict | None:
         return None if v is None else _clean_extra_params(v)
+
+    @field_validator("agents")
+    @classmethod
+    def _agents(cls, v: list[HermesInstance] | None) -> list[HermesInstance] | None:
+        return None if v is None else list(dict.fromkeys(v))
 
 
 class ProviderMove(BaseModel):
@@ -138,6 +152,7 @@ class LlmProviderOut(BaseModel):
     checked_at: datetime | None = None
     monitor_enabled: bool = True
     models_fetched_at: datetime | None = None
+    agents: list[HermesInstance] = Field(default_factory=list)
 
 
 class ProviderTypeOut(BaseModel):
@@ -173,19 +188,3 @@ class LlmProviderTestOut(BaseModel):
     embedding_preview: list[float] | None = None
     error: str | None = None
     latency_ms: int | None = None
-
-
-
-class ProviderRuntime(BaseModel):
-    provider: str = "custom"
-    base_url: str
-    api_key: str
-    key_env: str
-    model: str
-    max_tokens: int | None = None
-
-
-class AgentConfig(BaseModel):
-    primary: ProviderRuntime | None = None
-    fallbacks: list[ProviderRuntime] = []
-    revision: str

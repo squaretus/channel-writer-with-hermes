@@ -116,7 +116,7 @@ def job_exists(cron_dir: str, name: str) -> bool:
 
 def job_runs(state_db: str, name: str, limit: int = 20) -> list[dict[str, Any]]:
     """История прогонов задачи: cron-сессии из state.db, чей title начинается с имени задачи
-    (Hermes пишет `<name> · <дата>`). Для линка в «Админ-чат» (/chat/{session_id})."""
+    (Hermes пишет `<name> · <дата>`). Для линка в «Чаты с агентами» (/chat/{session_id})."""
     if not state_db:
         return []
     try:

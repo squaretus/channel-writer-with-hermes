@@ -52,4 +52,38 @@ const TabsContent = React.forwardRef<
 ));
 TabsContent.displayName = TabsPrimitive.Content.displayName;
 
-export { Tabs, TabsContent, TabsList, TabsTrigger };
+const PillTabsList = React.forwardRef<
+  React.ElementRef<typeof TabsPrimitive.List>,
+  React.ComponentPropsWithoutRef<typeof TabsPrimitive.List>
+>(({ className, ...props }, ref) => (
+  <TabsList
+    ref={ref}
+    className={cn("flex w-fit gap-1 bg-transparent p-0", className)}
+    {...props}
+  />
+));
+PillTabsList.displayName = "PillTabsList";
+
+const PillTabsTrigger = React.forwardRef<
+  React.ElementRef<typeof TabsPrimitive.Trigger>,
+  React.ComponentPropsWithoutRef<typeof TabsPrimitive.Trigger>
+>(({ className, ...props }, ref) => (
+  <TabsTrigger
+    ref={ref}
+    className={cn(
+      "rounded-full data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-none",
+      className,
+    )}
+    {...props}
+  />
+));
+PillTabsTrigger.displayName = "PillTabsTrigger";
+
+export {
+  PillTabsList,
+  PillTabsTrigger,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+};

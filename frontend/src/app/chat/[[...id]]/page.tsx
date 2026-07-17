@@ -13,7 +13,7 @@ import { Thread } from "@/components/chat/Thread";
 import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/Switch";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { PillTabsList, PillTabsTrigger, Tabs } from "@/components/ui/tabs";
 
 function sessionTitle(s: ChatSession): string {
   if (s.source === "telegram") return s.display_name || s.title || "TG-диалог";
@@ -114,14 +114,14 @@ export default function ChatPage() {
   return (
     <div className="flex h-[calc(100dvh-3rem)] flex-col">
       <PageHeader
-        title="Админ-чат"
+        title="Чаты с агентами"
         info="Переписка читается из отдельного state.db выбранного агента. Личный Hermes и редактор канала не делят сессии или память. Тумблер «служебные» показывает вызовы MCP-тулов и reasoning."
       >
         <Tabs value={instance} onValueChange={selectInstance}>
-          <TabsList>
-            <TabsTrigger value="personal">Личный Hermes</TabsTrigger>
-            <TabsTrigger value="editorial">Редактор канала</TabsTrigger>
-          </TabsList>
+          <PillTabsList>
+            <PillTabsTrigger value="personal">Личный Hermes</PillTabsTrigger>
+            <PillTabsTrigger value="editorial">Редактор канала</PillTabsTrigger>
+          </PillTabsList>
         </Tabs>
         <label className="flex cursor-pointer select-none items-center gap-2 text-sm text-text-secondary">
           служебные

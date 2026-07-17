@@ -55,6 +55,10 @@ class Settings(BaseSettings):
     hermes_editorial_soul_path: str = Field("", validation_alias="HERMES_EDITORIAL_SOUL_PATH")
     hermes_repo_skills_dir: str = Field("", validation_alias="HERMES_REPO_SKILLS_DIR")
     mcp_hermes_instance: HermesInstance = Field("editorial", validation_alias="MCP_HERMES_INSTANCE")
+    personal_mcp_token: str = Field("", validation_alias="PERSONAL_MCP_TOKEN")
+    editorial_interactive_mcp_token: str = Field(
+        "", validation_alias="EDITORIAL_INTERACTIVE_MCP_TOKEN"
+    )
     editorial_hermes_api_url: str = Field(
         "http://hermes-editorial:8642", validation_alias="EDITORIAL_HERMES_API_URL"
     )

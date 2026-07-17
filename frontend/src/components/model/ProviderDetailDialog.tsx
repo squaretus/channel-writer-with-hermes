@@ -2,13 +2,15 @@
 
 import * as Dialog from "@radix-ui/react-dialog";
 import { Trash2 } from "lucide-react";
+import { useEffect, useState } from "react";
 
-import type { LlmProvider, ProviderTypeInfo } from "@/lib/types";
+import type { AgentDefinition, HermesInstance, LlmProvider, ProviderTypeInfo } from "@/lib/types";
 import { InlineEdit } from "@/components/ui/InlineEdit";
 import { Modal, ModalClose } from "@/components/ui/Modal";
 import { Pill } from "@/components/ui/Pill";
 import { Switch } from "@/components/ui/Switch";
 import { ConnectionSection, ModelSection, TestSection } from "./ProviderSections";
+import { ProviderAgentAccess } from "./ProviderAgentAccess";
 import { useProviderModels } from "./useProviderModels";
 import { type Role, StatusChip, useCooldownTick } from "./status";
 
@@ -16,6 +18,7 @@ export function ProviderDetailDialog({
   p,
   role,
   types,
+  agents,
   onClose,
   onPatch,
   onModel,
@@ -25,6 +28,7 @@ export function ProviderDetailDialog({
   p: LlmProvider | null;
   role: Role | null;
   types: ProviderTypeInfo[];
+  agents: AgentDefinition[];
   onClose: () => void;
   onPatch: (body: Record<string, unknown>) => void | Promise<void>;
   onModel: (v: string) => void | Promise<void>;
@@ -40,6 +44,7 @@ export function ProviderDetailDialog({
           p={p}
           role={role}
           typeInfo={types.find((t) => t.id === p.provider_type) ?? null}
+          agents={agents}
           onPatch={onPatch}
           onModel={onModel}
           onTested={onTested}
@@ -54,6 +59,7 @@ function Body({
   p,
   role,
   typeInfo,
+  agents,
   onPatch,
   onModel,
   onTested,
@@ -62,6 +68,7 @@ function Body({
   p: LlmProvider;
   role: Role | null;
   typeInfo: ProviderTypeInfo | null;
+  agents: AgentDefinition[];
   onPatch: (body: Record<string, unknown>) => void | Promise<void>;
   onModel: (v: string) => void | Promise<void>;
   onTested: () => void | Promise<void>;
@@ -70,6 +77,12 @@ function Body({
 
   const needsKey = typeInfo ? typeInfo.needs_key : true;
   const isChat = p.category === "chat";
+  const [agentKeys, setAgentKeys] = useState<HermesInstance[]>(p.agents);
+  const [savingAgents, setSavingAgents] = useState(false);
+
+  useEffect(() => {
+    setAgentKeys(p.agents);
+  }, [p.agents]);
 
   const { models, refreshing } = useProviderModels(p.id, p.api_key_set, needsKey);
   useCooldownTick(p); 
@@ -118,6 +131,27 @@ function Body({
           onModel={onModel}
           onPatch={onPatch}
         />
+        <section>
+          <div className="mb-1.5 text-xs font-medium uppercase tracking-wide text-text-tertiary">
+            Доступ агентам
+          </div>
+          <ProviderAgentAccess
+            values={agentKeys}
+            agents={agents}
+            disabled={savingAgents}
+            onChange={(next) => {
+              if (savingAgents) return;
+              setAgentKeys(next);
+              setSavingAgents(true);
+              void Promise.resolve(onPatch({ agents: next }))
+                .catch(() => undefined)
+                .finally(() => {
+                  setSavingAgents(false);
+                });
+            }}
+            className="h-9 w-full justify-between"
+          />
+        </section>
         <ConnectionSection p={p} typeInfo={typeInfo} onPatch={onPatch} />
         <TestSection p={p} hasKey={p.api_key_set || !needsKey} onTested={onTested} />
       </div>

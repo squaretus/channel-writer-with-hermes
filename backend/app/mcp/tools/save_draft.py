@@ -11,9 +11,10 @@ from app.mcp.helpers import (
     _resolve_media_path,
     _source_urls,
 )
-from app.mcp.registry import tool
+from app.mcp.registry import MCP_PROFILE, tool
 from app.models.post import Post
 from app.services import event_dedup, post_actions
+from app.services.agents import agent_for_mcp_profile
 from app.services import posts as posts_svc
 from app.services.post_style_lint import lint_post_text, validate_post_language
 from app.services.research_sources import resolve_research_refs
@@ -84,7 +85,9 @@ async def save_draft(
             title=await _first_source_title(session, mids),
             summary=summary or "",
             hours=settings.event_dedup_window_hours,
-            ranker=event_dedup.live_ranker(session),
+            ranker=event_dedup.live_ranker(
+                session, agent_for_mcp_profile(MCP_PROFILE)
+            ),
         )
         post = await posts_svc.create_post(
             session, text=text, target=(settings.tg_target_channel or ""),

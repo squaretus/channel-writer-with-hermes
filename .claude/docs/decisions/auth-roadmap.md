@@ -30,23 +30,23 @@ thinner than assumed:
    `basic_auth` at Caddy was considered and rejected as redundant (double prompt) and risky
    (an unset/`CHANGE_ME` hash fails closed and would take the site down). Do NOT expose Caddy
    externally without an authenticating layer in front.
-3. **MCP stays unauthenticated but unpublished:** its port is never published in
-   `compose.yaml`; only same-network containers reach it. MCP-level auth will arrive with
-   the user-auth slice. The SSRF risk of `read_url` is mitigated independently (see
-   `services/net_guard.py`, `assert_public_url`).
-4. **Rate limiting** on `/llmproxy/*` is deferred to the same slice; only request-parsing
-   robustness (400 on bad JSON, 413 on oversized body) ships now.
+3. **MCP is profile-authenticated and unpublished:** each physical registry requires its own static
+   Bearer credential and its port is never published in Compose. The SSRF risk of `read_url` is
+   mitigated independently (see `services/net_guard.py`, `assert_public_url`).
+4. **Agent identity on `/llmproxy/*` is authenticated internally:** chat and STT reuse the physical
+   instance's MCP Bearer credential and require it to match the model alias. Full user auth and rate
+   limiting remain deferred; request parsing still fails with 400/413 before forwarding.
 
 ## Future work (user-auth slice)
 
 - Introduce `app/api/deps.py::require_admin` and attach it to the admin router
   (`dependencies=[Depends(require_admin)]`).
-- Add MCP bearer-token auth (shared secret known to Hermes) or mTLS on the compose network.
+- Rotate internal MCP/proxy credentials independently and consider mTLS for cross-host deployments.
 - Add rate limiting to `/llmproxy/*`.
 
 ## Consequences
 
 - External access control lives entirely at the host nginx (strong auth) in front of Caddy.
-  The stack itself has no auth; never expose Caddy/`/api` to the internet without that layer.
+  The admin API itself has no user auth; never expose Caddy/`/api` to the internet without that layer.
 - The admin surface is not reachable from outside without passing the host proxy, but
-  inside the compose network there is still no per-service auth (accepted for Slice 1/2).
+  internal MCP and LLM-proxy agent calls are additionally bound to per-profile credentials.

@@ -1,5 +1,6 @@
 import type {
   Account,
+  AgentDefinition,
   ChannelOption,
   ChatMessagesResponse,
   ChatSessionsResponse,
@@ -12,7 +13,6 @@ import type {
   IndexingOverview,
   LlmProvider,
   LlmProviderInput,
-  LlmRouteMembership,
   LlmUsageResponse,
   ProviderCategory,
   ProviderModelsResponse,
@@ -61,6 +61,8 @@ export interface MessagesQuery {
 export const api = {
   listAccounts: () => jsonFetch<Account[]>(`${BASE}/admin/accounts`),
 
+  listAgents: () => jsonFetch<AgentDefinition[]>(`${BASE}/admin/agents`),
+
   deleteAccount: (id: string) =>
     jsonFetch<{ ok: boolean }>(`${BASE}/admin/accounts/${id}`, { method: "DELETE" }),
 
@@ -95,30 +97,6 @@ export const api = {
   listChannels: () => jsonFetch<ChannelOption[]>(`${BASE}/admin/messages/channels`),
 
   listProviders: () => jsonFetch<LlmProvider[]>(`${BASE}/admin/llm-providers`),
-
-  listLlmRoutes: () => jsonFetch<LlmRouteMembership[]>(`${BASE}/admin/llm-routes`),
-
-  putLlmRoute: (route: "general" | "editorial", providerId: string, position?: number) =>
-    jsonFetch<LlmRouteMembership>(`${BASE}/admin/llm-routes/${route}/${providerId}`, {
-      method: "PUT",
-      body: JSON.stringify({ position }),
-    }),
-
-  deleteLlmRoute: (route: "general" | "editorial", providerId: string) =>
-    fetch(`${BASE}/admin/llm-routes/${route}/${providerId}`, { method: "DELETE" }).then((res) => {
-      if (!res.ok) throw new Error(`${res.status}`);
-    }),
-
-  certifyEditorialRoute: (providerId: string, evalRevision: string) =>
-    jsonFetch<LlmRouteMembership>(`${BASE}/admin/llm-routes/editorial/${providerId}/certify`, {
-      method: "POST",
-      body: JSON.stringify({ eval_revision: evalRevision }),
-    }),
-
-  revokeEditorialRoute: (providerId: string) =>
-    jsonFetch<LlmRouteMembership>(`${BASE}/admin/llm-routes/editorial/${providerId}/revoke`, {
-      method: "POST",
-    }),
 
   listProviderTypes: () => jsonFetch<ProviderTypeInfo[]>(`${BASE}/admin/llm-provider-types`),
 

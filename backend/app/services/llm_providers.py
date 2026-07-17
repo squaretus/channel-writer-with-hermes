@@ -1,22 +1,21 @@
-"""CRUD LLM-провайдеров + сборка runtime-конфига (primary + фолбэки) для синк-цикла hermes."""
+"""CRUD LLM-провайдеров и общий порядок primary/fallback по категориям."""
 from __future__ import annotations
 
-import hashlib
-import json
 import uuid
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from ..models.llm_provider import LlmProvider
+from ..models.llm_provider_agent import LlmProviderAgent
 from ..schemas.llm_provider import (
-    AgentConfig,
     LlmProviderCreate,
     LlmProviderOut,
     LlmProviderUpdate,
-    ProviderRuntime,
 )
+from .agents import ordered_agent_keys
 from .provider_types import needs_key
 
 
@@ -41,12 +40,29 @@ def to_out(
         remaining_requests=p.remaining_requests, remaining_tokens=p.remaining_tokens,
         limit_requests=p.limit_requests, limit_tokens=p.limit_tokens,
         checked_at=p.checked_at, monitor_enabled=p.monitor_enabled,
+        agents=ordered_agent_keys([membership.agent_key for membership in p.agent_access]),
     )
 
 
 async def list_providers(session: AsyncSession) -> list[LlmProvider]:
-    rows = await session.execute(select(LlmProvider).order_by(LlmProvider.position, LlmProvider.created_at))
+    rows = await session.execute(
+        select(LlmProvider)
+        .options(selectinload(LlmProvider.agent_access))
+        .order_by(LlmProvider.position, LlmProvider.created_at)
+    )
     return list(rows.scalars())
+
+
+async def _provider_with_access(
+    session: AsyncSession, provider_id: uuid.UUID
+) -> LlmProvider | None:
+    return (
+        await session.execute(
+            select(LlmProvider)
+            .where(LlmProvider.id == provider_id)
+            .options(selectinload(LlmProvider.agent_access))
+        )
+    ).scalar_one_or_none()
 
 
 _SEED = [
@@ -63,10 +79,15 @@ async def seed_default_providers(session: AsyncSession) -> None:
     if existing.first() is not None:
         return
     for label, provider_type, base_url, model, max_tokens, pos in _SEED:
-        session.add(LlmProvider(
+        provider = LlmProvider(
             label=label, provider_type=provider_type, base_url=base_url, model=model,
             max_tokens=max_tokens, position=pos, api_key="", enabled=True,
-        ))
+        )
+        provider.agent_access = [
+            LlmProviderAgent(agent_key="personal"),
+            LlmProviderAgent(agent_key="editorial"),
+        ]
+        session.add(provider)
     await session.commit()
 
 
@@ -74,7 +95,9 @@ async def create_provider(session: AsyncSession, body: LlmProviderCreate) -> Llm
     """Позицию назначает СЕРВЕР: новый провайдер — в конец цепочки СВОЕЙ категории (max+1). Клиент
     position не шлёт. base_url уже отрезолвлен схемой по типу (fixed-тип игнорирует клиентское значение)."""
     max_pos = (await session.execute(
-        select(func.max(LlmProvider.position)).where(LlmProvider.category == body.category)
+        select(func.max(LlmProvider.position)).where(
+            func.coalesce(LlmProvider.category, "chat") == body.category
+        )
     )).scalar_one_or_none()
     p = LlmProvider(
         label=body.label, provider_type=body.provider_type, category=body.category,
@@ -82,15 +105,14 @@ async def create_provider(session: AsyncSession, body: LlmProviderCreate) -> Llm
         max_tokens=body.max_tokens, enabled=body.enabled,
         position=0 if max_pos is None else max_pos + 1,
     )
+    p.agent_access = [LlmProviderAgent(agent_key=key) for key in body.agents]
     session.add(p)
     await session.flush()
-    if body.category == "chat":
-        from ..models.llm_provider_route import LlmProviderRoute
-
-        session.add(LlmProviderRoute(provider_id=p.id, route="general", position=p.position))
     await session.commit()
-    await session.refresh(p)
-    return p
+    created = await _provider_with_access(session, p.id)
+    if created is None:
+        raise RuntimeError("созданный провайдер не найден")
+    return created
 
 
 async def move_provider(
@@ -107,7 +129,11 @@ async def move_provider(
     target = next((p for p in providers if p.id == provider_id), None)
     if target is None:
         return None
-    same = sorted((p for p in providers if p.category == target.category), key=lambda p: p.position)
+    category = target.category or "chat"
+    same = sorted(
+        (p for p in providers if (p.category or "chat") == category),
+        key=lambda p: p.position,
+    )
     idx = same.index(target)
     j = idx + (-1 if direction == "up" else 1)
     if 0 <= j < len(same):
@@ -125,10 +151,11 @@ async def update_provider(
     base_url у fixed-типа фиксирован реестром; extra_params — только у openai_compat."""
     from .provider_types import REGISTRY, supports_extra_params
 
-    p = await session.get(LlmProvider, provider_id)
+    p = await _provider_with_access(session, provider_id)
     if p is None:
         return None
     data = body.model_dump(exclude_unset=True)
+    agent_keys = data.pop("agents", None)
     t = REGISTRY.get(p.provider_type)
     if "base_url" in data and t is not None and not t.base_url_editable:
         raise ValueError(f"base_url типа {p.provider_type} фиксирован и не редактируется")
@@ -140,11 +167,15 @@ async def update_provider(
         raise ValueError("нельзя включить провайдера без выбранной модели")
     for field, value in data.items():
         setattr(p, field, value)
+    if agent_keys is not None:
+        existing = {membership.agent_key: membership for membership in p.agent_access}
+        p.agent_access = [
+            existing.get(key) or LlmProviderAgent(agent_key=key) for key in agent_keys
+        ]
     await session.commit()
-    await session.refresh(p)
     if (p.category or "chat") == "embedding" and {"model", "extra_params", "base_url"} & set(data):
         await _clear_index_key(session, f"{p.provider_type}:{p.model}")
-    return p
+    return await _provider_with_access(session, provider_id)
 
 
 async def _clear_index_key(session: AsyncSession, key: str) -> None:
@@ -174,29 +205,6 @@ async def delete_provider(session: AsyncSession, provider_id: uuid.UUID) -> bool
     return True
 
 
-def _key_env(base_url: str) -> str:
-    """Имя env-ключа по host (как это делает Hermes `_host_derived_api_key`):
-    strip api./www., взять предпоследнюю метку → <VENDOR>_API_KEY.
-    api.groq.com→GROQ_API_KEY; openrouter.ai→OPENROUTER_API_KEY;
-    generativelanguage.googleapis.com→GOOGLEAPIS_API_KEY."""
-    from urllib.parse import urlparse
-
-    host = (urlparse(base_url).hostname or "").strip()
-    labels = [l for l in host.split(".") if l]
-    while labels and labels[0] in ("api", "www"):
-        labels.pop(0)
-    vendor = labels[-2] if len(labels) >= 2 else (labels[0] if labels else "")
-    sanitized = "".join(c if c.isalnum() else "_" for c in vendor).upper()
-    return f"{sanitized}_API_KEY" if sanitized else ""
-
-
-def _runtime(p: LlmProvider) -> ProviderRuntime:
-    return ProviderRuntime(
-        base_url=p.base_url, api_key=p.api_key, key_env=_key_env(p.base_url),
-        model=p.model, max_tokens=p.max_tokens,
-    )
-
-
 def _available(p: LlmProvider, now: datetime) -> bool:
     """Провайдер годен как primary/фолбэк прямо сейчас: не ошибка и не в активном кулдауне."""
     if p.status == "error":
@@ -210,8 +218,8 @@ def ordered_candidates(
     providers: list[LlmProvider], now: datetime | None = None, category: str = "chat"
 ) -> list[LlmProvider]:
     """Порядок, в котором пробуются провайдеры ОДНОЙ категории: годные (enabled+ключ+base_url+model)
-    по position, доступные (не error/кулдаун) — вперёд, остальные — в хвост. Чат-прокси зовёт с
-    дефолтным category='chat' (реальный роутинг hermes — только chat)."""
+    по position, доступные (не error/кулдаун) — вперёд, остальные — в хвост. Дефолтная категория
+    chat сохранена для общих UI-ролей; runtime явно передаёт chat/embedding/speech."""
     now = now or datetime.now(timezone.utc)
     usable = [p for p in providers
               if (p.category or "chat") == category and p.enabled and _has_key(p) and p.base_url and p.model]
@@ -263,8 +271,7 @@ def provider_roles(
     providers: list[LlmProvider], now: datetime | None = None
 ) -> dict[uuid.UUID, tuple[str, int | None]]:
     """Роль каждого провайдера ДЛЯ UI — из той же логики, что реальный роутинг (ordered_candidates),
-    но НЕЗАВИСИМО ПО КАЖДОЙ КАТЕГОРИИ: у каждой вкладки своя цепочка основной→фолбэки (эмбеддинг/речь
-    пока не потребляются, но UI-цепочка готова к будущему функционалу). primary — первый в фактическом
+    но НЕЗАВИСИМО ПО КАЖДОЙ КАТЕГОРИИ: у каждой вкладки своя цепочка основной→фолбэки. primary — первый в фактическом
     порядке своей категории; fallback + индекс — остальные; disabled — выключен; no_key — включён, но
     не хватает ключа/base_url/model."""
     now = now or datetime.now(timezone.utc)
@@ -277,29 +284,3 @@ def provider_roles(
         if p.id not in roles:
             roles[p.id] = ("disabled", None) if not p.enabled else ("no_key", None)
     return roles
-
-
-def build_agent_config(providers: list[LlmProvider], now: datetime | None = None) -> AgentConfig:
-    """QUOTA-AWARE: primary = первый ДОСТУПНЫЙ включённый провайдер с ключом (по position),
-    остальные доступные = фолбэки. Провайдеры в кулдауне/ошибке уходят в конец (или отбрасываются).
-    Если доступных нет — берём по позиции (хоть попробуем). revision меняется при смене доступности
-    → синк переключает primary автоматически.
-    """
-    now = now or datetime.now(timezone.utc)
-    usable = [p for p in providers
-              if (p.category or "chat") == "chat" and p.enabled and _has_key(p) and p.base_url and p.model]
-    usable.sort(key=lambda p: p.position)
-    avail = [p for p in usable if _available(p, now)]
-    chain = avail if avail else usable
-    primary = _runtime(chain[0]) if chain else None
-    fallbacks = [_runtime(p) for p in chain[1:]]
-
-    payload = json.dumps(
-        {
-            "primary": primary.model_dump() if primary else None,
-            "fallbacks": [f.model_dump() for f in fallbacks],
-        },
-        sort_keys=True, ensure_ascii=False,
-    )
-    revision = hashlib.sha256(payload.encode()).hexdigest()[:16]
-    return AgentConfig(primary=primary, fallbacks=fallbacks, revision=revision)

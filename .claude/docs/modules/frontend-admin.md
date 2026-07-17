@@ -2,7 +2,7 @@
 
 ## Purpose
 Next.js 15 admin desk ("пульт") for the autonomous content manager: live feed, accounts,
-RSS sources, posts, LLM providers, token-usage dashboard, Hermes admin-chat, cron schedule,
+RSS sources, posts, LLM providers, token-usage dashboard, chats with Hermes agents, cron schedule,
 persona (SOUL) editor and MCP tools showcase. Pure presentation + light pre-validation over
 the backend REST/SSE API — all business rules stay on the backend (server 409/422 shown as toasts).
 
@@ -35,7 +35,7 @@ Screens (each is an optional catch-all `[[...id]]/page.tsx`, so `/feed/{uuid}` d
   `?tab=embedding|speech` through history; list filtered by `category`;
   `ProviderRow`/`ProviderDetailDialog`/`ProviderTest`/`ProviderEditor`; per-tab empty states).
 - `app/usage/[[...id]]/page.tsx` — token/request dashboard (shadcn Charts, `UsageDetailDialog`).
-- `app/chat/[[...id]]/page.tsx` — 2-pane Hermes admin-chat (sessions ↔ messages).
+- `app/chat/[[...id]]/page.tsx` — 2-pane «Чаты с агентами» (personal/editorial, sessions ↔ messages).
 - `app/cron/[[...id]]/page.tsx` — read-only schedule viewer (`CronDetailDialog`).
 - `app/soul/page.tsx` — SOUL.md persona editor + version history/revert.
 - `app/tools/[[...name]]/page.tsx` — MCP tools showcase (`ToolDetailDialog`).
@@ -76,8 +76,8 @@ Screens (each is an optional catch-all `[[...id]]/page.tsx`, so `/feed/{uuid}` d
   SSE inserts are gated by a client predicate.
 - Providers screen has three **independent** `category` tabs (chat|embedding|speech,
   `?tab=embedding|speech`). Roles (primary/fallback pill) and reorder are shown on **ALL** tabs —
-  the server computes roles per-category (`provider_roles`), so each tab has its own chain; only chat
-  is actually consumed by Hermes. No cross-category clone/import — each tab adds providers directly.
+  the server computes roles per-category (`provider_roles`), so each tab has its own chain; all three
+  categories are consumed by chat, RAG and STT respectively. No cross-category clone/import — each tab adds providers directly.
   "Add" is category-aware: `ProviderEditor` filters the type list by the active tab's `categories`
   (from `ProviderTypeInfo.categories`). Provider models come from a DB cache: `GET .../models` is
   instant, a background `POST .../models/refresh` ("обновляется…") re-fetches live.
@@ -88,7 +88,9 @@ Screens (each is an optional catch-all `[[...id]]/page.tsx`, so `/feed/{uuid}` d
   (chat → model answer, embedding → vector dims + preview); speech hides it (needs audio input). Test
   failures go to a `lib/toast` toast, NOT inline and NOT duplicated in the quota block. `SearchSelect`
   resets its search/highlight only on open (false→true) so a cooldown tick re-render no longer scrolls
-  the list. Badges (role/status/"нет модели") all use the single `ui/Pill` (tone = semantics).
+  the list. `ProviderAgentAccess` reuses `MultiSearchSelect`; assignments are visible only inside the
+  add/detail card, never in provider list rows. Badges (role/status/"нет модели") all use the single
+  `ui/Pill` (tone = semantics).
 - Lists paginate CLIENT-side (`ui/Pagination`) except feed filters; usage recent-requests too.
 - Brand azure = `accent`; shadcn neutral "accent" (hover/highlight) is remapped to `muted` in
   components (else ghost/outline turn azure). New buttons go through `ui/button` `Button`.

@@ -1,4 +1,4 @@
-"""Модель LLM-провайдера для Hermes — управляется из админки, применяется синк-циклом без рестарта.
+"""Модель LLM-провайдера для Hermes — управляется из админки и применяется прокси без рестарта.
 
 Все провайдеры — OpenAI-совместимые endpoint'ы (Hermes `custom`-провайдер с инлайновым api_key).
 Порядок фолбэка задаёт `position` (меньше = раньше); первый включённый = primary, остальные — цепочка.
@@ -7,13 +7,17 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
+from typing import TYPE_CHECKING
 
 from sqlalchemy import Boolean, DateTime, Integer, String, func
 from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 from uuid6 import uuid7
 
 from ..database import Base
+
+if TYPE_CHECKING:
+    from .llm_provider_agent import LlmProviderAgent
 
 
 class LlmProvider(Base):
@@ -48,3 +52,10 @@ class LlmProvider(Base):
     models_error: Mapped[str] = mapped_column(String(300), default="")
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    agent_access: Mapped[list["LlmProviderAgent"]] = relationship(
+        back_populates="provider",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        lazy="selectin",
+    )

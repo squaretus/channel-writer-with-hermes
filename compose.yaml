@@ -363,7 +363,6 @@ services:
       TOOL_SEARCH_MODE: ${TOOL_SEARCH_MODE:-auto}
       CLARIFY_TIMEOUT: ${CLARIFY_TIMEOUT:-21600}
       STT_ENABLED: ${STT_ENABLED:-true}
-      STT_OPENAI_MODEL: ${STT_OPENAI_MODEL:-whisper-1}
     volumes:
       - tgchan_hermes_personal_state:/var/lib/hermes
       - tgchan_personal_images:/var/lib/hermes/cache/images
@@ -409,7 +408,6 @@ services:
       TOOL_SEARCH_MODE: ${TOOL_SEARCH_MODE:-auto}
       CLARIFY_TIMEOUT: ${CLARIFY_TIMEOUT:-21600}
       STT_ENABLED: ${STT_ENABLED:-true}
-      STT_OPENAI_MODEL: ${STT_OPENAI_MODEL:-whisper-1}
     volumes:
       - tgchan_hermes_editorial_state:/var/lib/hermes
       - tgchan_hermes_state:/legacy-hermes-state:ro

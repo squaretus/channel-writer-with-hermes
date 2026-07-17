@@ -6,35 +6,38 @@ import { AudioLines, Boxes, MessagesSquare, Plus, RefreshCw } from "lucide-react
 import { api } from "@/lib/api";
 import { confirmAction } from "@/lib/confirm";
 import { toast } from "@/lib/toast";
-import type { LlmProvider, LlmRouteMembership, ProviderCategory, ProviderTypeInfo } from "@/lib/types";
+import type {
+  AgentDefinition,
+  LlmProvider,
+  ProviderCategory,
+  ProviderTypeInfo,
+} from "@/lib/types";
 import { useDialogRoute } from "@/lib/use-dialog-route";
 import { Button } from "@/components/ui/button";
 import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { PillTabsList, PillTabsTrigger, Tabs } from "@/components/ui/tabs";
 import { NotFoundDialog } from "@/components/NotFoundDialog";
 import { PageHeader } from "@/components/PageHeader";
 import { ProviderDetailDialog } from "@/components/model/ProviderDetailDialog";
 import { ProviderEditor } from "@/components/model/ProviderEditor";
 import { ProviderRow } from "@/components/model/ProviderRow";
-import { ModelRoutesPanel } from "@/components/model/ModelRoutesPanel";
 import type { Role } from "@/components/model/status";
-
-const triggerCls =
-  "rounded-full data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-none";
 
 export default function ModelPage() {
   const [providers, setProviders] = useState<LlmProvider[]>([]);
   const [types, setTypes] = useState<ProviderTypeInfo[]>([]);
-  const [routes, setRoutes] = useState<LlmRouteMembership[]>([]);
+  const [agents, setAgents] = useState<AgentDefinition[]>([]);
   const [loading, setLoading] = useState(false);
   const [adding, setAdding] = useState(false);
   const [tab, setTabState] = useState<ProviderCategory>("chat");
 
   useEffect(() => {
-    api
-      .listProviderTypes()
-      .then(setTypes)
-      .catch((e) => toast.error(`Не удалось загрузить типы провайдеров: ${e}`));
+    Promise.all([api.listProviderTypes(), api.listAgents()])
+      .then(([nextTypes, nextAgents]) => {
+        setTypes(nextTypes);
+        setAgents(nextAgents);
+      })
+      .catch((e) => toast.error(`Не удалось загрузить настройки провайдеров: ${e}`));
   }, []);
 
   useEffect(() => {
@@ -57,12 +60,7 @@ export default function ModelPage() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [nextProviders, nextRoutes] = await Promise.all([
-        api.listProviders(),
-        api.listLlmRoutes(),
-      ]);
-      setProviders(nextProviders);
-      setRoutes(nextRoutes);
+      setProviders(await api.listProviders());
     } catch (e) {
       toast.error(`Не удалось загрузить провайдеров: ${e}`);
     } finally {
@@ -130,17 +128,23 @@ export default function ModelPage() {
             <p>
               Провайдеры LLM для Hermes на трёх независимых вкладках: <b>Текстовые</b> — цепочка
               фолбэка агента (первый включённый с ключом — основной), <b>Эмбеддинг</b> и{" "}
-              <b>Распознавание речи</b> — отдельные наборы (пока не используются, только управление).
+              <b>Распознавание речи</b> — отдельные рабочие цепочки.
             </p>
             <p>
               Провайдер добавляется выбором ТИПА (список типов ограничен теми, у кого есть модели этой
               категории); модели подтягиваются автоматически и кэшируются. Ключ хранится в БД
-              платформы. При лимите/ошибке основного агент переходит на следующий по порядку.
+              платформы. Доступ конкретным агентам настраивается внутри карточки провайдера. При
+              лимите/ошибке основного агент переходит на следующий доступный ему провайдер по порядку.
             </p>
           </div>
         }
       >
-        <Button size="sm" onClick={() => setAdding(true)} className="gap-1.5">
+        <Button
+          size="sm"
+          onClick={() => setAdding(true)}
+          className="gap-1.5"
+          disabled={agents.length === 0}
+        >
           <Plus size={15} />
           Добавить провайдер
         </Button>
@@ -152,20 +156,20 @@ export default function ModelPage() {
       <Tabs value={activeTab} onValueChange={(v) => setTab(v as ProviderCategory)}>
         <ScrollArea>
           {/* Пилюли (rounded-with-icons, originui) по центру страницы */}
-          <TabsList className="mx-auto flex w-fit gap-1 bg-transparent p-0">
-            <TabsTrigger value="chat" className={triggerCls}>
+          <PillTabsList className="mx-auto">
+            <PillTabsTrigger value="chat">
               <MessagesSquare className="-ms-0.5 me-1.5 opacity-60" size={16} aria-hidden="true" />
               Текстовые
-            </TabsTrigger>
-            <TabsTrigger value="embedding" className={triggerCls}>
+            </PillTabsTrigger>
+            <PillTabsTrigger value="embedding">
               <Boxes className="-ms-0.5 me-1.5 opacity-60" size={16} aria-hidden="true" />
               Эмбеддинг
-            </TabsTrigger>
-            <TabsTrigger value="speech" className={triggerCls}>
+            </PillTabsTrigger>
+            <PillTabsTrigger value="speech">
               <AudioLines className="-ms-0.5 me-1.5 opacity-60" size={16} aria-hidden="true" />
               Распознавание речи
-            </TabsTrigger>
-          </TabsList>
+            </PillTabsTrigger>
+          </PillTabsList>
           <ScrollBar orientation="horizontal" />
         </ScrollArea>
       </Tabs>
@@ -175,6 +179,7 @@ export default function ModelPage() {
           <ProviderEditor
             key={activeTab}
             types={types}
+            agents={agents}
             category={activeTab}
             onCancel={() => setAdding(false)}
             onSave={async (body) => {
@@ -213,14 +218,11 @@ export default function ModelPage() {
         )}
       </div>
 
-      {activeTab === "chat" ? (
-        <ModelRoutesPanel providers={providers} memberships={routes} onChanged={load} />
-      ) : null}
-
       <ProviderDetailDialog
         p={selected}
         role={selected ? roleOf(selected) : null}
         types={types}
+        agents={agents}
         onClose={route.close}
         onPatch={(body) => (selected ? patch(selected.id, body) : undefined)}
         onModel={(v) => (selected ? changeModel(selected.id, v) : undefined)}
