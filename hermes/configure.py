@@ -42,13 +42,21 @@ def render_config(
     proxy_url: str,
 ) -> dict[str, Any]:
     profile = _profile(instance)
+    proxy_token_env = (
+        "PERSONAL_MCP_TOKEN"
+        if instance == "personal"
+        else "EDITORIAL_INTERACTIVE_MCP_TOKEN"
+    )
+    proxy_token = os.getenv(proxy_token_env, "")
+    if len(proxy_token) < 20 or proxy_token.upper().startswith("CHANGE_ME"):
+        raise ValueError(f"missing or placeholder proxy identity credential: {proxy_token_env}")
     data = copy.deepcopy(base or {})
     model = data.setdefault("model", {})
     model.update({
         "provider": "custom",
         "base_url": proxy_url,
         "default": profile.pop("model_alias"),
-        "api_key": "proxy",
+        "api_key": proxy_token,
         "context_length": int(os.getenv("MODEL_CONTEXT_LENGTH", "65536")),
     })
     data["fallback_providers"] = []
@@ -109,7 +117,7 @@ def render_config(
     data["stt"] = {
         "enabled": stt_enabled,
         "provider": "openai",
-        "openai": {"model": os.getenv("STT_OPENAI_MODEL", "whisper-1")},
+        "openai": {"model": f"custom/{instance}"},
     }
     data["api_max_retries"] = 2
     data["clarify_timeout"] = int(os.getenv("CLARIFY_TIMEOUT", "21600"))

@@ -2,8 +2,9 @@
 from __future__ import annotations
 
 import json
+from typing import Annotated
 
-from fastapi import APIRouter, File, HTTPException, Request, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 
 from ..config import settings
 from ..services.llm_proxy import proxy_chat, proxy_transcription
@@ -22,19 +23,27 @@ async def chat_completions(request: Request):
         raise HTTPException(status_code=400, detail="тело запроса не является валидным JSON")
     if not isinstance(body, dict):
         raise HTTPException(status_code=400, detail="тело запроса должно быть JSON-объектом")
-    return await proxy_chat(body)
+    return await proxy_chat(body, request.headers.get("authorization", ""))
 
 
 @router.post("/audio/transcriptions")
-async def audio_transcriptions(file: UploadFile = File(...)):
+async def audio_transcriptions(
+    request: Request,
+    file: UploadFile = File(...),
+    model: Annotated[str, Form()] = "",
+):
     """STT-прокси для Hermes (stt.provider=openai → сюда). Форвардит аудио первому рабочему
-    speech-провайдеру (модель/ключ диктует прокси, не клиент). Прочие form-поля (model/language)
-    игнорируем — их определяет провайдер из админки."""
+    speech-провайдеру (модель/ключ диктует прокси, не клиент). Form-поле model используется только
+    как alias физического агента; реальную модель определяет провайдер из админки."""
     audio = await file.read()
     if len(audio) > settings.proxy_audio_max_bytes:
         raise HTTPException(status_code=413, detail="аудио слишком большое")
     return await proxy_transcription(
-        audio, file.filename or "audio.ogg", file.content_type or "application/octet-stream"
+        audio,
+        file.filename or "audio.ogg",
+        file.content_type or "application/octet-stream",
+        model,
+        request.headers.get("authorization", ""),
     )
 
 
@@ -45,6 +54,7 @@ async def models():
         "object": "list",
         "data": [
             {"id": "general", "object": "model", "owned_by": "tgchan"},
+            {"id": "personal", "object": "model", "owned_by": "tgchan"},
             {"id": "editorial", "object": "model", "owned_by": "tgchan"},
         ],
     }

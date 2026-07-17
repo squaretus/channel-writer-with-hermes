@@ -24,7 +24,7 @@ const NAV_GROUPS = [
   {
     title: "Агент",
     items: [
-      { href: "/chat", label: "Админ-чат", icon: MessagesSquare },
+      { href: "/chat", label: "Чаты с агентами", icon: MessagesSquare },
       { href: "/cron", label: "Расписание", icon: CalendarClock },
       { href: "/runs", label: "Прогоны редактора", icon: ListChecks },
       { href: "/approvals", label: "Подтверждения", icon: ShieldCheck },

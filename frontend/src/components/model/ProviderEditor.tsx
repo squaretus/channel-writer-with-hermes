@@ -3,10 +3,17 @@
 import { useEffect, useMemo, useState } from "react";
 
 import { api } from "@/lib/api";
-import type { LlmProviderInput, ProviderCategory, ProviderTypeInfo } from "@/lib/types";
+import type {
+  AgentDefinition,
+  HermesInstance,
+  LlmProviderInput,
+  ProviderCategory,
+  ProviderTypeInfo,
+} from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { ExtraParamsField, parseExtraParams } from "./ExtraParamsField";
+import { ProviderAgentAccess } from "./ProviderAgentAccess";
 
 const inputCls =
   "h-9 w-full rounded-lg border border-input bg-bg-primary px-2.5 text-sm text-text-primary outline-none focus:border-ring";
@@ -24,11 +31,13 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 
 export function ProviderEditor({
   types,
+  agents,
   category = "chat",
   onSave,
   onCancel,
 }: {
   types: ProviderTypeInfo[];
+  agents: AgentDefinition[];
   category?: ProviderCategory; 
   onSave: (b: LlmProviderInput) => void | Promise<void>;
   onCancel: () => void;
@@ -41,6 +50,9 @@ export function ProviderEditor({
   const [extraText, setExtraText] = useState("");
   const [models, setModels] = useState<{ id: string; free: boolean }[]>([]);
   const [modelsError, setModelsError] = useState("");
+  const [selectedAgents, setSelectedAgents] = useState<HermesInstance[]>(
+    () => agents.map((agent) => agent.key),
+  );
 
   const typeOptions = useMemo(
     () => types.filter((x) => x.categories.includes(category)),
@@ -88,7 +100,12 @@ export function ProviderEditor({
   function save() {
     if (!t) return;
     const body: LlmProviderInput = {
-      label, provider_type: t.id, category, model, api_key: key || undefined,
+      label,
+      provider_type: t.id,
+      category,
+      model,
+      api_key: key || undefined,
+      agents: selectedAgents,
     };
     if (t.base_url_editable) body.base_url = baseUrl;
     if (t.supports_extra_params && "value" in extra && Object.keys(extra.value).length) {
@@ -180,6 +197,16 @@ export function ProviderEditor({
             </Field>
           </div>
         )}
+        <div className="sm:col-span-2">
+          <Field label="Доступен агентам">
+            <ProviderAgentAccess
+              values={selectedAgents}
+              agents={agents}
+              onChange={setSelectedAgents}
+              className="h-9 w-full justify-between"
+            />
+          </Field>
+        </div>
       </div>
       <div className="mt-3 flex justify-end gap-2">
         <Button variant="ghost" size="sm" onClick={onCancel}>

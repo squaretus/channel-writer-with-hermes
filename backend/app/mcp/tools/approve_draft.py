@@ -10,7 +10,8 @@ from app.mcp.helpers import (
     _send_to_channel,
     _source_urls,
 )
-from app.mcp.registry import tool
+from app.mcp.registry import MCP_PROFILE, tool
+from app.services.agents import agent_for_mcp_profile
 from app.services import event_dedup
 from app.services import messages as messages_svc
 from app.services import posts as posts_svc
@@ -66,7 +67,9 @@ async def approve_draft(draft_id: str | None = None, force: bool = False) -> dic
             title=draft.title or "",
             summary=draft.summary or "",
             hours=settings.event_dedup_window_hours,
-            ranker=event_dedup.live_ranker(session),
+            ranker=event_dedup.live_ranker(
+                session, agent_for_mcp_profile(MCP_PROFILE)
+            ),
         )
         public_text = render_public_post(draft.text, sources)
         try:

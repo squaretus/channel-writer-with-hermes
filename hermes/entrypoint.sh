@@ -30,9 +30,12 @@ MCP_URL="${MCP_URL:-http://mcp-personal:9000/mcp}"
 PROXY_URL="${BACKEND_URL:-http://backend:8000}/llmproxy/v1"
 CFG="$HERMES_HOME/config.yaml"
 
-export STT_OPENAI_MODEL="${STT_OPENAI_MODEL:-whisper-1}"
 export STT_OPENAI_BASE_URL="$PROXY_URL"
-export VOICE_TOOLS_OPENAI_KEY="proxy"
+if [[ "$HERMES_INSTANCE" == "personal" ]]; then
+  export VOICE_TOOLS_OPENAI_KEY="${PERSONAL_MCP_TOKEN:-}"
+else
+  export VOICE_TOOLS_OPENAI_KEY="${EDITORIAL_INTERACTIVE_MCP_TOKEN:-}"
+fi
 
 python3 /opt/hermes/configure.py \
   --instance "$HERMES_INSTANCE" \

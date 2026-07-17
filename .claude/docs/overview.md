@@ -20,8 +20,8 @@
 
 ### Hermes editorial pipeline (hourly)
 1. Отдельный `hermes-editorial` запускает `tgchan-pipeline` каждый час на `custom/editorial`.
-2. Proxy выбирает только providers из editorial route с eval certification; случайного общего
-   fallback нет. Недоступность route заканчивает slot без публикации.
+2. Proxy распознаёт alias `custom/editorial`, выбирает только назначенные редактору providers и
+   выполняет quota-aware failover. Пустая доступная цепочка заканчивает slot без публикации.
 3. Cron видит только physical `editorial-cron` MCP: wide `editorial_feed` → research
    `web_search/read_url` → optional one-shot image receipt → guarded publish или explicit finish.
 4. Backend unique hourly slot, evidence ledger, два внешних домена, three-state event dedup и

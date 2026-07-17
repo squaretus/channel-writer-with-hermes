@@ -11,6 +11,7 @@ from typing import Awaitable, Callable
 import httpx
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import HermesInstance
 from ..models.message import Message
 from ..models.post import Post
 from . import embeddings, vector_store
@@ -76,11 +77,12 @@ async def search_posts(
     return _merge(vector_objs, ilike, limit)
 
 
-async def _vector_ids(session: AsyncSession, query: str, obj_type: str, limit: int
+async def _vector_ids(
+    session: AsyncSession, query: str, obj_type: str, limit: int, agent_key: HermesInstance
                       ) -> list[tuple[uuid.UUID, float]]:
     """Эмбед запроса стабильным основным провайдером → поиск точек obj_type в коллекции его модели.
     Любая проблема → [] (уходим на ilike)."""
-    provider = await embeddings.get_embedding_provider(session)
+    provider = await embeddings.get_embedding_provider(session, agent_key)
     if provider is None:
         return []
     try:
@@ -106,20 +108,22 @@ async def _vector_ids(session: AsyncSession, query: str, obj_type: str, limit: i
 
 
 async def search_messages_live(
-    session: AsyncSession, *, query: str, statuses: list[str], limit: int = 10
+    session: AsyncSession, *, query: str, statuses: list[str], agent_key: HermesInstance,
+    limit: int = 10,
 ) -> list[Message]:
     """Гибрид-поиск новостей с реальным вектор-ranker'ом (MCP get_pending/get_posted)."""
     async def ranker(q: str, lim: int):
-        return await _vector_ids(session, q, "message", lim)
+        return await _vector_ids(session, q, "message", lim, agent_key)
 
     return await search_messages(session, query=query, statuses=statuses, limit=limit, ranker=ranker)
 
 
 async def search_posts_live(
-    session: AsyncSession, *, query: str, statuses: list[str], limit: int = 10
+    session: AsyncSession, *, query: str, statuses: list[str], agent_key: HermesInstance,
+    limit: int = 10,
 ) -> list[Post]:
     """Гибрид-поиск постов с реальным вектор-ranker'ом (MCP find_posts — дедуп)."""
     async def ranker(q: str, lim: int):
-        return await _vector_ids(session, q, "post", lim)
+        return await _vector_ids(session, q, "post", lim, agent_key)
 
     return await search_posts(session, query=query, statuses=statuses, limit=limit, ranker=ranker)

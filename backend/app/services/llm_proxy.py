@@ -15,9 +15,9 @@ import httpx
 from fastapi import Response
 from fastapi.responses import JSONResponse, StreamingResponse
 
+from ..config import HermesInstance
 from ..database import SessionLocal
 from ..models.llm_provider import LlmProvider
-from . import llm_providers as prov_svc
 from .llm_adapt import adapt_request
 from .net_guard import UnsafeUrlError, assert_public_url_async
 from .provider_types import auth_headers, provider_endpoint, provider_headers
@@ -37,17 +37,16 @@ _client = httpx.AsyncClient(timeout=httpx.Timeout(connect=10.0, read=300.0, writ
 _DROP_RESP_HEADERS = {"content-length", "content-encoding", "transfer-encoding", "connection"}
 
 
-async def _ordered_candidates(category: str = "chat", route: str | None = None) -> list[LlmProvider]:
+async def _ordered_candidates(
+    category: str, agent_key: HermesInstance
+) -> list[LlmProvider]:
     """Годные провайдеры категории в порядке проб. Сама логика порядка — в services.llm_providers
     .ordered_candidates (единый источник истины: её же использует role в админ-выдаче). chat —
     для chat/completions, speech — для audio/transcriptions."""
     async with SessionLocal() as session:
-        if route is not None:
-            from .llm_routes import route_candidates
+        from .provider_access import agent_candidates
 
-            return await route_candidates(session, route)
-        providers = await prov_svc.list_providers(session)
-    return prov_svc.ordered_candidates(providers, datetime.now(timezone.utc), category=category)
+        return await agent_candidates(session, agent_key=agent_key, category=category)
 
 
 async def _update_status(provider_id, status_code: int, headers: httpx.Headers, body_text: str) -> None:
@@ -128,19 +127,33 @@ def _inject_stream_usage(adapted: dict) -> dict:
     return adapted
 
 
-async def proxy_chat(body: dict) -> Response:
+async def proxy_chat(body: dict, authorization: str) -> Response:
     """Форвард chat/completions к первому рабочему провайдеру (failover до первого байта)."""
-    from .llm_routes import UnknownModelRoute, resolve_model_route
+    from .provider_access import (
+        AgentAuthenticationError,
+        UnknownAgentAlias,
+        authenticate_agent_alias,
+    )
 
     try:
-        route = resolve_model_route(body.get("model"))
-    except UnknownModelRoute as exc:
+        agent_key = authenticate_agent_alias(body.get("model"), authorization)
+    except UnknownAgentAlias as exc:
         return JSONResponse(status_code=400, content={"error": {"message": str(exc)}})
-    candidates = await _ordered_candidates(route=route)
+    except AgentAuthenticationError as exc:
+        return JSONResponse(
+            status_code=exc.status_code,
+            content={"error": {"message": str(exc)}},
+            headers={"WWW-Authenticate": "Bearer"} if exc.status_code == 401 else None,
+        )
+    candidates = await _ordered_candidates(category="chat", agent_key=agent_key)
     if not candidates:
         return JSONResponse(
             status_code=503,
-            content={"error": {"message": f"нет доступных провайдеров в LLM route {route}"}},
+            content={
+                "error": {
+                    "message": f"агенту {agent_key} не назначен доступный chat-провайдер"
+                }
+            },
         )
 
     want_stream = bool(body.get("stream"))
@@ -252,15 +265,38 @@ async def proxy_chat(body: dict) -> Response:
     )
 
 
-async def proxy_transcription(audio: bytes, filename: str, content_type: str) -> Response:
+async def proxy_transcription(
+    audio: bytes,
+    filename: str,
+    content_type: str,
+    agent_alias: str,
+    authorization: str,
+) -> Response:
     """Форвард /audio/transcriptions к первому рабочему speech-провайдеру (failover). Multipart:
     files={file}, data={model провайдера, ...extra_params}. Тело провайдера (OpenAI-форма `{text}`)
     отдаётся Hermes STT как есть. Пустая speech-цепочка → 503 (фолбэка нет — фича «через провайдера,
     если он подключен»). ASR-токенов нет → в учёт пишем без токенов."""
-    candidates = await _ordered_candidates(category="speech")
+    from .provider_access import (
+        AgentAuthenticationError,
+        UnknownAgentAlias,
+        authenticate_agent_alias,
+    )
+
+    try:
+        agent_key = authenticate_agent_alias(agent_alias, authorization)
+    except UnknownAgentAlias as exc:
+        return JSONResponse(status_code=400, content={"error": {"message": str(exc)}})
+    except AgentAuthenticationError as exc:
+        return JSONResponse(
+            status_code=exc.status_code,
+            content={"error": {"message": str(exc)}},
+            headers={"WWW-Authenticate": "Bearer"} if exc.status_code == 401 else None,
+        )
+    candidates = await _ordered_candidates(category="speech", agent_key=agent_key)
     if not candidates:
         return JSONResponse(status_code=503,
-                            content={"error": {"message": "нет настроенного speech-провайдера"}})
+                            content={"error": {"message":
+                                f"агенту {agent_key} не назначен доступный speech-провайдер"}})
     print(f"[proxy] transcription file={filename} type={content_type} bytes={len(audio)}")
     errors: list[str] = []
 

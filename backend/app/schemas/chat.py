@@ -1,4 +1,4 @@
-"""Схемы «Админ-чата»: сессии Hermes (TG-диалог + cron-прогоны) и сообщения-баблы.
+"""Схемы «Чатов с агентами»: сессии Hermes (TG-диалог + cron-прогоны) и сообщения-баблы.
 Источник — SQLite state.db Hermes (services/hermes_chat), не наша БД."""
 from __future__ import annotations
 

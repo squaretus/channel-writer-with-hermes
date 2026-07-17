@@ -63,10 +63,13 @@ Client `tools.include` уменьшает контекст, но security bounda
 ## Модели и autonomous job
 
 - Personal model alias: `custom/general`.
-- Editorial alias: `custom/editorial`; proxy возвращает только membership с непустой eval certification.
-- Одна запись `llm_providers` может одновременно состоять в general и editorial routes: провайдеры
-  общие, а порядок и редакционная сертификация независимы.
-- `fallback_providers=[]` в Hermes: порядок/failover живёт в `llm_provider_routes` backend.
+- Editorial alias: `custom/editorial`.
+- Одна запись `llm_providers` может быть доступна любому числу агентов через
+  `llm_provider_agents`; ключ, модель, квота и позиция при этом остаются общими.
+- `fallback_providers=[]` в Hermes: backend сам фильтрует провайдеры по physical agent и выполняет
+  quota-aware failover внутри выбранной категории.
+- Chat и STT предъявляют proxy тот же instance-specific MCP credential; backend сверяет его с model
+  alias. Personal не может запросить editorial membership простой подменой `model` и наоборот.
 - `editorial-hourly` явно перечисляет `editorial-cron-research`,
   `editorial-autonomous-publish`, `editorial-image-generation` и не наследует personal capabilities.
 - `TG_PIPELINE_SCHEDULE=0 * * * *`; `EDITORIAL_CRON_ENABLED=false` полностью паузит jobs.
@@ -103,7 +106,8 @@ platform toolsets. Summary содержит только ids/revisions/routes, �
 - `/runs` — candidates, rationale, evidence, dedup, image receipt, outcome/post и точный shadow-preview.
 - `/skills` — ownership/version/hash persistent skills.
 - `/approvals` — owner decisions для dangerous workspace actions.
-- `/model` — general/editorial membership и eval certification.
+- `/model` — общие цепочки провайдеров; доступ агентам задаётся searchable multiselect внутри
+  карточки каждого провайдера.
 
 ## Связанные документы
 

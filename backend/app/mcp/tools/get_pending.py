@@ -2,7 +2,8 @@ from __future__ import annotations
 
 from app.database import SessionLocal
 from app.mcp.helpers import _msg_dict
-from app.mcp.registry import tool
+from app.mcp.registry import MCP_PROFILE, tool
+from app.services.agents import agent_for_mcp_profile
 from app.services import messages as messages_svc
 
 
@@ -24,7 +25,11 @@ async def get_pending(limit: int = 5, offset: int = 0, query: str | None = None)
     if q:
         async with SessionLocal() as session:
             rows = await news_search.search_messages_live(
-                session, query=q, statuses=["pending"], limit=limit
+                session,
+                query=q,
+                statuses=["pending"],
+                agent_key=agent_for_mcp_profile(MCP_PROFILE),
+                limit=limit,
             )
             total = await messages_svc.count_pending(session)
         news = [m for m in rows if not is_ad(m.title, m.text)]

@@ -1,5 +1,5 @@
-"""Читатель переписки Hermes для «Админ-чата»: прямое read-only чтение SQLite state.db
-(общий том tgchan_hermes_state, симлинк из ~/.hermes контейнера hermes).
+"""Читатель страницы «Чаты с агентами»: прямое read-only чтение SQLite state.db
+двух физических Hermes-инстансов.
 
 Решение владельца: страница только отображает файл — БЕЗ копии в Postgres и без синка.
 Функции синхронные (stdlib sqlite3), роуты зовут их через asyncio.to_thread. Схема state.db —
@@ -14,6 +14,20 @@ from datetime import datetime, timezone
 from typing import Any
 
 _ROLES = ("user", "assistant", "tool")
+_SESSION_FIELDS = (
+    "id",
+    "source",
+    "user_id",
+    "chat_id",
+    "chat_type",
+    "display_name",
+    "title",
+    "model",
+    "started_at",
+    "ended_at",
+    "message_count",
+)
+_OPTIONAL_SESSION_FIELDS = frozenset({"chat_id", "chat_type", "display_name"})
 
 
 def _connect(path: str) -> sqlite3.Connection:
@@ -52,18 +66,32 @@ def _parse_tool_calls(raw: str | None) -> list[dict[str, str]]:
     return out
 
 
+def _session_projection(con: sqlite3.Connection) -> str | None:
+    """Build a safe projection across pinned Hermes state schema variants.
+
+    Only presentation-only fields may be absent. Required session identity/timing fields remain a
+    strict contract so a genuinely incompatible database still degrades to ``unavailable``.
+    """
+    columns = {str(row["name"]) for row in con.execute("PRAGMA table_info(sessions)")}
+    required = set(_SESSION_FIELDS) - _OPTIONAL_SESSION_FIELDS
+    if not required.issubset(columns):
+        return None
+    return ", ".join(
+        field if field in columns else f"NULL AS {field}" for field in _SESSION_FIELDS
+    )
+
+
 def list_sessions(path: str, limit: int = 100) -> dict[str, Any]:
     """Список сессий для левой панели: свежие сверху (TG-диалог + cron-прогоны)."""
     if not path:
         return {"sessions": [], "unavailable": True}
     try:
         with _connect(path) as con:
+            projection = _session_projection(con)
+            if projection is None:
+                return {"sessions": [], "unavailable": True}
             rows = con.execute(
-                """
-                SELECT id, source, user_id, chat_id, chat_type, display_name, title, model,
-                       started_at, ended_at, message_count
-                FROM sessions ORDER BY started_at DESC LIMIT ?
-                """,
+                f"SELECT {projection} FROM sessions ORDER BY started_at DESC LIMIT ?",
                 (limit,),
             ).fetchall()
     except (sqlite3.Error, OSError):

@@ -16,8 +16,8 @@ provider category (previously UI-only groundwork). Scope is STT only; bot answer
 - Added: `build_transcription_data(provider)` + `transcribe_audio(client, provider, audio, filename,
   content_type)` — multipart POST to OpenAI-compatible `/audio/transcriptions` (auth headers only, no
   JSON Content-Type; model/file are protected keys). Modeled on `services/embeddings.py`.
-- Added: `proxy_transcription(audio, filename, content_type)` in `llm_proxy.py` — picks the speech
-  chain via `ordered_candidates(category="speech")`, failovers, updates quota + writes a `source=proxy`
+- Added: `proxy_transcription(audio, filename, content_type, agent_alias)` in `llm_proxy.py` — resolves
+  the physical agent from the multipart `model`, picks only its assigned speech chain, failovers, updates quota + writes a `source=proxy`
   usage row with **null tokens**; empty chain → 503, all failing → 502. `_ordered_candidates` gained a
   `category` param (chat default).
 - Added: route `POST /llmproxy/v1/audio/transcriptions` (multipart UploadFile, cap
@@ -27,8 +27,10 @@ provider category (previously UI-only groundwork). Scope is STT only; bot answer
   built-in `stt_sample.m4a`, returns recognized text (`kind="speech"`) + quota via `parse_probe`;
   `test_provider` got a `category=="speech"` branch. Removed the old 422 for speech in the admin test route.
 - Added: hermes `entrypoint.sh` STT section (`STT_ENABLED` default true) — `stt.provider=openai`,
-  `STT_OPENAI_BASE_URL=$PROXY_URL`, `VOICE_TOOLS_OPENAI_KEY=proxy` (placeholder). `.env.example`:
-  `STT_ENABLED`, `STT_OPENAI_MODEL`.
+  `STT_OPENAI_BASE_URL=$PROXY_URL`; `VOICE_TOOLS_OPENAI_KEY` reuses that physical instance's MCP
+  credential. The generated STT model is `custom/<physical instance>` and must match the credential,
+  so the proxy applies the same agent access policy. `.env.example`:
+  `STT_ENABLED`.
 - Modified: `ProviderTest.tsx` renders recognized text for `kind="speech"`.
 
 ## Risks
@@ -36,15 +38,16 @@ provider category (previously UI-only groundwork). Scope is STT only; bot answer
   auto-retry worker (`due_for_retry`) and PATCH-model `check_provider` stay chat-only. A speech provider
   in cooldown won't self-heal in the background.
 - ASR usage rows carry null tokens → /usage dashboard shows request/latency only for speech (expected).
-- Hermes-side `STT_OPENAI_MODEL`/`VOICE_TOOLS_OPENAI_KEY` are placeholders; the real speech model/key
-  come from the admin registry. Changing the placeholder does nothing.
+- `VOICE_TOOLS_OPENAI_KEY` identifies the physical agent to the proxy; it is never forwarded to the
+  speech provider. The real provider key/model still come from the admin registry.
 
 ## How to test
 - [ ] Add a `speech` provider (e.g. groq whisper) in the admin Providers → Распознавание речи tab.
 - [ ] Click "Проверить" → recognized text of `stt_sample.m4a` shown (кнопка = `run_speech_test`).
 - [ ] With no speech provider connected, `POST /llmproxy/v1/audio/transcriptions` returns 503.
 - [ ] Send a voice message to the Hermes bot → it acts on the transcribed text.
-- [ ] `.venv/bin/python -m pytest tests/test_transcription.py tests/test_llm_proxy_transcription.py tests/test_speech_provider_test.py -q`
+- [ ] Temporarily remove the agent from the provider card and verify that its transcription route
+  returns 503 while the other assigned agent remains able to use the same provider.
 
 ## Related modules
 - modules/llm-proxy.md (speech chain, proxy_transcription, run_speech_test)

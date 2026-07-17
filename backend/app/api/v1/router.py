@@ -2,13 +2,13 @@ from fastapi import APIRouter
 
 from . import (
     admin_accounts,
+    admin_agents,
     admin_chat,
     admin_cron,
     admin_feeds,
     admin_editorial_runs,
     admin_indexing,
     admin_llm,
-    admin_llm_routes,
     admin_mcp,
     admin_messages,
     admin_posts,
@@ -22,9 +22,9 @@ from . import (
 api_v1_router = APIRouter(prefix="/api/v1")
 api_v1_router.include_router(health.router)
 api_v1_router.include_router(admin_accounts.router)
+api_v1_router.include_router(admin_agents.router)
 api_v1_router.include_router(admin_messages.router)
 api_v1_router.include_router(admin_llm.router)
-api_v1_router.include_router(admin_llm_routes.router)
 api_v1_router.include_router(admin_feeds.router)
 api_v1_router.include_router(admin_editorial_runs.router)
 api_v1_router.include_router(admin_mcp.router)

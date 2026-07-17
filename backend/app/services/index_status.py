@@ -13,7 +13,8 @@ from .embeddings import model_key
 
 
 async def indexing_overview(session: AsyncSession, *, runs_limit: int = 50) -> dict:
-    provider = await embeddings.get_embedding_provider(session)
+    providers = await embeddings.get_embedding_providers(session)
+    provider = providers[0] if providers else None
     key = model_key(provider) if provider else None
     backlog = (await messages_svc.count_to_index(session, key=key)) + (
         await posts_svc.count_posts_to_index(session, key=key)

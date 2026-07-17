@@ -15,6 +15,7 @@ from typing import Sequence
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import HermesInstance
 from app.models.post import Post
 from app.models.post_source import PostSource
 from app.services.research_sources import canonical_url
@@ -150,14 +151,14 @@ async def _pg_hits(
 
 
 async def _vector_hits(
-    session: AsyncSession, text: str, limit: int
+    session: AsyncSession, text: str, limit: int, agent_key: HermesInstance
 ) -> list[tuple[uuid.UUID, float]] | None:
     import httpx
 
     from app.config import settings
     from app.services import embeddings, vector_store
 
-    provider = await embeddings.get_embedding_provider(session)
+    provider = await embeddings.get_embedding_provider(session, agent_key)
     if provider is None:
         print("[event_dedup] нет embedding-провайдера — vector layer недоступен")
         return None
@@ -195,9 +196,9 @@ async def _vector_hits(
     return out
 
 
-def live_ranker(session: AsyncSession):
+def live_ranker(session: AsyncSession, agent_key: HermesInstance):
     async def ranker(text: str, limit: int):
-        return await _vector_hits(session, text, limit)
+        return await _vector_hits(session, text, limit, agent_key)
 
     return ranker
 

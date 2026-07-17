@@ -22,6 +22,8 @@ export function MultiSearchSelect({
   searchPlaceholder = "Поиск…",
   empty = "Ничего не найдено",
   className,
+  matchTriggerWidth = false,
+  disabled = false,
 }: {
   values: string[];
   onChange: (v: string[]) => void;
@@ -31,6 +33,8 @@ export function MultiSearchSelect({
   searchPlaceholder?: string;
   empty?: string;
   className?: string;
+  matchTriggerWidth?: boolean;
+  disabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -52,7 +56,9 @@ export function MultiSearchSelect({
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return q ? ordered.filter((o) => o.label.toLowerCase().includes(q)) : ordered;
+    return q
+      ? ordered.filter((o) => `${o.label} ${o.hint ?? ""}`.toLowerCase().includes(q))
+      : ordered;
   }, [ordered, query]);
 
   useEffect(() => {
@@ -64,6 +70,7 @@ export function MultiSearchSelect({
   }, [hi]);
 
   function toggle(v: string) {
+    if (disabled) return;
     onChange(values.includes(v) ? values.filter((x) => x !== v) : [...values, v]);
   }
 
@@ -85,7 +92,12 @@ export function MultiSearchSelect({
 
     <Popover.Root open={open} onOpenChange={setOpen} modal>
       <Popover.Trigger asChild>
-        <Button variant="outline" size="sm" className={cn("gap-1.5", className)}>
+        <Button
+          variant="outline"
+          size="sm"
+          className={cn("gap-1.5", className)}
+          disabled={disabled}
+        >
           <ListFilter size={14} className="opacity-70" />
           {values.length === 0 ? placeholder : `${label} · ${values.length}`}
           <ChevronDown size={14} className="opacity-60" />
@@ -95,7 +107,10 @@ export function MultiSearchSelect({
         <Popover.Content
           align="end"
           sideOffset={4}
-          className="z-50 w-72 overflow-hidden rounded-lg border border-border-subtle bg-bg-secondary shadow-xl shadow-black/40 outline-none"
+          className={cn(
+            "z-50 overflow-hidden rounded-lg border border-border-subtle bg-bg-secondary shadow-xl shadow-black/40 outline-none",
+            matchTriggerWidth ? "w-[var(--radix-popover-trigger-width)]" : "w-72",
+          )}
         >
           <div className="flex items-center gap-2 border-b border-border-subtle px-2.5 py-2">
             <Search size={14} className="shrink-0 text-text-tertiary" />
@@ -118,11 +133,12 @@ export function MultiSearchSelect({
                   <button
                     key={o.value}
                     type="button"
+                    disabled={disabled}
                     data-idx={i}
                     onMouseEnter={() => setHi(i)}
                     onClick={() => toggle(o.value)}
                     className={cn(
-                      "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-text-primary transition-colors",
+                      "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-text-primary transition-colors disabled:cursor-wait disabled:opacity-60",
                       i === hi ? "bg-bg-tertiary" : "hover:bg-bg-tertiary/60",
                     )}
                   >
@@ -149,8 +165,9 @@ export function MultiSearchSelect({
             <div className="border-t border-border-subtle p-1">
               <button
                 type="button"
+                disabled={disabled}
                 onClick={() => onChange([])}
-                className="w-full cursor-pointer rounded-md px-2 py-1.5 text-center text-xs text-text-tertiary transition-colors hover:bg-bg-tertiary/60 hover:text-text-primary"
+                className="w-full cursor-pointer rounded-md px-2 py-1.5 text-center text-xs text-text-tertiary transition-colors hover:bg-bg-tertiary/60 hover:text-text-primary disabled:cursor-wait disabled:opacity-60"
               >
                 Сбросить
               </button>

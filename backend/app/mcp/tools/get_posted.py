@@ -2,7 +2,8 @@ from __future__ import annotations
 
 from app.database import SessionLocal
 from app.mcp.helpers import _channel_post_url, _msg_dict
-from app.mcp.registry import tool
+from app.mcp.registry import MCP_PROFILE, tool
+from app.services.agents import agent_for_mcp_profile
 from app.services import messages as messages_svc
 from app.services import posts as posts_svc
 
@@ -19,7 +20,11 @@ async def get_posted(limit: int = 10, query: str | None = None) -> list[dict]:
     async with SessionLocal() as session:
         if q:
             rows = await news_search.search_messages_live(
-                session, query=q, statuses=["posted"], limit=limit
+                session,
+                query=q,
+                statuses=["posted"],
+                agent_key=agent_for_mcp_profile(MCP_PROFILE),
+                limit=limit,
             )
         else:
             rows = await messages_svc.list_posted(session, limit=limit)

@@ -66,7 +66,7 @@ npm run build
 - После изменения MCP schema пересоздать соответствующий `hermes-personal` или `hermes-editorial`
   (gateway кэширует `tools/list`).
 - Editorial posting не работает → проверить `EDITORIAL_TELEGRAM_BOT_TOKEN`, `TG_TARGET_CHANNEL`,
-  enable gate, `TG_AUTOPUBLISH_ENABLED` и наличие certified editorial route.
+  enable gate, `TG_AUTOPUBLISH_ENABLED` и назначенный редактору доступный chat-провайдер.
 - Ollama unreachable from containers → ensure it listens on host and `host.docker.internal` resolves (extra_hosts host-gateway).
 
 ## Where logs / config

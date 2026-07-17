@@ -4,7 +4,7 @@
 
 1. `docker compose config --quiet` и `docker compose -f compose.override.production.yaml config --quiet`.
 2. Снять backup старого Hermes volume/state, `.env` и Postgres. Не выводить secrets в лог/отчёт.
-3. Запустить миграции до `0034`; проверить `alembic_version`.
+3. Запустить миграции до `0035`; проверить `alembic_version`.
 4. Создать два уникальных Telegram bots. Только editorial выдать права администратора канала.
 5. Сгенерировать все MCP/API/sandbox secrets независимо; проверить, что Compose services получают
    только свои variables.
@@ -17,8 +17,8 @@
 
 1. Поднять stack, проверить startup summary: personal `custom/general` + personal/workspace;
    editorial `custom/editorial` + interactive/cron + `editorial-hourly`.
-2. В `/model` добавить general providers. Для editorial сначала прогнать текущую eval revision,
-   затем добавить/certify только прошедшие модели. Unsafe fallback не добавлять.
+2. В `/model` открыть карточки провайдеров и назначить их нужным агентам. Проверить отдельно
+   текстовые, embedding и speech цепочки; провайдер без назначения не должен попасть в запрос агента.
 3. Вручную запустить несколько editorial research/draft runs и один cron slot в shadow. Проверить
    `/runs`: профильность темы, два домена, evidence quotes, dedup, rationale/outcome, точный
    shadow-preview текста/источников/media и отсутствие send.

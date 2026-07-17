@@ -42,7 +42,7 @@ create/update/pause/delete are owned by the native `cronjob` toolset Hermes driv
   retry before giving up as `unavailable`.
 - Run history is derived, not stored: cron sessions are matched by `source='cron' AND title LIKE
   '<name> %'` (Hermes writes titles as `<name> · <date>`), so `session_id` links straight to
-  `/chat/{session_id}` in the Админ-чат screen.
+  `/chat/{session_id}` in the «Чаты с агентами» screen.
 - Timestamps are normalized to aware UTC by `_ts`, which accepts both ISO strings (with `Z`) and unix
   floats; unparseable values become `None`.
 - `_friendly_ru` handles `interval` (minutes → "раз в сутки" / "каждые N ч" / "каждые N мин"), `cron`

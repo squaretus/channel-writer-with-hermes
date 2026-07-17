@@ -4,7 +4,7 @@
 Read-only viewer of the owner's conversation with the Hermes bot plus cron-run
 transcripts (for debugging "when the bot does something dumb"). Reads Hermes'
 SQLite `state.db` directly off the shared volume — no copy into Postgres, no sync.
-Powers the "Админ-чат" admin screen.
+Powers the "Чаты с агентами" admin screen and switches explicitly between personal/editorial state.
 
 ## Key files
 - `backend/app/services/hermes_chat.py`
@@ -33,8 +33,9 @@ Powers the "Админ-чат" admin screen.
 
 ## Invariants / assumptions
 <!-- generated, verify -->
-- state.db schema is internal to pinned Hermes v2026.6.5; any read failure (missing file,
-  schema drift after upgrade) degrades to `unavailable: true`, never a 500.
+- state.db schema is internal to pinned Hermes v2026.6.5; the reader introspects `sessions` columns.
+  Missing presentation-only `chat_id | chat_type | display_name` columns are projected as NULL;
+  missing required identity/timing fields or any read failure degrades to `unavailable: true`.
 - Empty `hermes_state_db` path → immediate `unavailable` without a DB touch.
 - Only roles `user | assistant | tool` are surfaced; `session_meta` is filtered out.
 - `get_messages` fetches `limit+1` newest rows to derive `has_more` without a COUNT,

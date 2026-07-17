@@ -7,8 +7,9 @@ from __future__ import annotations
 import httpx
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ..config import HermesInstance
 from ..models.llm_provider import LlmProvider
-from .llm_providers import list_providers, primary_provider
+from .provider_access import agent_primary_provider, unique_agent_primary_providers
 from .provider_types import auth_headers
 
 
@@ -28,11 +29,22 @@ def model_key(provider: LlmProvider) -> str:
     return f"{provider.provider_type}:{provider.model}:{TEXT_SCHEMA_VERSION}"
 
 
-async def get_embedding_provider(session: AsyncSession) -> LlmProvider | None:
-    """Основной (СТАБИЛЬНЫЙ по позиции, без quota-ротации) embedding-провайдер — модель-владелец
-    коллекции Qdrant. ОБЩИЙ для индексации и поиска, поэтому они всегда совпадают по модели/размерности.
-    Кулдаун не меняет выбор (иначе поиск ушёл бы в чужую коллекцию). None → embedding-провайдера нет."""
-    return primary_provider(await list_providers(session), category="embedding")
+async def get_embedding_provider(
+    session: AsyncSession, agent_key: HermesInstance
+) -> LlmProvider | None:
+    """Stable primary embedding provider assigned to one agent.
+
+    Availability/cooldown deliberately does not rotate the model: the selected model owns its
+    Qdrant collection and indexing/search must agree on that collection.
+    """
+    return await agent_primary_provider(
+        session, agent_key=agent_key, category="embedding"
+    )
+
+
+async def get_embedding_providers(session: AsyncSession) -> list[LlmProvider]:
+    """Unique stable embedding primaries needed by all registered agents."""
+    return await unique_agent_primary_providers(session, category="embedding")
 
 
 def build_embedding_body(provider: LlmProvider, texts) -> dict:

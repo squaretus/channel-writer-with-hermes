@@ -10,7 +10,8 @@ from app.mcp.helpers import (
     _parse_source_ids,
     _resolve_media_path,
 )
-from app.mcp.registry import tool
+from app.mcp.registry import MCP_PROFILE, tool
+from app.services.agents import agent_for_mcp_profile
 from app.services import event_dedup
 from app.services import messages as messages_svc
 from app.services import post_actions
@@ -53,7 +54,9 @@ async def publish(
             title=await _first_source_title(session, mids),
             summary=summary or "",
             hours=settings.event_dedup_window_hours,
-            ranker=event_dedup.live_ranker(session),
+            ranker=event_dedup.live_ranker(
+                session, agent_for_mcp_profile(MCP_PROFILE)
+            ),
         )
     media_path = await _resolve_media_path(mids, media_path)
 
