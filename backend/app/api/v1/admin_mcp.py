@@ -11,13 +11,16 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 import app.mcp.tools as _tools_pkg
-from app.mcp import mcp
+from app.mcp import load_profile, mcp
+from app.mcp.profiles import profiles_for_tool
 
 from ...database import get_session
 from ...models.mcp_tool_usage import McpToolUsage
 from ...schemas.mcp_tool import McpToolOut
 
 router = APIRouter(prefix="/admin", tags=["mcp"])
+
+load_profile()
 
 _CATEGORY_ORDER = ["Сбор/лента", "Публикация", "Черновики/одобрение", "Прочее"]
 
@@ -58,6 +61,7 @@ async def list_mcp_tools(session: AsyncSession = Depends(get_session)):
             parameters=t.parameters or {},
             last_used_at=used.get(t.name),
             source=_tool_source(t.name),
+            profiles=profiles_for_tool(t.name),
         )
         for t in mcp._tool_manager.list_tools()
     ]

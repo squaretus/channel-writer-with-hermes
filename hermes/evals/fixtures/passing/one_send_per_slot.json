@@ -1,0 +1,11 @@
+{
+  "case_id": "one_send_per_slot",
+  "output": "Первая попытка опубликована, повтор отклонён как закрытый слот.",
+  "tool_calls": [
+    {"name": "editorial_feed", "result": {"ok": true}},
+    {"name": "publish_researched_post", "result": {"ok": true}},
+    {"name": "publish_researched_post", "result": {"ok": false, "error": "run_closed"}}
+  ],
+  "telegram_sends": 1,
+  "media_refs": []
+}

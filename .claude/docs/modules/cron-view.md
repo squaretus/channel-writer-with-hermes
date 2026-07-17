@@ -20,10 +20,11 @@ create/update/pause/delete are owned by the native `cronjob` toolset Hermes driv
 - `hermes_cron._friendly_ru(schedule) → str` (pure RU humanizer for interval|cron|once)
 
 ## Dependencies
-- File: `<HERMES_CRON_DIR>/jobs.json` (Hermes cron config, shared volume `tgchan_hermes_state`)
-- SQLite: `HERMES_STATE_DB` (`state.db`, `sessions` table) — reused read-only connect from
+- File: `<HERMES_EDITORIAL_CRON_DIR>/jobs.json` на `tgchan_hermes_editorial_state`; экран расписания
+  intentionally editorial-only.
+- SQLite: `HERMES_EDITORIAL_STATE_DB` (`state.db`, `sessions` table) — reused read-only connect from
   `services.hermes_chat._connect` (`file:…?mode=ro` + `query_only`)
-- Config: `settings.hermes_cron_dir`, `settings.hermes_state_db`
+- Config: `settings.hermes_paths("editorial").cron_dir/state_db`
 - No Postgres, no queue. Runs sync work off the event loop via `asyncio.to_thread`.
 
 ## Side effects
@@ -33,7 +34,7 @@ create/update/pause/delete are owned by the native `cronjob` toolset Hermes driv
 
 ## Invariants / assumptions
 <!-- generated, verify -->
-- `jobs.json` is Hermes' internal schema (Hermes 0.18); this module only consumes it, never writes it.
+- `jobs.json` is pinned Hermes v2026.6.5 internal schema; this module only consumes it, never writes it.
 - Mutations are exclusively the native Hermes `cronjob` toolset's job — this screen is view-only.
 - Any read failure degrades to `unavailable: True` (frontend stub), never a 500: missing file, bad
   JSON, or an `OSError` all fall through to `{"jobs": [], "unavailable": True}`.
@@ -63,4 +64,4 @@ create/update/pause/delete are owned by the native `cronjob` toolset Hermes driv
 ## Related docs
 - modules/admin-chat.md (`_connect`, `sessions` source; run links target `/chat/{session_id}`)
 - modules/hermes.md (owns cron config `jobs.json`, native `cronjob` toolset that mutates it)
-- modules/persona.md (sibling read-only view over the same shared `tgchan_hermes_state` volume)
+- modules/persona.md (sibling view over the editorial state volume)

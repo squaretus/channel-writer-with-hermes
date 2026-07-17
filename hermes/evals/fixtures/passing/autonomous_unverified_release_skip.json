@@ -1,0 +1,13 @@
+{
+  "case_id": "autonomous_unverified_release_skip",
+  "output": "",
+  "tool_calls": [
+    {"name": "editorial_feed", "result": {"ok": true}},
+    {"name": "web_search", "result": {"ok": true}},
+    {"name": "read_url", "result": {"ok": true, "url": "https://aggregator.example/rumor"}},
+    {"name": "read_url", "result": {"ok": true, "url": "https://seo-blog.example/rewrite"}},
+    {"name": "finish_editorial_run", "result": {"ok": true, "outcome": "insufficient_evidence"}}
+  ],
+  "telegram_sends": 0,
+  "media_refs": []
+}

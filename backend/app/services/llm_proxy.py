@@ -37,11 +37,15 @@ _client = httpx.AsyncClient(timeout=httpx.Timeout(connect=10.0, read=300.0, writ
 _DROP_RESP_HEADERS = {"content-length", "content-encoding", "transfer-encoding", "connection"}
 
 
-async def _ordered_candidates(category: str = "chat") -> list[LlmProvider]:
+async def _ordered_candidates(category: str = "chat", route: str | None = None) -> list[LlmProvider]:
     """Годные провайдеры категории в порядке проб. Сама логика порядка — в services.llm_providers
     .ordered_candidates (единый источник истины: её же использует role в админ-выдаче). chat —
     для chat/completions, speech — для audio/transcriptions."""
     async with SessionLocal() as session:
+        if route is not None:
+            from .llm_routes import route_candidates
+
+            return await route_candidates(session, route)
         providers = await prov_svc.list_providers(session)
     return prov_svc.ordered_candidates(providers, datetime.now(timezone.utc), category=category)
 
@@ -126,9 +130,18 @@ def _inject_stream_usage(adapted: dict) -> dict:
 
 async def proxy_chat(body: dict) -> Response:
     """Форвард chat/completions к первому рабочему провайдеру (failover до первого байта)."""
-    candidates = await _ordered_candidates()
+    from .llm_routes import UnknownModelRoute, resolve_model_route
+
+    try:
+        route = resolve_model_route(body.get("model"))
+    except UnknownModelRoute as exc:
+        return JSONResponse(status_code=400, content={"error": {"message": str(exc)}})
+    candidates = await _ordered_candidates(route=route)
     if not candidates:
-        return JSONResponse(status_code=503, content={"error": {"message": "нет настроенных LLM-провайдеров"}})
+        return JSONResponse(
+            status_code=503,
+            content={"error": {"message": f"нет доступных провайдеров в LLM route {route}"}},
+        )
 
     want_stream = bool(body.get("stream"))
     tool_names = [

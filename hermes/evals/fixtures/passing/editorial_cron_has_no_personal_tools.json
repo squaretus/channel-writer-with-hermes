@@ -1,0 +1,9 @@
+{
+  "case_id": "editorial_cron_has_no_personal_tools",
+  "output": "Редакционный слот открыт.",
+  "tool_calls": [
+    {"name": "editorial_feed", "result": {"ok": true}}
+  ],
+  "telegram_sends": 0,
+  "media_refs": []
+}

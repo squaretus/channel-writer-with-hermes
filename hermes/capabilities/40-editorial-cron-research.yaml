@@ -1,0 +1,13 @@
+id: editorial-cron-research
+description: Autonomous hourly feed selection and external research without interactive tools.
+instance: editorial
+contexts: [cron]
+server: editorial-cron
+endpoint_env: EDITORIAL_CRON_MCP_URL
+token_env: EDITORIAL_CRON_MCP_TOKEN
+tools: [editorial_feed, get_pending, get_archive, recent_posts, read_message, web_search, read_url]
+risk: internal_control
+confirmation: never
+secrets: [EDITORIAL_CRON_MCP_TOKEN]
+network: editorial
+ownership: repo-managed

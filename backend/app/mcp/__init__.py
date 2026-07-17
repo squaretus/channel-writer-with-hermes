@@ -1,9 +1,17 @@
-"""MCP-слой: единый реестр FastMCP + авто-регистрируемые тулы. Импорт ``app.mcp`` поднимает реестр
-и подтягивает все тулы (через ``tools`` авто-дискавери). И ``mcp_main.py`` (сервер), и админ-API
-витрины импортируют отсюда ``mcp``."""
+"""MCP-слой: один процесс загружает ровно один capability-профиль."""
 from __future__ import annotations
 
-from app.mcp.registry import mcp
-from app.mcp import tools as _tools  # noqa: F401  импорт триггерит авто-регистрацию тулов
+from app.mcp.profiles import tool_modules
+from app.mcp.registry import MCP_PROFILE, mcp
+from app.mcp.tools import load_tool_modules
 
-__all__ = ["mcp"]
+_loaded = False
+
+
+def load_profile() -> None:
+    global _loaded
+    if not _loaded:
+        load_tool_modules(tool_modules(MCP_PROFILE))
+        _loaded = True
+
+__all__ = ["mcp", "MCP_PROFILE", "load_profile"]

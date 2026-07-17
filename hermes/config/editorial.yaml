@@ -1,0 +1,37 @@
+model_alias: custom/editorial
+platform_toolsets:
+  telegram:
+    - skills
+    - clarify
+    - cronjob
+  cron: []
+  api_server: []
+skills:
+  external_dirs:
+    - /opt/hermes/editorial-skills
+agent:
+  disabled_toolsets:
+    - terminal
+    - code_execution
+    - browser
+    - browser-cdp
+    - file
+    - kanban
+    - x_search
+    - computer_use
+    - homeassistant
+    - project
+    - memory
+    - todo
+    - session_search
+    - delegation
+    - image_gen
+    - video_gen
+    - video
+    - vision
+    - tts
+    - feishu_drive
+    - feishu_doc
+    - discord
+    - discord_admin
+    - web

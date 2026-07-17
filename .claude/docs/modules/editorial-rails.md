@@ -2,9 +2,9 @@
 
 ## Purpose
 Keep the autonomous editor inside safe boundaries **without deciding for it**. The backend enforces
-exactly three rails — the same story cannot ship twice, one pass ships at most one post, sources are
-real external URLs from two domains. Everything else (topic, angle, depth, structure, length, tone,
-and the choice to publish nothing) belongs to the agent.
+deduplication, one post per pass, receipts from multiple external materials and narrow factual-status
+checks. Everything else (topic, angle, depth, structure, length, tone, and the choice to publish
+nothing) belongs to the agent.
 
 This module exists because the previous design got the line wrong: the backend judged *topics* and
 the agent was left to obey an algorithm.
@@ -35,51 +35,56 @@ The fix is not a better topic filter. A topic filter is the same mistake in a ne
 - `backend/app/mcp/tools/editorial_feed.py` — opens the pass, returns the feed
 - `backend/app/mcp/tools/publish_researched_post.py` — requires `run_id`
 - `backend/app/services/autopublish.py` — wires rails together
+- `backend/app/services/editorial_evidence.py` — claim → receipt snapshot quote verification
+- `backend/app/services/editorial_fact_rails.py` — narrow announced/available/released contradiction checks
+- `backend/app/services/editorial_images.py` — one-shot trusted generated-media receipts
 - `backend/app/services/post_style_lint.py` — what still blocks vs what only warns
-- `backend/alembic/versions/0026_editorial_runs.py`
+- `backend/alembic/versions/0027..0034` — instances, supervisor, routes, slots/evidence, approvals,
+  images, audited supervisor modes/skill selection and persisted shadow previews
 
 ## Rail 1 — same event, not same topic
-`event_dedup.check_event()` returns a `DedupVerdict {duplicate, reason, matched_post_id,
-matched_post_url, similarity}`. Layers, most reliable first:
+`event_dedup.check_event()` returns a three-state verdict `clear | duplicate | unknown`. Layers,
+most reliable first:
 
 1. `same_source` — a source message already backs a published post (via `post_sources`). Deterministic.
 2. `same_url` — same canonical article. `research_sources.canonical_url()` collapses utm-params,
    `/amp/`, `www.`, fragments; meaningful query (article id) is preserved.
-3. `same_event` — embedding of `title + summary` against posts published within
-   `event_dedup_window_hours` (72), above `event_dedup_similarity` (0.86).
-4. `unavailable` — no embedding provider or Qdrant is down → **fail-open**, publication proceeds and
-   the verdict says so out loud. A silent "no duplicates" is more dangerous than a missed duplicate;
-   `vector_store.search(strict=True)` exists so an outage stays distinguishable from "nothing matched".
+3. PostgreSQL lexical candidate retrieval по `title + summary` за окно 72 часа.
+4. Qdrant/embedding rerank, если он доступен.
+5. Если смысловые слои недоступны или попали в серую зону → `unknown`; autonomous publish
+   **fail-closed** с `blocked_dedup_unavailable`. Деградация никогда не маскируется как `clear`.
 
 **Tags decide nothing.** `check_event` does not accept `topics` even as a parameter — the old failure
 is structurally impossible, not merely discouraged. `topics` remain memory/search metadata.
 
-The threshold is deliberately high: a false duplicate pushes the agent off-topic (see above), which
-is worse than an occasional missed one.
+После duplicate/unknown агент вправе взять другой действительно сильный кандидат либо явно завершить
+slot без поста. Рельса не требует «найти хоть что-нибудь» и не выталкивает его в off-topic.
 
 **Every path into the channel checks.** Autonomous `publish_researched_post` hard-blocks; manual
 `save_draft` / `publish` / `approve_draft` only warn — the owner is in the loop and is the final say.
 (`approve_draft` had no duplicate check at all before.)
 
-## Rail 2 — one post per pass
-`editorial_runs` holds the state server-side; it used to be a sentence in the skill ("call the tool
-once"), which a weak model ignores.
+## Rail 2 — one post per hourly publication slot
+
+`editorial_runs` держит state server-side; unique `(kind, origin, slot_started_at)` не позволяет
+повторному cron tick/tool call открыть второй run в том же UTC-часе.
 
 ```
 selecting → researching → publish_attempted → published | skipped | closed
 ```
 
-- `editorial_feed` opens a run and returns `run_id`; an open run older than 2h is closed as
-  `abandoned` when the next one opens (no separate reaper).
+- `editorial_feed` идемпотентно открывает или возвращает текущий slot и `run_id`; забытый открытый
+  run следующего слота становится `abandoned`.
 - `publish_researched_post` requires a valid `run_id`; a successful publish closes the run, so the
   next call gets `run_closed`.
 - **A rejection does NOT close the run** — the agent may take the next candidate. On 16.07 it walked
   four candidates in one pass; that is ordinary editorial work. Only `MAX_PUBLISH_ATTEMPTS` (5) bounds it.
-- Manual tools don't need `run_id`: they live on a different MCP surface (`tgchan`, not
-  `tgchan-autopublisher`).
+- `finish_editorial_run` обязательно отличает осознанный skip от crash/abandoned.
+- Owner-facing draft path живёт на отдельном `editorial-interactive`; autonomous tool там физически нет.
 
 The table doubles as observability: `candidates_shown`, `feed_shape`, `selected_message_ids`,
-`rationale` (the agent's own justification — recorded, never a gate), `rejections`, `outcome`.
+`rationale` (the agent's own justification — recorded, never a gate), `rejections`, `outcome` and
+the exact `shadow_preview_text/sources/media_path` when Telegram sending is disabled.
 
 ## Affordance — a wide, honest feed
 `editorial_feed` is **not** a filter. Hacker News supplied 763 of ~1500 pending items and took ~60%
@@ -90,6 +95,29 @@ skew **to the agent** instead of hiding it. No scoring, no topical selection, no
 
 Sources stay subscribed. Skew is a representation problem, not a subscription problem — do not
 "fix" it by disabling feeds.
+
+`messages.source_type=tg|rss` records only the input transport. Telegram listener and RSS candidates
+enter the same feed and follow the same research path: read the complete candidate, `web_search`, then
+multiple successful `read_url` calls. There is no source-role classifier, domain allowlist or different
+trust policy by transport. `t.me` itself is not a public research URL; it points back to the signal
+rather than an independently read external material.
+
+## Rail 3 — real research and evidence from multiple materials
+
+`read_url` stores a bounded text snapshot/hash and returns an opaque `research_ref`; publish accepts
+refs, never model-invented URLs. Source normalization rejects Telegram URLs and duplicate domains,
+while style validation requires at least two external domains. Each central evidence item contains a
+literal `support_quote` present in its receipt, and the evidence ledger must span at least two distinct
+receipts. Backend verifies provenance and diversity, not journalistic authority: reliability,
+contradictions and whether the material is worth publishing remain the editor's judgment.
+
+## Rail 4 — do not turn an announcement into a completed release
+
+`editorial_fact_rails.validate_release_status()` blocks one deliberately narrow, objective
+contradiction: the public text calls an AI model open/open-source while the validated evidence says
+its weights are scheduled for later. Product/API availability and publication of weights are
+separate facts. The rail asks for one wording rewrite; it does not decide whether the story deserves
+a post or assign trust classes to research materials.
 
 ## What still blocks vs what only warns
 `post_style_lint.validate_autopost` blocks only the objectively broken and source violations:
@@ -108,11 +136,11 @@ them and decides. `_REWRITABLE` (→ `next_action=rewrite_once`) is now only wha
 - **Post embedding = title + summary** (`TEXT_SCHEMA_VERSION` in `embeddings.py`, carried in
   `indexed_by`): by title alone "Anthropic launches X" and "Anthropic raises a round" are nearly
   identical. Changing the composition bumps the version → automatic reindex through the normal backlog.
-- **After rebuilding `mcp` run `docker compose restart hermes`** — the gateway caches `tools/list` and
+- **After rebuilding MCP recreate the matching Hermes service** — gateway caches `tools/list` and
   would hand the agent the old `publish_researched_post` schema without `run_id`.
 
 ## Related
-- Channel character lives in `hermes/SOUL.md` (context for judgement, not a topic allowlist);
-  the pass workflow is `hermes/skills/news-autopublisher/SKILL.md`.
+- Channel character lives in `hermes/SOUL.editorial.md` + `channel-profile.md` (context for judgement,
+  not a topic allowlist); the pass workflow is `hermes/skills/news-autopublisher/SKILL.md`.
 - `persona.md` — SOUL is now rolled out from the repository on every start.
 - `approval.md` — the manual, owner-in-the-loop path.

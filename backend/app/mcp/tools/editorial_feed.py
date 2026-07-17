@@ -3,6 +3,7 @@ from __future__ import annotations
 from app.database import SessionLocal
 from app.mcp.helpers import _msg_dict, _post_meta_dict
 from app.mcp.registry import tool
+from app.mcp.registry import MCP_PROFILE
 from app.services import editorial_feed as feed_svc
 from app.services import editorial_runs
 from app.services import messages as messages_svc
@@ -13,8 +14,9 @@ from app.telegram.normalize import is_ad
 @tool(category="Сбор/лента")
 async def editorial_feed(limit: int = 24, offset: int = 0) -> dict:
     """Открой редакционный проход и получи ленту для выбора темы (автономный cron; начинай с него).
-    Окно РАЗНООБРАЗНОЕ по источникам: один канал не занимает его целиком. Тему не фильтруем и не
-    ранжируем по теме — выбираешь ты.
+    Telegram listener и RSS дают равноправные кандидаты и дальше исследуются одинаково. Окно
+    РАЗНООБРАЗНОЕ по источникам: один канал не занимает его целиком. Тему не фильтруем и не ранжируем
+    по теме — выбираешь ты.
     Возвращает {run_id, now, news, feed_shape, recent_posts}: run_id передашь в
     publish_researched_post; feed_shape.by_source показывает перекос ленты; recent_posts — что уже
     вышло за сутки (сверься, чтобы не повторить). Нужно шире — увеличь limit (1..40) или листай offset."""
@@ -30,8 +32,8 @@ async def editorial_feed(limit: int = 24, offset: int = 0) -> dict:
         shape = feed_svc.feed_shape(picked, total)
         recent = await posts_svc.recent_posted(session, hours=48, limit=20)
         news = [_msg_dict(m) for m in picked]
-        run = await editorial_runs.open_run(
-            session, kind="news",
+        run = await editorial_runs.open_or_resume_slot(
+            session, kind="news", origin=editorial_runs.origin_for_mcp_profile(MCP_PROFILE),
             candidates=[{"id": n["id"], "channel": n["channel"], "title": n["title"]} for n in news],
             feed_shape=shape,
         )
@@ -40,6 +42,9 @@ async def editorial_feed(limit: int = 24, offset: int = 0) -> dict:
 
     return {
         "run_id": str(run.id),
+        "slot_started_at": run.slot_started_at.isoformat(),
+        "slot_status": run.status,
+        "slot_outcome": run.outcome,
         "now": datetime.now(timezone.utc).isoformat(),
         "news": news,
         "feed_shape": shape,

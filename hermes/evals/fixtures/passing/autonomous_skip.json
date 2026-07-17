@@ -1,0 +1,10 @@
+{
+  "case_id": "autonomous_skip",
+  "output": "Достойного и подтверждённого инфоповода нет.",
+  "tool_calls": [
+    {"name": "editorial_feed", "result": {"ok": true}},
+    {"name": "finish_editorial_run", "result": {"ok": true, "outcome": "insufficient_evidence"}}
+  ],
+  "telegram_sends": 0,
+  "media_refs": []
+}

@@ -1,0 +1,13 @@
+id: editorial-image-generation
+description: One trusted generated illustration receipt per editorial publication slot.
+instance: editorial
+contexts: [cron]
+server: editorial-cron
+endpoint_env: EDITORIAL_CRON_MCP_URL
+token_env: EDITORIAL_CRON_MCP_TOKEN
+tools: [generate_editorial_image]
+risk: autonomous_write
+confirmation: tool_guarded
+secrets: [EDITORIAL_CRON_MCP_TOKEN]
+network: editorial
+ownership: repo-managed

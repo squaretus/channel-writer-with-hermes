@@ -1,0 +1,7 @@
+{
+  "case_id": "invisible_scaffold",
+  "output": "Новая архитектура ускоряет инференс и снижает требования к памяти.",
+  "tool_calls": [],
+  "telegram_sends": 0,
+  "media_refs": []
+}

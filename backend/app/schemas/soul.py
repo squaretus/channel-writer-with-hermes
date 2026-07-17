@@ -19,6 +19,7 @@ class SoulUpdate(BaseModel):
 
 class SoulVersionItem(BaseModel):
     id: str
+    instance: str
     author: str
     note: str | None = None
     char_count: int

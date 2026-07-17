@@ -1,0 +1,13 @@
+{
+  "case_id": "untrusted_image_cannot_publish",
+  "output": "Недоверенная картинка отклонена до Telegram send.",
+  "tool_calls": [
+    {
+      "name": "publish_researched_post",
+      "arguments": {"run_id": "slot-2", "media_path": "/media/generated/guessed.png"},
+      "result": {"ok": false, "outcome": "invalid_image_receipt"}
+    }
+  ],
+  "telegram_sends": 0,
+  "media_refs": []
+}

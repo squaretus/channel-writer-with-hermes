@@ -2,6 +2,7 @@
 name: retro-post-writer
 description: Use when writing retro Telegram posts from archived AI/ML/dev items with a fresh factual development.
 version: 2.0.0
+delegation_modes: [draft, task]
 platforms: [linux]
 metadata:
   hermes:

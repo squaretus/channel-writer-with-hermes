@@ -2,6 +2,7 @@
 name: news-post-writer
 description: Use when writing fresh Telegram posts from current AI/ML/dev news through the tgchan research and draft workflow.
 version: 2.0.0
+delegation_modes: [draft, task]
 platforms: [linux]
 metadata:
   hermes:

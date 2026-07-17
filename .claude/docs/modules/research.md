@@ -2,7 +2,7 @@
 
 ## Purpose
 Gives the Hermes agent its own MCP research tools so posts are written from real
-external sources, not just Telegram feed text. `web_search` finds first-party
+external materials, not just Telegram/RSS feed text. `web_search` finds relevant
 links via a self-hosted SearXNG; `read_url` fetches and extracts the article
 behind a link (through a stealth browser, with an httpx fallback). Together they
 replace Hermes' native web toolset, which is deliberately disabled (see Invariants).
@@ -16,7 +16,7 @@ replace Hermes' native web toolset, which is deliberately disabled (see Invarian
 
 ## Entry points
 - `web_search(query, limit=5, time_range="year") → {ok, results:[{title, url, snippet, date}]}` — MCP tool, category "Сбор/лента".
-- `read_url(url) → {ok, title, date, text, text_truncated}` — MCP tool, category "Сбор/лента".
+- `read_url(url) → {ok, title, date, text, text_truncated, research_ref}` — MCP tool, category "Сбор/лента".
 - `_extract_article(html, url) → dict` — pure trafilatura extraction (no network), shared by both fetch paths.
 - `_fetch_cloak(url) → html | None` — CloakBrowser render over CDP.
 - `_fetch_httpx(url) → html | None` — plain GET fallback.
@@ -26,18 +26,20 @@ replace Hermes' native web toolset, which is deliberately disabled (see Invarian
 - Service: `cloak` / cloakserve (CloakBrowser CDP endpoint) via `CLOAK_CDP_URL`.
 - External API: arbitrary target websites (article pages); `read_url` runs them through the SSRF guard (`net_guard.assert_public_url_async`) first — private/loopback targets are rejected with `{ok: False}`.
 - Libraries: `httpx`, `playwright.async_api` (connect_over_cdp), `trafilatura`.
-- No DB, no queue. Ad-filtering (`normalize.is_ad`) is applied by `get_pending`, not here.
+- PostgreSQL stores bounded `research_reads` receipts; no queue. Ad-filtering
+  (`normalize.is_ad`) is applied by `get_pending`, not here.
 
 ## Side effects
 <!-- generated, verify -->
-- No DB writes, no async jobs, no cache. Tools are read-only fetchers.
+- `read_url` persists the canonical URL, title, bounded content snapshot/hash and optional media as
+  a short-lived research receipt. It does not mutate the input news item or publish anything.
 - Outbound network: GET to SearXNG `/search`; CDP connection to CloakBrowser + page navigation; direct GET to target URL on httpx fallback.
 - MCP usage tracking: each call updates `last_used_at` in `mcp_tool_usage` via the `@tool` wrapper (registry-level, not tool code).
 
 ## Invariants / assumptions
 <!-- generated, verify -->
 - Hermes' native `web` toolset is OFF (`disabled_toolsets` contains `web`): its gating dropped the working `web_search` but kept a broken `web_extract`. Research is done exclusively through these two custom tools.
-- `read_url` refuses Telegram links (`is_telegram_url`): t.me is never an external source; full feed-item text comes from `read_message(message_id)` instead. External primary source (arxiv, author blog, media) must be found via `web_search`.
+- Telegram listener and RSS are equal input transports. `read_url` refuses Telegram links (`is_telegram_url`): full feed-item text comes from `read_message(message_id)`, then both source types follow the same `web_search` → multiple `read_url` research flow. Public links must point to actually read external materials.
 - Extraction is a single pure function over HTML regardless of fetch path (cloak render or httpx GET) — extractor logic stays network-free and testable.
 - `read_url` text is capped at 6000 chars (`text_truncated` flag) to protect the model context window; `web_search` snippet capped at 300 chars, max 15 results.
 - Freshness signal is `date` (article publish date from trafilatura metadata / SearXNG `publishedDate`): the agent must not present an article older than ~3 months as fresh news.

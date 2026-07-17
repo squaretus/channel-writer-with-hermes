@@ -24,13 +24,24 @@ services:
     build: ./backend
     restart: always
     env_file: .env
+    environment:
+      HERMES_REPO_SKILLS_DIR: /hermes-repo-skills
+      HERMES_PERSONAL_STATE_DB: /hermes-personal-state/state.db
+      HERMES_PERSONAL_CRON_DIR: /hermes-personal-state/cron
+      HERMES_PERSONAL_SOUL_PATH: /hermes-personal-state/SOUL.md
+      HERMES_EDITORIAL_STATE_DB: /hermes-editorial-state/state.db
+      HERMES_EDITORIAL_CRON_DIR: /hermes-editorial-state/cron
+      HERMES_EDITORIAL_SOUL_PATH: /hermes-editorial-state/SOUL.md
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000
     volumes:
       - tgchan_media:/media
       - tgchan_bundles:/bundles
-      - tgchan_hermes_state:/hermes-state
+      - tgchan_hermes_personal_state:/hermes-personal-state
+      - tgchan_hermes_editorial_state:/hermes-editorial-state
+      - ./hermes/skills:/hermes-repo-skills:ro
     extra_hosts:
       - "host.docker.internal:host-gateway"
+    networks: [default, personal, editorial]
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/llmproxy/v1/models"]
       interval: 10s
@@ -60,18 +71,170 @@ services:
       backend:
         condition: service_healthy
 
-  mcp:
+  mcp-personal:
     build: ./backend
     restart: always
-    env_file: .env
     command: python mcp_main.py
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-}
+      MCP_PROFILE: personal
+      MCP_BEARER_TOKEN: ${PERSONAL_MCP_TOKEN:-}
+      MCP_HERMES_INSTANCE: personal
+      EDITORIAL_HERMES_API_URL: http://hermes-editorial:8642
+      EDITORIAL_HERMES_API_KEY: ${EDITORIAL_HERMES_API_KEY:-}
+      HERMES_REPO_SKILLS_DIR: /hermes-repo-skills
+      HERMES_PERSONAL_STATE_DB: /hermes-personal-state/state.db
+      HERMES_PERSONAL_CRON_DIR: /hermes-personal-state/cron
+      HERMES_PERSONAL_SOUL_PATH: /hermes-personal-state/SOUL.md
+      SANDBOX_APPROVAL_SECRET: ${SANDBOX_APPROVAL_SECRET:-}
+      TELEGRAM_BOT_TOKEN: ${EDITORIAL_TELEGRAM_BOT_TOKEN:-${TELEGRAM_BOT_TOKEN:-}}
+      TELEGRAM_HOME_CHANNEL: ${EDITORIAL_TELEGRAM_HOME_CHANNEL:-${TELEGRAM_HOME_CHANNEL:-}}
+      TG_TARGET_CHANNEL: ${TG_TARGET_CHANNEL:-}
+      TG_AUTOPUBLISH_ENABLED: ${TG_AUTOPUBLISH_ENABLED:-false}
+      TG_AUTOPUBLISH_REQUIRE_TWO_DOMAINS: ${TG_AUTOPUBLISH_REQUIRE_TWO_DOMAINS:-true}
+      TG_AUTOPUBLISH_MIN_CHARS: ${TG_AUTOPUBLISH_MIN_CHARS:-900}
+      TG_AUTOPUBLISH_MAX_CHARS: ${TG_AUTOPUBLISH_MAX_CHARS:-3200}
+      EVENT_DEDUP_SIMILARITY: ${EVENT_DEDUP_SIMILARITY:-0.86}
+      EVENT_DEDUP_WINDOW_HOURS: ${EVENT_DEDUP_WINDOW_HOURS:-72}
+      HERMES_EDITORIAL_STATE_DB: /hermes-editorial-state/state.db
+      HERMES_EDITORIAL_CRON_DIR: /hermes-editorial-state/cron
+      HERMES_EDITORIAL_SOUL_PATH: /hermes-editorial-state/SOUL.md
+      OWNER_IMAGES_DIR: /owner_images
+      EDITORIAL_GENERATED_MEDIA_DIR: /media/generated
+      EDITORIAL_IMAGE_API_URL: ${EDITORIAL_IMAGE_API_URL:-}
+      EDITORIAL_IMAGE_API_KEY: ${EDITORIAL_IMAGE_API_KEY:-}
+      EDITORIAL_IMAGE_PROVIDER: ${EDITORIAL_IMAGE_PROVIDER:-disabled}
+      EDITORIAL_IMAGE_MODEL: ${EDITORIAL_IMAGE_MODEL:-}
+      SEARXNG_URL: ${SEARXNG_URL:-http://searxng:8080}
+      CLOAK_CDP_URL: ${CLOAK_CDP_URL:-http://cloak:9222}
+      MEDIA_DIR: /media
     volumes:
-      - tgchan_media:/media:ro
+      - tgchan_media:/media
+      - tgchan_hermes_personal_state:/hermes-personal-state
       - tgchan_owner_images:/owner_images:ro
-      - tgchan_hermes_state:/hermes-state
+      - tgchan_hermes_editorial_state:/hermes-editorial-state
+      - ./hermes/skills:/hermes-repo-skills:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks: [default, personal, editorial-control]
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+      backend:
+        condition: service_healthy
+      searxng:
+        condition: service_started
+      cloak:
+        condition: service_started
+      qdrant:
+        condition: service_started
+
+  mcp-editorial-interactive:
+    build: ./backend
+    restart: always
+    command: python mcp_main.py
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-}
+      MCP_PROFILE: editorial-interactive
+      MCP_BEARER_TOKEN: ${EDITORIAL_INTERACTIVE_MCP_TOKEN:-}
+      MCP_HERMES_INSTANCE: editorial
+      TELEGRAM_BOT_TOKEN: ${EDITORIAL_TELEGRAM_BOT_TOKEN:-${TELEGRAM_BOT_TOKEN:-}}
+      TG_TARGET_CHANNEL: ${TG_TARGET_CHANNEL:-}
+      HERMES_EDITORIAL_STATE_DB: /hermes-editorial-state/state.db
+      HERMES_EDITORIAL_CRON_DIR: /hermes-editorial-state/cron
+      HERMES_EDITORIAL_SOUL_PATH: /hermes-editorial-state/SOUL.md
+      SEARXNG_URL: ${SEARXNG_URL:-http://searxng:8080}
+      CLOAK_CDP_URL: ${CLOAK_CDP_URL:-http://cloak:9222}
+      MEDIA_DIR: /media
+      OWNER_IMAGES_DIR: /owner_images
+    volumes:
+      - tgchan_media:/media
+      - tgchan_owner_images:/owner_images:ro
+      - tgchan_hermes_editorial_state:/hermes-editorial-state
     extra_hosts:
       - "api.telegram.org:149.154.167.220"
       - "host.docker.internal:host-gateway"
+    networks: [default, editorial]
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+      backend:
+        condition: service_healthy
+      searxng:
+        condition: service_started
+      cloak:
+        condition: service_started
+      qdrant:
+        condition: service_started
+
+  mcp-editorial-cron:
+    build: ./backend
+    restart: always
+    command: python mcp_main.py
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-}
+      MCP_PROFILE: editorial-cron
+      MCP_BEARER_TOKEN: ${EDITORIAL_CRON_MCP_TOKEN:-}
+      MCP_HERMES_INSTANCE: editorial
+      TELEGRAM_BOT_TOKEN: ${EDITORIAL_TELEGRAM_BOT_TOKEN:-${TELEGRAM_BOT_TOKEN:-}}
+      TG_TARGET_CHANNEL: ${TG_TARGET_CHANNEL:-}
+      TG_AUTOPUBLISH_ENABLED: ${TG_AUTOPUBLISH_ENABLED:-false}
+      TG_AUTOPUBLISH_REQUIRE_TWO_DOMAINS: ${TG_AUTOPUBLISH_REQUIRE_TWO_DOMAINS:-true}
+      TG_AUTOPUBLISH_MIN_CHARS: ${TG_AUTOPUBLISH_MIN_CHARS:-900}
+      TG_AUTOPUBLISH_MAX_CHARS: ${TG_AUTOPUBLISH_MAX_CHARS:-3200}
+      EVENT_DEDUP_SIMILARITY: ${EVENT_DEDUP_SIMILARITY:-0.86}
+      EVENT_DEDUP_WINDOW_HOURS: ${EVENT_DEDUP_WINDOW_HOURS:-72}
+      EDITORIAL_GENERATED_MEDIA_DIR: /media/generated
+      EDITORIAL_IMAGE_API_URL: ${EDITORIAL_IMAGE_API_URL:-}
+      EDITORIAL_IMAGE_API_KEY: ${EDITORIAL_IMAGE_API_KEY:-}
+      EDITORIAL_IMAGE_PROVIDER: ${EDITORIAL_IMAGE_PROVIDER:-disabled}
+      EDITORIAL_IMAGE_MODEL: ${EDITORIAL_IMAGE_MODEL:-}
+      SEARXNG_URL: ${SEARXNG_URL:-http://searxng:8080}
+      CLOAK_CDP_URL: ${CLOAK_CDP_URL:-http://cloak:9222}
+      MEDIA_DIR: /media
+    volumes:
+      - tgchan_media:/media
+    extra_hosts:
+      - "api.telegram.org:149.154.167.220"
+      - "host.docker.internal:host-gateway"
+    networks: [default, editorial]
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+      backend:
+        condition: service_healthy
+      searxng:
+        condition: service_started
+      cloak:
+        condition: service_started
+      qdrant:
+        condition: service_started
+
+  mcp-editorial-delegated:
+    build: ./backend
+    restart: always
+    command: python mcp_main.py
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-}
+      MCP_PROFILE: editorial-delegated
+      MCP_BEARER_TOKEN: ${EDITORIAL_DELEGATED_MCP_TOKEN:-}
+      MCP_HERMES_INSTANCE: editorial
+      TELEGRAM_BOT_TOKEN: ${EDITORIAL_TELEGRAM_BOT_TOKEN:-${TELEGRAM_BOT_TOKEN:-}}
+      TELEGRAM_HOME_CHANNEL: ${EDITORIAL_TELEGRAM_HOME_CHANNEL:-${TELEGRAM_HOME_CHANNEL:-}}
+      SEARXNG_URL: ${SEARXNG_URL:-http://searxng:8080}
+      CLOAK_CDP_URL: ${CLOAK_CDP_URL:-http://cloak:9222}
+      MEDIA_DIR: /media
+    volumes:
+      - tgchan_media:/media
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks: [default, editorial]
     depends_on:
       db:
         condition: service_healthy
@@ -121,19 +284,137 @@ services:
     volumes:
       - ./searxng:/etc/searxng:rw
 
-  hermes:
-    build: ./hermes
+  agent-sandbox-runner:
+    build: ./agent-sandbox
+    command: python runner.py
     restart: always
-    env_file: .env
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, FSETID, KILL, SETGID, SETUID]
+    security_opt:
+      - no-new-privileges:true
+    network_mode: none
+    environment:
+      SANDBOX_WORKSPACE: /workspace
+      SANDBOX_RUNNER_SOCKET: /run/sandbox/runner.sock
+      SANDBOX_DISK_QUOTA_BYTES: ${SANDBOX_DISK_QUOTA_BYTES:-268435456}
     volumes:
-      - tgchan_media:/media:ro
-      - tgchan_owner_images:/root/.hermes/cache/images
-      - tgchan_hermes_state:/hermes-state
+      - tgchan_hermes_workspace:/workspace
+      - tgchan_sandbox_socket:/run/sandbox
+    tmpfs:
+      - /tmp:size=64m,noexec,nosuid,nodev
+
+  agent-sandbox:
+    build: ./agent-sandbox
+    command: python app.py
+    restart: always
+    user: "10001:20001"
+    group_add: ["20000"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      SANDBOX_WORKSPACE: /workspace
+      SANDBOX_STATE_DIR: /var/lib/sandbox
+      SANDBOX_RUNNER_SOCKET: /run/sandbox/runner.sock
+      SANDBOX_MCP_TOKEN: ${SANDBOX_MCP_TOKEN:-}
+      SANDBOX_APPROVAL_SECRET: ${SANDBOX_APPROVAL_SECRET:-}
+      SANDBOX_DISK_QUOTA_BYTES: ${SANDBOX_DISK_QUOTA_BYTES:-268435456}
+    volumes:
+      - tgchan_hermes_workspace:/workspace
+      - tgchan_sandbox_state:/var/lib/sandbox
+      - tgchan_sandbox_socket:/run/sandbox:ro
+    tmpfs:
+      - /tmp:size=64m,noexec,nosuid,nodev
+    networks: [sandbox]
+    depends_on:
+      agent-sandbox-runner:
+        condition: service_started
+
+  hermes-personal:
+    build: ./hermes
+    image: telegram-channel-hermes:${HERMES_IMAGE_TAG:-local}
+    restart: always
+    entrypoint: /entrypoint-personal.sh
+    environment:
+      HERMES_HOME: /var/lib/hermes
+      BACKEND_URL: ${BACKEND_URL:-http://backend:8000}
+      MCP_URL: ${PERSONAL_MCP_URL:-http://mcp-personal:9000/mcp}
+      PERSONAL_MCP_URL: ${PERSONAL_MCP_URL:-http://mcp-personal:9000/mcp}
+      PERSONAL_MCP_TOKEN: ${PERSONAL_MCP_TOKEN:-}
+      SANDBOX_MCP_URL: ${SANDBOX_MCP_URL:-http://agent-sandbox:9000/mcp}
+      SANDBOX_MCP_TOKEN: ${SANDBOX_MCP_TOKEN:-}
+      TELEGRAM_BOT_TOKEN: ${PERSONAL_TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_ALLOWED_USERS: ${PERSONAL_TELEGRAM_ALLOWED_USERS:-}
+      TELEGRAM_HOME_CHANNEL: ${PERSONAL_TELEGRAM_HOME_CHANNEL:-}
+      TELEGRAM_FALLBACK_IPS: ${TELEGRAM_FALLBACK_IPS:-}
+      MODEL_CONTEXT_LENGTH: ${MODEL_CONTEXT_LENGTH:-65536}
+      TOOL_SEARCH_MODE: ${TOOL_SEARCH_MODE:-auto}
+      CLARIFY_TIMEOUT: ${CLARIFY_TIMEOUT:-21600}
+      STT_ENABLED: ${STT_ENABLED:-true}
+      STT_OPENAI_MODEL: ${STT_OPENAI_MODEL:-whisper-1}
+    volumes:
+      - tgchan_hermes_personal_state:/var/lib/hermes
+      - tgchan_personal_images:/var/lib/hermes/cache/images
     extra_hosts:
       - "host.docker.internal:host-gateway"
       - "api.telegram.org:149.154.167.220"
+    networks: [personal, sandbox]
     depends_on:
-      mcp:
+      mcp-personal:
+        condition: service_started
+      agent-sandbox:
+        condition: service_started
+      searxng:
+        condition: service_started
+
+  hermes-editorial:
+    image: telegram-channel-hermes:${HERMES_IMAGE_TAG:-local}
+    restart: always
+    entrypoint: /entrypoint-editorial.sh
+    environment:
+      HERMES_HOME: /var/lib/hermes
+      BACKEND_URL: ${BACKEND_URL:-http://backend:8000}
+      MCP_URL: ${EDITORIAL_INTERACTIVE_MCP_URL:-http://mcp-editorial-interactive:9000/mcp}
+      EDITORIAL_INTERACTIVE_MCP_URL: ${EDITORIAL_INTERACTIVE_MCP_URL:-http://mcp-editorial-interactive:9000/mcp}
+      EDITORIAL_INTERACTIVE_MCP_TOKEN: ${EDITORIAL_INTERACTIVE_MCP_TOKEN:-}
+      EDITORIAL_CRON_MCP_URL: ${EDITORIAL_CRON_MCP_URL:-http://mcp-editorial-cron:9000/mcp}
+      EDITORIAL_CRON_MCP_TOKEN: ${EDITORIAL_CRON_MCP_TOKEN:-}
+      EDITORIAL_DELEGATED_MCP_URL: ${EDITORIAL_DELEGATED_MCP_URL:-http://mcp-editorial-delegated:9000/mcp}
+      EDITORIAL_DELEGATED_MCP_TOKEN: ${EDITORIAL_DELEGATED_MCP_TOKEN:-}
+      API_SERVER_ENABLED: "true"
+      API_SERVER_HOST: 0.0.0.0
+      API_SERVER_PORT: 8642
+      API_SERVER_KEY: ${EDITORIAL_HERMES_API_KEY:-}
+      TELEGRAM_BOT_TOKEN: ${EDITORIAL_TELEGRAM_BOT_TOKEN:-${TELEGRAM_BOT_TOKEN:-}}
+      TELEGRAM_ALLOWED_USERS: ${EDITORIAL_TELEGRAM_ALLOWED_USERS:-${TELEGRAM_ALLOWED_USERS:-}}
+      TELEGRAM_HOME_CHANNEL: ${EDITORIAL_TELEGRAM_HOME_CHANNEL:-${TELEGRAM_HOME_CHANNEL:-}}
+      TELEGRAM_FALLBACK_IPS: ${TELEGRAM_FALLBACK_IPS:-}
+      TG_TARGET_CHANNEL: ${TG_TARGET_CHANNEL:-}
+      TG_PIPELINE_SCHEDULE: ${TG_PIPELINE_SCHEDULE:-0 * * * *}
+      TG_RETRO_SCHEDULE: ${TG_RETRO_SCHEDULE:-}
+      EDITORIAL_CRON_ENABLED: ${EDITORIAL_CRON_ENABLED:-true}
+      MODEL_CONTEXT_LENGTH: ${MODEL_CONTEXT_LENGTH:-65536}
+      TOOL_SEARCH_MODE: ${TOOL_SEARCH_MODE:-auto}
+      CLARIFY_TIMEOUT: ${CLARIFY_TIMEOUT:-21600}
+      STT_ENABLED: ${STT_ENABLED:-true}
+      STT_OPENAI_MODEL: ${STT_OPENAI_MODEL:-whisper-1}
+    volumes:
+      - tgchan_hermes_editorial_state:/var/lib/hermes
+      - tgchan_hermes_state:/legacy-hermes-state:ro
+      - tgchan_media:/media:ro
+      - tgchan_owner_images:/var/lib/hermes/cache/images
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+      - "api.telegram.org:149.154.167.220"
+    networks: [editorial, editorial-control]
+    depends_on:
+      mcp-editorial-interactive:
+        condition: service_started
+      mcp-editorial-cron:
+        condition: service_started
+      mcp-editorial-delegated:
         condition: service_started
       searxng:
         condition: service_started
@@ -172,7 +453,22 @@ volumes:
   tgchan_media:
   tgchan_bundles:
   tgchan_owner_images:
+  tgchan_personal_images:
   tgchan_hermes_state:
+  tgchan_hermes_personal_state:
+  tgchan_hermes_editorial_state:
+  tgchan_hermes_workspace:
+  tgchan_sandbox_state:
+  tgchan_sandbox_socket:
   tgchan_qdrant:
   caddy_data:
   caddy_config:
+
+networks:
+  default:
+  personal:
+  editorial:
+  editorial-control:
+    internal: true
+  sandbox:
+    internal: true

@@ -99,12 +99,20 @@ def _parse_published(date) -> "datetime | None":
         return None
 
 
-async def _save_receipt(url: str, result: dict, image_url: str | None, media_path: str | None) -> None:
+async def _save_receipt(
+    url: str,
+    result: dict,
+    image_url: str | None,
+    media_path: str | None,
+) -> None:
     """Записать research-квитанцию (ResearchRead) и проставить research_ref. Ошибки БД глушим —
     учёт не должен ронять сам тул (тогда просто нет research_ref)."""
     try:
         from app.database import SessionLocal
         from app.models.research_read import ResearchRead
+        from app.services.editorial_evidence import snapshot_text
+
+        snapshot, content_hash = snapshot_text(result.get("text") or "")
 
         row = ResearchRead(
             url=url,
@@ -113,6 +121,8 @@ async def _save_receipt(url: str, result: dict, image_url: str | None, media_pat
             published_at=_parse_published(result.get("date")),
             image_url=image_url,
             media_path=media_path,
+            content_snapshot=snapshot,
+            content_hash=content_hash,
         )
         async with SessionLocal() as session:
             session.add(row)
@@ -124,10 +134,14 @@ async def _save_receipt(url: str, result: dict, image_url: str | None, media_pat
 
 
 @tool(category="Сбор/лента")
-async def read_url(url: str, include_image: bool = False) -> dict:
+async def read_url(
+    url: str,
+    include_image: bool = False,
+) -> dict:
     """Скачай статью → {ok, title, date, text, domain, image_url, research_ref}. research_ref
-    подтверждает прочтение (нужен для источников поста). include_image=true — скачать картинку
-    статьи (media_path). Статью старше ~3 месяцев не выдавай за свежую (смотри date)."""
+    подтверждает прочтение (нужен для источников поста). Backend не присваивает материалу класс
+    надёжности: оценивай согласованность материалов по существу. include_image=true — скачать
+    картинку статьи (media_path). Статью старше ~3 месяцев не выдавай за свежую (смотри date)."""
     from app.services.net_guard import UnsafeUrlError, assert_public_url_async
     from app.telegram.normalize import is_telegram_url
 
@@ -161,5 +175,10 @@ async def read_url(url: str, include_image: bool = False) -> dict:
     if include_image and image_url:
         result["media_path"] = await download_article_image(image_url, media_dir=settings.media_dir)
 
-    await _save_receipt(url, result, image_url, result.get("media_path"))
+    await _save_receipt(
+        url,
+        result,
+        image_url,
+        result.get("media_path"),
+    )
     return result

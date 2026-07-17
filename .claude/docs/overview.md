@@ -18,17 +18,27 @@
 ### Archival
 - `app/archiver.py::run_archiver` (backend `lifespan`, every 3600s) → `messages_svc.archive_stale`: `pending` older than `settings.pending_max_age_days` (14) → `archived` (not deleted). Keeps fresh feed clean (`get_pending`), old items reserved for retro posts (`get_archive`).
 
-### Hermes content pipeline (cron every 3h)
-1. Hermes gateway cron job `tgchan-pipeline` runs (`hermes cron run`, prompt `pipeline-prompt.txt`).
-2. Model calls go to backend `/llmproxy/v1/chat/completions` (`app/llm_proxy.py`) → quota-aware failover across `llm_providers` (`services/llm_providers.ordered_candidates`), per-provider request shaping (`services/llm_adapt`), SSE passthrough.
-3. Tools via MCP server (`mcp_main.py`, streamable-http :9000): `get_pending` (fresh + `now`/`age_days`) → `web_search` (SearXNG service) → `read_url` (CloakBrowser CDP, trafilatura extractor, httpx fallback).
-4. `save_draft` — creates `posts.status='draft'` (clean channel text via `strip_for_channel`) and the PLATFORM sends the preview to owner's DM (`_notify_owner_draft`). IDEMPOTENT: `find_recent_duplicate_draft` returns the existing draft instead of double-posting a preview.
-5. Owner replies "ok" → `approve_draft(draft_id)` → `publish` posts the SAVED text to the channel via bot (`bot.send_post`), marks source news `posted`, records `post_sources`.
-6. Retro pipeline `tgchan-retro` (every 24h, `retro-prompt.txt`) — same path but from `get_archive`; posts only when `web_search` confirms a fresh update of the old topic.
+### Hermes editorial pipeline (hourly)
+1. Отдельный `hermes-editorial` запускает `tgchan-pipeline` каждый час на `custom/editorial`.
+2. Proxy выбирает только providers из editorial route с eval certification; случайного общего
+   fallback нет. Недоступность route заканчивает slot без публикации.
+3. Cron видит только physical `editorial-cron` MCP: wide `editorial_feed` → research
+   `web_search/read_url` → optional one-shot image receipt → guarded publish или explicit finish.
+4. Backend unique hourly slot, evidence ledger, два внешних домена, three-state event dedup и
+   Telegram send reservation обеспечивают rails, но не выбирают тему/ракурс/стиль.
+5. Owner-facing работа идёт через отдельный editorial bot/surface: draft + exact approval; cron-only
+   `publish_researched_post` там физически отсутствует.
+6. `hermes-personal` решает общие задачи, наблюдает/ставит на паузу/делегирует `research|draft|task`
+   на физически non-publishing API surface и по точной просьбе владельца использует те же guarded
+   editorial tools напрямую. Raw bot/API credentials в personal LLM container не попадают.
 
-### Hermes shared state (read by backend)
-- Shared volume `tgchan_hermes_state` holds `state.db` (chat/sessions), `cron/jobs.json` (schedule), `SOUL.md` (persona); symlinked from `~/.hermes/…` by `hermes/entrypoint.sh`.
-- Backend reads them read-only: `services/hermes_chat.py` (admin-chat, `sqlite3` `mode=ro`), `services/hermes_cron.py` (cron-view, plain JSON), `services/soul.py` (persona — also WRITES SOUL.md atomically temp+rename; volume mounted rw in mcp for `edit_soul`).
+### Hermes state (read by backend)
+- `tgchan_hermes_personal_state` и `tgchan_hermes_editorial_state` содержат независимые полные homes:
+  state.db, SOUL, cron/tasks, memory, sessions и persistent skills.
+- Backend монтирует оба и всегда принимает explicit `instance` для chat/SOUL/skills; cron page
+  намеренно editorial-only. SOUL пишется атомарно, learned skills отображаются по provenance/hash.
+- Workspace — третий отдельный volume через non-root control plane + networkless runner; agent homes,
+  secrets, Postgres и Docker socket туда не монтируются.
 
 ### LLM usage accounting
 - Every proxied request → row in `llm_usage` (`services/llm_usage.py`, migration 0013). Stream usage parsed from SSE tail and recorded by a BACKGROUND task (`_record_usage_bg`) — awaiting in the generator's finally lost rows to `CancelledError` on StreamingResponse teardown. Full request/response bodies stored only on error (migration 0017).

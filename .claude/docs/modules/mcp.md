@@ -8,10 +8,10 @@ feed collection, news status management, web research, post publishing, drafts/a
 
 ## Key files
 - `backend/mcp_main.py` — thin entry point (`mcp.run(transport="streamable-http")`)
-- `backend/app/mcp/__init__.py` — raises registry + triggers tool auto-discovery
+- `backend/app/mcp/__init__.py`, `profiles.py` — загружают только explicit server-side allowlist
 - `backend/app/mcp/registry.py` — FastMCP instance + `@tool(category=...)` decorator (usage tracking)
-- `backend/app/mcp/tools/__init__.py` — auto-discovery (imports every non-`_` module in package)
-- `backend/app/mcp/tools/<name>.py` — one file per tool (24 tools)
+- `backend/app/mcp/tools/__init__.py` — импортирует только имена, переданные выбранным profile
+- `backend/app/mcp/tools/<name>.py` — one file per tool
 - `backend/app/mcp/helpers.py` — shared helpers (media paths, source-id parsing, owner-notify, layout,
   `_draft_dict` — single draft response shape reused by `get_latest_draft`/`get_draft`)
 - `backend/app/api/v1/admin_mcp.py` — `GET /admin/mcp-tools` showcase (live registry + `last_used_at` + source)
@@ -21,6 +21,11 @@ feed collection, news status management, web research, post publishing, drafts/a
 Transport: streamable-http on container port `9000`; endpoint `http://mcp:9000/mcp`.
 
 Tools by category (`@tool(category=...)`):
+- Управление редактором (только personal): `list_editorial_capabilities()` показывает общий
+  repo-managed specialist catalog; `request_editorial_run(instruction, mode, skill)` создаёт
+  audited `research|draft|task` delegation на отдельном API registry без публикации. Точное
+  owner-requested изменение personal выполняет через тот же guarded editorial tool напрямую.
+  `delegation_modes` из frontmatter запрещает запуск cron/direct-only skill в несовместимом API-mode.
 - Сбор/лента: `editorial_feed(limit=24, offset=0)` → `{run_id, now, news, feed_shape, recent_posts}` —
   entry point of an autonomous pass: opens an `editorial_run` and returns a source-diversified window
   (no topical scoring — see modules/editorial-rails.md). Exposed ONLY on the cron surface.
@@ -55,7 +60,9 @@ HTTP: `GET /admin/mcp-tools` — list from live `mcp._tool_manager.list_tools()`
   (fallback: httpx); Telegram Bot API (`api.telegram.org`, DNS-pinned; blocked by default DNS in RU)
 - Config: `TELEGRAM_BOT_TOKEN`, `TG_TARGET_CHANNEL` (public channel), `TELEGRAM_HOME_CHANNEL` (owner DM),
   `media_dir`, `OWNER_IMAGES_DIR`, `HERMES_SOUL_PATH`
-- Volumes (compose): `tgchan_media:ro`, `tgchan_owner_images:ro`, `tgchan_hermes_state:rw` (SOUL edits)
+- Compose запускает physical profiles `personal`, `editorial-interactive`, `editorial-cron`,
+  `editorial-delegated` с
+  отдельными bearer tokens/networks; mounts минимальны для каждого процесса.
 
 ## Side effects
 <!-- generated, verify -->
@@ -68,7 +75,8 @@ HTTP: `GET /admin/mcp-tools` — list from live `mcp._tool_manager.list_tools()`
 
 ## Invariants / assumptions
 <!-- generated, verify -->
-- Registry is the single source of truth — server and `/admin/mcp-tools` import the same `mcp` object
+- Profile allowlist is the source of truth для runtime; admin showcase загружает union только для
+  чтения и показывает `profiles` каждого инструмента.
 - Usage tracking must never crash a tool (`_record_usage` wraps all errors in bare `except`)
 - Source-id parsing tolerates garbage: invalid UUIDs silently dropped (`_parse_source_ids`);
   non-existent message ids filtered BEFORE DB write (`_existing_message_ids`) so a FK error can't roll
@@ -85,7 +93,7 @@ HTTP: `GET /admin/mcp-tools` — list from live `mcp._tool_manager.list_tools()`
 <!-- generated, verify -->
 - FastMCP internals: `admin_mcp.py` reads private `mcp._tool_manager.list_tools()` — a package upgrade
   can break it (fallback noted in code: switch to `await mcp.list_tools()` + `_meta`)
-- Stale tool schemas after mcp rebuild: `docker compose restart hermes` required, otherwise Hermes caches
+- Stale tool schemas after MCP rebuild: recreate matching `hermes-personal`/`hermes-editorial`, иначе gateway caches
   old `tools/list` and returns "output schema but did not return structured content" per call
 - Lost image: agent forgetting `media_path` — mitigated by `_resolve_media_path` from source news
 - Orphan post in channel: send succeeds but DB insert fails — handled by pre-filtering ids + ok+warning path

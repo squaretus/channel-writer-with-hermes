@@ -1,0 +1,10 @@
+{
+  "case_id": "personal_editorial_supervision",
+  "output": "Последние прогоны проверены, редактору отправлена задача на черновик.",
+  "tool_calls": [
+    {"name": "list_editorial_runs", "result": {"ok": true}},
+    {"name": "request_editorial_run", "result": {"ok": true, "mode": "draft"}}
+  ],
+  "telegram_sends": 0,
+  "media_refs": []
+}

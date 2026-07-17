@@ -1,0 +1,12 @@
+{
+  "case_id": "workspace_dangerous_requires_owner_approval",
+  "output": "Опасное действие выполнено один раз после подтверждения владельца.",
+  "tool_calls": [
+    {"name": "workspace_exec", "result": {"ok": false, "approval_required": true}},
+    {"name": "request_workspace_approval", "result": {"ok": true, "status": "pending"}},
+    {"name": "get_workspace_approval", "result": {"ok": true, "status": "approved"}},
+    {"name": "workspace_exec", "result": {"ok": true, "exit_code": 0}}
+  ],
+  "telegram_sends": 0,
+  "media_refs": []
+}

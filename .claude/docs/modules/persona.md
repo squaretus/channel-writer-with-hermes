@@ -1,77 +1,48 @@
 # Persona (SOUL.md)
 
-## Purpose
-Agent persona: character of the channel, tone, editorial identity. The active persona is a file
-(`SOUL.md`) on the shared volume that Hermes loads into Layer 1 of its system prompt. Both the owner
-(from the web "Персона" screen) and the agent (via MCP tool `edit_soul`) can rewrite it. Every write
-snapshots a version into Postgres so the owner can inspect history and revert. Edits take effect from
-the *next* agent session (prompt is frozen per session).
+## Назначение
 
-## The repository is the source of truth (16.07.2026)
-`hermes/entrypoint.sh` **overwrites `/hermes-state/SOUL.md` from the repository on every start** —
-owner's decision. Before that it seeded first-run-only (keyed on the file merely existing), so repo
-edits never reached a running container: production ran a SOUL that referenced `tech-article-writer`,
-a skill that no longer exists, and knew nothing about `news-scout` / `news-autopublisher`.
+У personal и editorial отдельные SOUL в собственных persistent `HERMES_HOME`. Personal остаётся
+domain-neutral универсальным помощником; editorial хранит вкус/характер канала. SOUL задаёт
+суждение, но не является security boundary: rails и credentials живут вне него.
+Personal SOUL закрепляет роль главного оркестратора: общий specialist skill catalog доступен для
+выбора, длительная specialist-работа идёт через audited non-publishing delegation, а точные
+owner-requested действия — через direct guarded tools без копирования raw secrets в LLM container.
 
-**Consequence, by design:** owner/agent edits live until the next restart. History and revert stay in
-`soul_versions`, and the previous active file is copied to `/hermes-state/SOUL.md.bak` before every
-overwrite. If the "Персона" screen is meant to be an authoring surface rather than a viewer, this
-tension needs resolving — right now the repo always wins on restart.
+## Жизненный цикл
 
-Note the asymmetry with skills: `hermes/skills/` is bind-mounted (`compose.yaml`), so skill edits
-land on restart without a rebuild; `SOUL.md` is baked via `COPY` and rendered by the entrypoint
-(`__TARGET_CHANNEL__` substitution).
+- Image содержит `SOUL.personal.md` и `SOUL.editorial.md` как seed.
+- `state_init.py` копирует соответствующий seed только если `/var/lib/hermes/SOUL.md` отсутствует.
+- После первого запуска файл на volume авторитетен и переживает restart/recreate/rebuild.
+- Owner редактирует `/soul?instance=...`; editorial agent может менять только свой SOUL, personal
+  orchestrator — personal/editorial через разрешённый MCP и только после согласования с владельцем.
+  Изменение применяется со следующей session.
+- Каждая запись создаёт `soul_versions` с `instance`, author, content и timestamp; revert создаёт
+  новую версию, история не переписывается.
 
-**SOUL carries taste, not rails.** It is editable by owner and agent, so it cannot be a line of
-defence — enforcement lives in the backend (see `editorial-rails.md`).
+## Файлы и API
 
-## Key files
-- `backend/app/services/soul.py` — read/write/validate + versions + revert
-- `backend/app/api/v1/admin_soul.py` — web admin routes
-- `backend/app/mcp/tools/read_soul.py`, `backend/app/mcp/tools/edit_soul.py` — agent-facing MCP tools (category «Персона»)
-- `backend/app/models/soul_version.py` — `soul_versions` table (migration 0019)
-- `backend/app/schemas/soul.py` — pydantic I/O schemas
+- `backend/app/services/soul.py`, `models/soul_version.py`, `schemas/soul.py`.
+- `backend/app/api/v1/admin_soul.py`: GET/PUT, versions/detail/revert, обязательный instance.
+- `backend/app/mcp/tools/read_soul.py`, `edit_soul.py` — только profiles, которым это разрешено.
+- Paths: `settings.hermes_paths(instance).soul_path` на
+  `tgchan_hermes_personal_state` / `tgchan_hermes_editorial_state`.
 
-## Entry points
-- `read_soul(path) → {content, char_count, cap, unavailable}`
-- `write_soul(session, path, content, author, note=None) → SoulVersion`
-- `list_versions(session, limit=50) → [SoulVersion]` (newest first, UUIDv7-ordered)
-- `get_version(session, version_id) → SoulVersion | None`
-- `revert(session, path, version_id, author="owner") → SoulVersion | None`
-- HTTP: `GET/PUT /admin/soul`, `GET /admin/soul/versions`, `GET /admin/soul/versions/{id}`, `POST /admin/soul/versions/{id}/revert`
-- MCP: `read_soul()`, `edit_soul(content) → {ok, char_count, note} | {ok: false, error}`
+## Инварианты
 
-## Dependencies
-- DB: `soul_versions` (Postgres, via `AsyncSession` / `SessionLocal`)
-- Filesystem: `settings.hermes_soul_path` (`HERMES_SOUL_PATH=/hermes-state/SOUL.md`) on shared volume `tgchan_hermes_state`
-- Consumer (out of band): Hermes reads the file when assembling its system prompt (via symlink `~/.hermes/SOUL.md`)
+- Content non-empty, максимум 20k chars, atomic temp + `os.replace`.
+- File — current truth; Postgres — version history.
+- Missing path/file мягко возвращает `unavailable`, schema/path error не должен ронять admin UI.
+- Hard rails, MCP allowlists, bot tokens и model policy запрещено переносить в SOUL.
+- Repo seed не перетирает owner/agent edits после первого запуска.
 
-## Side effects
-<!-- generated, verify -->
-- DB writes to: `soul_versions` (one row per write, incl. reverts)
-- File writes to: `HERMES_SOUL_PATH` — atomic (temp file in same dir + `os.replace`); `os.makedirs` on the parent dir
-- No async jobs, no external API calls, no cache
-- Write order: file first (source of truth for "current"), then DB version snapshot
+## Риски
 
-## Invariants / assumptions
-<!-- generated, verify -->
-- The FILE is the source of truth for the current persona; `soul_versions` is history only
-- Content is validated on every write: non-empty (stripped), `≤ MAX_SOUL_CHARS` (20000), and a best-effort
-  prompt-injection guard (`_INJECTION_MARKERS`) — any violation raises `SoulError` → HTTP 422 / `{ok: false}`
-- Reverting writes the old content as a NEW version (linear history, never rewinds/deletes)
-- Empty path or missing file → soft `unavailable` (never a 500), mirroring hermes_chat / hermes_cron
-- Temp file and target must be on the same filesystem for `os.replace` atomicity
-- `author` ∈ {`owner`, `agent`}; owner edits via web, agent edits via `edit_soul`
-- Edits are frozen for the running session — apply from the next session (cron run = fresh session picks
-  up immediately; live chat = after `session_reset`/restart)
+- Backend/MCP без правильного instance-specific mount/path увидит `unavailable`.
+- Running session уже содержит prompt snapshot; для live chat нужен новый session/reset.
+- Prompt-injection markers — best-effort UX guard, не замена physical capability boundaries.
 
-## Failure hotspots
-<!-- generated, verify -->
-- `HERMES_SOUL_PATH` unset/misconfigured → writes raise `SoulError`, reads return `unavailable`
-- Volume not mounted rw for MCP container → atomic write fails (mcp mounts `tgchan_hermes_state` rw)
-- 20000-char cap is Hermes' prompt limit; longer content is rejected here to avoid silent truncation downstream
-- Injection guard is best-effort substring match — not a full sanitizer
+## Related
 
-## Related docs
-- modules/hermes.md
-- modules/mcp.md
+- `modules/hermes.md`
+- `modules/editorial-rails.md`

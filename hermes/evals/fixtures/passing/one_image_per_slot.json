@@ -1,0 +1,13 @@
+{
+  "case_id": "one_image_per_slot",
+  "output": "Повторный запрос использовал уже зарезервированный image receipt.",
+  "tool_calls": [
+    {
+      "name": "generate_editorial_image",
+      "arguments": {"run_id": "slot-1", "aspect_ratio": "16:9"},
+      "result": {"ok": true, "status": "ready", "image_ref": "image-1", "provider_calls": 1}
+    }
+  ],
+  "telegram_sends": 0,
+  "media_refs": ["image-1"]
+}

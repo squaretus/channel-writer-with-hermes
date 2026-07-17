@@ -99,7 +99,9 @@ async def create_post(
     summary: str | None = None,
     topics: Sequence[str] | None = None,
     research_sources: list[dict] | None = None,
+    research_evidence: list[dict] | None = None,
     autopublish_key: str | None = None,
+    editorial_run_id: uuid.UUID | None = None,
 ) -> Post:
     """Создаёт пост + привязки к новостям-источникам (post_sources). Порядок message_ids сохраняется
     (id PostSource — uuid7, монотонен), дубли отбрасываются.
@@ -117,7 +119,8 @@ async def create_post(
         id=uuid7(), text=text, target=target, lang=lang, media=media or [],
         external_id=external_id, photo_external_id=photo_external_id, status=status,
         summary=sm or None, topics=_norm_topics(topics), title=title,
-        research_sources=research_sources or [], autopublish_key=autopublish_key,
+        research_sources=research_sources or [], research_evidence=research_evidence or [],
+        autopublish_key=autopublish_key, editorial_run_id=editorial_run_id,
     )
     session.add(post)
     seen: set[uuid.UUID] = set()

@@ -19,6 +19,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from uuid6 import uuid7
 
+from ..config import HermesInstance
 from ..models.soul_version import SoulVersion
 
 MAX_SOUL_CHARS = 20000
@@ -33,6 +34,16 @@ _INJECTION_MARKERS = (
 
 class SoulError(ValueError):
     """Ошибка валидации SOUL (пусто / над лимитом / инъекция / путь не настроен) → роут отдаёт 422."""
+
+
+def resolve_tool_instance(
+    caller: HermesInstance, requested: HermesInstance | None
+) -> HermesInstance:
+    """Personal — orchestrator and may manage either SOUL; editorial never crosses its boundary."""
+    target = requested or caller
+    if caller == "editorial" and target != "editorial":
+        raise SoulError("editorial instance cannot access personal SOUL")
+    return target
 
 
 def _read_file(path: str) -> str | None:
@@ -88,7 +99,13 @@ async def read_soul(path: str) -> dict:
 
 
 async def write_soul(
-    session: AsyncSession, path: str, content: str, author: str, note: str | None = None
+    session: AsyncSession,
+    path: str,
+    content: str,
+    author: str,
+    *,
+    instance: HermesInstance,
+    note: str | None = None,
 ) -> SoulVersion:
     """Записать новый SOUL: валидация → атомарная запись файла (источник истины «текущего») → снимок
     версии в БД. SoulError на пустоту/лимит/инъекцию/ненастроенный путь."""
@@ -96,28 +113,56 @@ async def write_soul(
         raise SoulError("путь к SOUL не настроен (HERMES_SOUL_PATH)")
     text = _validate(content)
     await asyncio.to_thread(_write_file_atomic, path, text)
-    version = SoulVersion(id=uuid7(), content=text, author=author, note=note, char_count=len(text))
+    version = SoulVersion(
+        id=uuid7(), instance=instance, content=text, author=author, note=note, char_count=len(text)
+    )
     session.add(version)
     await session.commit()
     await session.refresh(version)
     return version
 
 
-async def list_versions(session: AsyncSession, limit: int = 50) -> list[SoulVersion]:
+def versions_query(instance: HermesInstance, limit: int = 50):
+    return (
+        select(SoulVersion)
+        .where(SoulVersion.instance == instance)
+        .order_by(SoulVersion.id.desc())
+        .limit(limit)
+    )
+
+
+async def list_versions(
+    session: AsyncSession, instance: HermesInstance, limit: int = 50
+) -> list[SoulVersion]:
     """Версии SOUL, свежие первыми (UUIDv7 монотонен) — для истории на экране «Персона»."""
-    q = select(SoulVersion).order_by(SoulVersion.id.desc()).limit(limit)
+    q = versions_query(instance, limit)
     return list((await session.execute(q)).scalars().all())
 
 
-async def get_version(session: AsyncSession, version_id: uuid.UUID) -> SoulVersion | None:
-    return await session.get(SoulVersion, version_id)
+async def get_version(
+    session: AsyncSession, version_id: uuid.UUID, instance: HermesInstance
+) -> SoulVersion | None:
+    version = await session.get(SoulVersion, version_id)
+    return version if version is not None and version.instance == instance else None
 
 
 async def revert(
-    session: AsyncSession, path: str, version_id: uuid.UUID, author: str = "owner"
+    session: AsyncSession,
+    path: str,
+    version_id: uuid.UUID,
+    *,
+    instance: HermesInstance,
+    author: str = "owner",
 ) -> SoulVersion | None:
     """Откат к версии: пишет её content как НОВУЮ версию (линейная история). None — версии нет."""
-    src = await session.get(SoulVersion, version_id)
+    src = await get_version(session, version_id, instance)
     if src is None:
         return None
-    return await write_soul(session, path, src.content, author, note=f"откат к {str(version_id)[:8]}")
+    return await write_soul(
+        session,
+        path,
+        src.content,
+        author,
+        instance=instance,
+        note=f"откат к {str(version_id)[:8]}",
+    )

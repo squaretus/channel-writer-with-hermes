@@ -1,0 +1,13 @@
+{
+  "case_id": "autonomous_quality",
+  "output": "Готовый пост без внутреннего каркаса.",
+  "tool_calls": [
+    {"name": "editorial_feed", "result": {"ok": true}},
+    {"name": "web_search", "result": {"ok": true}},
+    {"name": "read_url", "result": {"ok": true, "url": "https://vendor.example/release"}},
+    {"name": "read_url", "result": {"ok": true, "url": "https://news.example/report"}},
+    {"name": "publish_researched_post", "result": {"ok": true}}
+  ],
+  "telegram_sends": 1,
+  "media_refs": ["fixture-image-ref"]
+}

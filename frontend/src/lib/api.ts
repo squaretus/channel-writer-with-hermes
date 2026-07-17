@@ -5,10 +5,14 @@ import type {
   ChatSessionsResponse,
   CronJobRunsResponse,
   CronJobsResponse,
+  EditorialRun,
+  EditorialRunDetail,
   Feed,
+  HermesInstance,
   IndexingOverview,
   LlmProvider,
   LlmProviderInput,
+  LlmRouteMembership,
   LlmUsageResponse,
   ProviderCategory,
   ProviderModelsResponse,
@@ -20,7 +24,9 @@ import type {
   Soul,
   SoulVersionDetail,
   SoulVersionsResponse,
+  SkillInventory,
   UsageDetail,
+  WorkspaceApproval,
 } from "./types";
 
 const BASE = "/api/v1";
@@ -90,6 +96,30 @@ export const api = {
 
   listProviders: () => jsonFetch<LlmProvider[]>(`${BASE}/admin/llm-providers`),
 
+  listLlmRoutes: () => jsonFetch<LlmRouteMembership[]>(`${BASE}/admin/llm-routes`),
+
+  putLlmRoute: (route: "general" | "editorial", providerId: string, position?: number) =>
+    jsonFetch<LlmRouteMembership>(`${BASE}/admin/llm-routes/${route}/${providerId}`, {
+      method: "PUT",
+      body: JSON.stringify({ position }),
+    }),
+
+  deleteLlmRoute: (route: "general" | "editorial", providerId: string) =>
+    fetch(`${BASE}/admin/llm-routes/${route}/${providerId}`, { method: "DELETE" }).then((res) => {
+      if (!res.ok) throw new Error(`${res.status}`);
+    }),
+
+  certifyEditorialRoute: (providerId: string, evalRevision: string) =>
+    jsonFetch<LlmRouteMembership>(`${BASE}/admin/llm-routes/editorial/${providerId}/certify`, {
+      method: "POST",
+      body: JSON.stringify({ eval_revision: evalRevision }),
+    }),
+
+  revokeEditorialRoute: (providerId: string) =>
+    jsonFetch<LlmRouteMembership>(`${BASE}/admin/llm-routes/editorial/${providerId}/revoke`, {
+      method: "POST",
+    }),
+
   listProviderTypes: () => jsonFetch<ProviderTypeInfo[]>(`${BASE}/admin/llm-provider-types`),
 
   providerTypeModels: (
@@ -152,20 +182,28 @@ export const api = {
       method: "POST",
     }),
 
-  listChatSessions: () =>
-    jsonFetch<ChatSessionsResponse>(`${BASE}/admin/chat/sessions`),
+  listChatSessions: (instance: HermesInstance) =>
+    jsonFetch<ChatSessionsResponse>(
+      `${BASE}/admin/chat/sessions?instance=${encodeURIComponent(instance)}`,
+    ),
 
-  getChatMessages: (sid: string, beforeId?: number) => {
-    const q = beforeId != null ? `?before_id=${beforeId}` : "";
+  getChatMessages: (instance: HermesInstance, sid: string, beforeId?: number) => {
+    const params = new URLSearchParams({ instance });
+    if (beforeId != null) params.set("before_id", String(beforeId));
     return jsonFetch<ChatMessagesResponse>(
-      `${BASE}/admin/chat/sessions/${encodeURIComponent(sid)}/messages${q}`,
+      `${BASE}/admin/chat/sessions/${encodeURIComponent(sid)}/messages?${params.toString()}`,
     );
   },
 
-  listCronJobs: () => jsonFetch<CronJobsResponse>(`${BASE}/admin/cron/jobs`),
+  listCronJobs: (instance: HermesInstance) =>
+    jsonFetch<CronJobsResponse>(
+      `${BASE}/admin/cron/jobs?instance=${encodeURIComponent(instance)}`,
+    ),
 
-  getCronJobRuns: (name: string) =>
-    jsonFetch<CronJobRunsResponse>(`${BASE}/admin/cron/jobs/${encodeURIComponent(name)}/runs`),
+  getCronJobRuns: (instance: HermesInstance, name: string) =>
+    jsonFetch<CronJobRunsResponse>(
+      `${BASE}/admin/cron/jobs/${encodeURIComponent(name)}/runs?instance=${encodeURIComponent(instance)}`,
+    ),
 
   testProvider: (id: string) =>
     jsonFetch<ProviderTestResult>(`${BASE}/admin/llm-providers/${id}/test`, { method: "POST" }),
@@ -188,6 +226,25 @@ export const api = {
 
   listMcpTools: () => jsonFetch<McpTool[]>(`${BASE}/admin/mcp-tools`),
 
+  listSkills: (instance: HermesInstance) =>
+    jsonFetch<SkillInventory[]>(
+      `${BASE}/admin/skills?instance=${encodeURIComponent(instance)}`,
+    ),
+
+  listEditorialRuns: () => jsonFetch<EditorialRun[]>(`${BASE}/admin/editorial/runs`),
+
+  getEditorialRun: (id: string) =>
+    jsonFetch<EditorialRunDetail>(`${BASE}/admin/editorial/runs/${encodeURIComponent(id)}`),
+
+  listWorkspaceApprovals: () =>
+    jsonFetch<WorkspaceApproval[]>(`${BASE}/admin/workspace/approvals`),
+
+  decideWorkspaceApproval: (id: string, decision: "approve" | "deny", reason: string) =>
+    jsonFetch<WorkspaceApproval>(
+      `${BASE}/admin/workspace/approvals/${encodeURIComponent(id)}/${decision}`,
+      { method: "POST", body: JSON.stringify({ reason }) },
+    ),
+
   listPosts: (status?: string) =>
     jsonFetch<Post[]>(`${BASE}/admin/posts${status ? `?status=${status}` : ""}`),
 
@@ -199,15 +256,28 @@ export const api = {
   updatePost: (id: string, body: { text: string }) =>
     jsonFetch<Post>(`${BASE}/admin/posts/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
 
-  getSoul: () => jsonFetch<Soul>(`${BASE}/admin/soul`),
+  getSoul: (instance: HermesInstance) =>
+    jsonFetch<Soul>(`${BASE}/admin/soul?instance=${encodeURIComponent(instance)}`),
 
-  updateSoul: (content: string) =>
-    jsonFetch<Soul>(`${BASE}/admin/soul`, { method: "PUT", body: JSON.stringify({ content }) }),
+  updateSoul: (instance: HermesInstance, content: string) =>
+    jsonFetch<Soul>(`${BASE}/admin/soul?instance=${encodeURIComponent(instance)}`, {
+      method: "PUT",
+      body: JSON.stringify({ content }),
+    }),
 
-  listSoulVersions: () => jsonFetch<SoulVersionsResponse>(`${BASE}/admin/soul/versions`),
+  listSoulVersions: (instance: HermesInstance) =>
+    jsonFetch<SoulVersionsResponse>(
+      `${BASE}/admin/soul/versions?instance=${encodeURIComponent(instance)}`,
+    ),
 
-  getSoulVersion: (id: string) => jsonFetch<SoulVersionDetail>(`${BASE}/admin/soul/versions/${id}`),
+  getSoulVersion: (instance: HermesInstance, id: string) =>
+    jsonFetch<SoulVersionDetail>(
+      `${BASE}/admin/soul/versions/${id}?instance=${encodeURIComponent(instance)}`,
+    ),
 
-  revertSoul: (id: string) =>
-    jsonFetch<Soul>(`${BASE}/admin/soul/versions/${id}/revert`, { method: "POST" }),
+  revertSoul: (instance: HermesInstance, id: string) =>
+    jsonFetch<Soul>(
+      `${BASE}/admin/soul/versions/${id}/revert?instance=${encodeURIComponent(instance)}`,
+      { method: "POST" },
+    ),
 };
