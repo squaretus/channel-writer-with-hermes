@@ -51,6 +51,7 @@ async def publish(
         verdict = await event_dedup.check_event(
             session,
             source_message_ids=mids,
+            topics=topics or [],
             title=await _first_source_title(session, mids),
             summary=summary or "",
             hours=settings.event_dedup_window_hours,

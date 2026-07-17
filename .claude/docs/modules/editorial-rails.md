@@ -49,13 +49,17 @@ most reliable first:
 1. `same_source` — a source message already backs a published post (via `post_sources`). Deterministic.
 2. `same_url` — same canonical article. `research_sources.canonical_url()` collapses utm-params,
    `/amp/`, `www.`, fragments; meaningful query (article id) is preserved.
-3. PostgreSQL lexical candidate retrieval по `title + summary` за окно 72 часа.
-4. Qdrant/embedding rerank, если он доступен.
-5. Если смысловые слои недоступны или попали в серую зону → `unknown`; autonomous publish
+3. High-signal entity/topic overlap: не один общий тег, а минимум три совпавших нормализованных
+   термина события (`inkling`, `thinking-machines`, `tinker`, etc.).
+4. PostgreSQL lexical candidate retrieval по `title + summary` за окно 72 часа.
+5. Qdrant/embedding rerank, если он доступен: высокий score даёт duplicate, review-zone score даёт
+   `unknown`, а не ложный `clear`.
+6. Если смысловые слои недоступны или попали в серую зону → `unknown`; autonomous publish
    **fail-closed** с `blocked_dedup_unavailable`. Деградация никогда не маскируется как `clear`.
 
-**Tags decide nothing.** `check_event` does not accept `topics` even as a parameter — the old failure
-is structurally impossible, not merely discouraged. `topics` remain memory/search metadata.
+**Tags are not a topic filter.** A single broad overlap (`ai`, `google`, `open-source`) must never
+decide. `topics` are accepted only as event entities and only when several concrete terms agree; broad
+stopwords are ignored. The old `duplicate_topic` failure mode remains structurally excluded.
 
 После duplicate/unknown агент вправе взять другой действительно сильный кандидат либо явно завершить
 slot без поста. Рельса не требует «найти хоть что-нибудь» и не выталкивает его в off-topic.
