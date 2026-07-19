@@ -15,10 +15,10 @@ depends_on = None
 
 
 def upgrade() -> None:
-    op.drop_constraint("posts_editorial_run_id_key", "posts", type_="unique")
-    op.drop_constraint("posts_autopublish_key_key", "posts", type_="unique")
+    op.drop_constraint("uq_posts_editorial_run_id", "posts", type_="unique")
+    op.drop_constraint("uq_posts_autopublish_key", "posts", type_="unique")
 
 
 def downgrade() -> None:
-    op.create_unique_constraint("posts_autopublish_key_key", "posts", ["autopublish_key"])
-    op.create_unique_constraint("posts_editorial_run_id_key", "posts", ["editorial_run_id"])
+    op.create_unique_constraint("uq_posts_autopublish_key", "posts", ["autopublish_key"])
+    op.create_unique_constraint("uq_posts_editorial_run_id", "posts", ["editorial_run_id"])
