@@ -14,7 +14,7 @@ async def get_pending(limit: int = 5, offset: int = 0, query: str | None = None)
     ВАЖНО: смотри total_pending — это ВСЯ лента; без query показано окно limit/offset. Нужно больше —
     передай limit (1..30) и листай offset, не решай «новостей нет» по одному дефолтному вызову.
     text — превью 300 символов (text_truncated=true → полный текст через read_message(id)).
-    id новости → source_message_ids, media_path → media_path в save_draft/publish.
+    id новости → source_message_ids, media_path → media_path в publish_researched_post.
     Возвращает {news: [...], showing, total_pending, has_more}."""
     from app.services import news_search
     from app.telegram.normalize import is_ad

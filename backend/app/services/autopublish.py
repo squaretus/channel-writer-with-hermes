@@ -1,8 +1,7 @@
-"""Единая транзакционная граница проверки и автопубликации исследованного поста.
+"""Единая транзакционная граница автопубликации исследованного поста.
 
-Task 5 вводит публичный renderer источников; guarded-publish (идемпотентность, дедуп, отправка
-ботом, отметка статусов) добавляет Task 6. И ``approve_draft``, и автономная публикация обязаны
-слать РОВНО результат ``render_public_post`` — источники собираются одним путём."""
+Источники собираются одним путём через ``render_public_post``. Рельс минимум: единственный
+контент-блок — дедуп «тот же материал» (event_dedup). Тему, длину, структуру и стиль решает агент."""
 from __future__ import annotations
 
 import hashlib
@@ -11,12 +10,7 @@ from datetime import datetime, timezone
 from app.services import event_dedup
 from app.services.research_sources import render_source_footer
 
-# Ошибки, исправимые одним переписыванием текста; source/дубль — не исправимы rewrite'ом.
-# Длина/структура/каркас сюда больше не входят: они стали warnings (решает агент, см. post_style_lint).
-_REWRITABLE = {"broken_output", "broken_unicode", "non_russian_text", "over_telegram_limit"}
 
-# Проблемы самих квитанций read_url: лечатся перечитыванием источника, а не правкой текста.
-_REF_PROBLEMS = {"stale_ref", "unknown_ref", "invalid_ref"}
 def posting_configuration_error(
     *, autopublish_enabled: bool, bot_token: str, target_channel: str
 ) -> str | None:
@@ -26,13 +20,6 @@ def posting_configuration_error(
         return "постинг не настроен (нет tg_bot_token)"
     return None
 
-
-def evidence_failure_next_action(errors: list[dict], *, publish_attempts: int) -> str:
-    """Один раз разрешить исправить только механически неточную evidence-цитату."""
-    codes = {str(error.get("code") or "") for error in errors}
-    if codes == {"quote_not_in_snapshot"} and publish_attempts == 1:
-        return "repair_evidence_once"
-    return "stop_without_post"
 
 def render_public_post(text: str, sources: list[dict]) -> str:
     """Публичный текст поста = тело + компактная кликабельная строка источников."""
@@ -64,20 +51,17 @@ async def publish_researched(
     research_refs: list[str],
     summary: str,
     topics: list[str],
-    evidence: list[dict] | None = None,
+    evidence: list[dict] | None = None,  # принимается для совместимости, больше не проверяется
     media_path: str | None = None,
     image_ref: str | None = None,
     run_id: str | None = None,
     rationale: str = "",
 ) -> dict:
-    """Транзакционная граница автопубликации: разрешить источники, проверить рельсы/дубль, зарезервировать
+    """Транзакционная граница автопубликации: разрешить источники, проверить дубль, зарезервировать
     Post(publishing, autopublish_key), отправить РОВНО один публичный пост, отметить статусы. DM не шлём.
 
-    `run_id` — открытый редакционный проход (`editorial_feed`). Успешная публикация его закрывает,
-    поэтому второй пост за проход невозможен технически. Отказ проход НЕ закрывает: агент вправе
-    взять следующего кандидата."""
-    from sqlalchemy.exc import IntegrityError
-
+    `run_id` — открытый редакционный проход (`editorial_feed`). Успешная публикация его закрывает.
+    Единственный контент-блок — дубль того же материала (event_dedup)."""
     from app.config import settings
     from app.database import SessionLocal
     from app.mcp.helpers import (
@@ -93,7 +77,6 @@ async def publish_researched(
     from app.services.editorial_control import editorial_enabled
     from app.services import messages as messages_svc
     from app.services import posts as posts_svc
-    from app.services.post_style_lint import validate_autopost
     from app.services.research_sources import resolve_research_refs
     from app.telegram.normalize import strip_for_channel
 
@@ -119,20 +102,21 @@ async def publish_researched(
     mids = _parse_source_ids(None, source_message_ids)
 
     async with SessionLocal() as session:
-        run = await editorial_runs.get_open_run(session, run_id) if run_id else None
+        # run нужен только как запись прохода для экрана «Прогоны». Закрытый проход больше НЕ блокирует
+        # (один пост в час держит крон, а не БД): второй идентичный пост отсечёт дедуп по posted.
+        run = await editorial_runs.run_by_id(session, run_id) if run_id else None
         if run is None:
             return {
                 "ok": False,
-                "error": ("проход не найден или уже закрыт — за один проход публикуется один пост"
-                          if run_id else "нужен run_id: начни проход с editorial_feed"),
+                "error": "нужен run_id: начни проход с editorial_feed",
                 "next_action": "stop_without_post",
-                "outcome": "run_closed",
+                "outcome": "no_run",
             }
         await editorial_runs.record_attempt(session, run, message_ids=mids, rationale=rationale)
 
     async def _reject(outcome: str, payload: dict) -> dict:
         async with SessionLocal() as session:
-            r = await editorial_runs.get_open_run(session, run_id)
+            r = await editorial_runs.run_by_id(session, run_id)
             if r is not None:
                 await editorial_runs.record_rejection(session, r, outcome=outcome,
                                                       detail=str(payload.get("error", ""))[:500])
@@ -186,10 +170,6 @@ async def publish_researched(
             hours=settings.event_dedup_window_hours,
             ranker=event_dedup.live_ranker(session, "editorial"),
         )
-        from app.services.editorial_evidence import load_receipts, validate_evidence_items
-
-        receipts = await load_receipts(session, research_refs or [])
-        evidence_result = validate_evidence_items(evidence or [], receipts)
 
     async with SessionLocal() as session:
         await editorial_runs.record_dedup(session, run_id, verdict.status)
@@ -199,76 +179,10 @@ async def publish_researched(
         media_path = next((s["media_path"] for s in sources if s.get("media_path")), None)
     media_path = await _resolve_media_path(mids, media_path)
 
-    # Квитанции read_url живут 24ч. Протухшие/неизвестные refs НЕЛЬЗЯ ронять в общий gate: там они
-    # выглядели как «менее двух внешних доменов» + stop_without_post, и агент бросал хорошую тему
-    # вместо перечитывания URL. Причина отказа должна называться своим именем.
-    ref_errors = [e for e in refs_result.errors if e.get("code") in _REF_PROBLEMS]
-    if ref_errors and len(sources) < 2:
-        return await _reject("stale_research", {
-            "ok": False,
-            "errors": ref_errors,
-            "next_action": "reread_sources",
-            "outcome": "stale_research",
-        })
-
-    validation = validate_autopost(
-        body, sources,
-        min_chars=settings.tg_autopublish_min_chars,
-        max_chars=settings.tg_autopublish_max_chars,
-        require_two_domains=settings.tg_autopublish_require_two_domains,
-    )
-    if not validation.ok:
-        codes = {e["code"] for e in validation.errors}
-        next_action = "rewrite_once" if codes <= _REWRITABLE else "stop_without_post"
-        outcome = "insufficient_sources" if (codes & {"insufficient_source_domains", "telegram_source"}) else "quality_gate_failed"
-        return await _reject(outcome, {
-            "ok": False, "errors": validation.errors, "next_action": next_action, "outcome": outcome,
-        })
-
-    if not evidence_result.ok:
-        next_action = evidence_failure_next_action(
-            evidence_result.errors,
-            publish_attempts=run.publish_attempts or 0,
-        )
-        return await _reject("insufficient_evidence", {
-            "ok": False,
-            "errors": evidence_result.errors,
-            "next_action": next_action,
-            "outcome": "insufficient_evidence",
-        })
-
-    from app.services.editorial_fact_rails import validate_release_status
-
-    release_status_errors = validate_release_status(body, evidence_result.evidence)
-    if release_status_errors:
-        return await _reject("status_mismatch", {
-            "ok": False,
-            "errors": release_status_errors,
-            "next_action": "rewrite_once",
-            "outcome": "status_mismatch",
-        })
-
-    async with SessionLocal() as session:
-        r = await editorial_runs.get_open_run(session, run_id)
-        if r is not None:
-            await editorial_runs.record_evidence(
-                session, r, evidence=evidence_result.evidence
-            )
-
-    if verdict.unknown:
-        return await _reject("blocked_dedup_unavailable", {
-            "ok": False,
-            "error": "семантический дедуп недоступен или неоднозначен",
-            "next_action": "stop_without_post",
-            "outcome": "blocked_dedup_unavailable",
-            "reason": verdict.reason,
-            "similarity": verdict.similarity,
-        })
-
     if verdict.duplicate:
         return await _reject("duplicate_event", {
             "ok": False,
-            "error": f"этот инфоповод уже опубликован ({event_dedup.REASON_LABELS[verdict.reason]})",
+            "error": f"этот материал уже опубликован ({event_dedup.REASON_LABELS[verdict.reason]})",
             "next_action": "stop_without_post",
             "outcome": "duplicate_event",
             "reason": verdict.reason,
@@ -278,10 +192,10 @@ async def publish_researched(
         })
 
     if not settings.tg_autopublish_enabled:
-        # Shadow: выбор/research/рельсы отработали, но пост в канал НЕ уходит. next_action обязателен —
-        # без него ok=True читается как «опубликовано», и агент шёл дальше как ни в чём не бывало.
+        # Shadow: выбор/research/дедуп отработали, но пост в канал НЕ уходит. next_action обязателен —
+        # без него ok=True читается как «опубликовано».
         async with SessionLocal() as session:
-            r = await editorial_runs.get_open_run(session, run_id)
+            r = await editorial_runs.run_by_id(session, run_id)
             if r is not None:
                 r.shadow_preview_text = body
                 r.shadow_preview_sources = sources
@@ -294,7 +208,6 @@ async def publish_researched(
             "outcome": "shadow_would_publish",
             "shadow": True,
             "next_action": "stop_without_post",
-            "warnings": [w["code"] for w in validation.warnings],
             "note": "TG_AUTOPUBLISH_ENABLED=false — пост не отправлен (shadow)",
             "image_ref": image_ref,
         }
@@ -302,22 +215,15 @@ async def publish_researched(
     key = _autopublish_key(body, [s["url"] for s in sources])
     public_text = render_public_post(body, sources)
 
-    # зарезервировать пост под ключ ДО внешнего вызова (идемпотентность через unique-constraint)
-    try:
-        async with SessionLocal() as session:
-            post = await posts_svc.create_post(
-                session, text=body, target=channel, status="publishing",
-                message_ids=mids, summary=summary, topics=topics,
-                research_sources=sources, autopublish_key=key,
-                research_evidence=evidence_result.evidence,
-                editorial_run_id=run.id,
-            )
-        post_id = post.id
-    except IntegrityError:
-        return await _reject("slot_already_reserved", {
-            "ok": False, "error": "для этого часового slot уже зарезервирован пост",
-            "next_action": "stop_without_post", "outcome": "slot_already_reserved",
-        })
+    # создать строку поста ДО отправки (status=publishing), чтобы факт публикации не потерять
+    async with SessionLocal() as session:
+        post = await posts_svc.create_post(
+            session, text=body, target=channel, status="publishing",
+            message_ids=mids, summary=summary, topics=topics,
+            research_sources=sources, autopublish_key=key,
+            editorial_run_id=run.id,
+        )
+    post_id = post.id
 
     try:
         sent = await _send_to_channel(public_text, media_path)
@@ -343,14 +249,13 @@ async def publish_researched(
         "url": _channel_post_url(channel, sent.main_id),
         "external_id": sent.main_id,
         "has_media": sent.photo_id is not None,
-        "warnings": [w["code"] for w in validation.warnings],
     }
     try:
         async with SessionLocal() as session:
             p = await session.get(Post, post_id)
             p.status = "posted"
-            # posted_at = момент выхода в канал, а не резервирования строки (server_default ставил
-            # его до отправки). По нему фильтруют recent_posts и окно event-дедупа.
+            # posted_at = момент выхода в канал, а не резервирования строки. По нему фильтруют
+            # recent_posts и окно event-дедупа.
             p.posted_at = datetime.now(timezone.utc)
             p.external_id = sent.main_id
             p.photo_external_id = sent.photo_id
@@ -368,8 +273,7 @@ async def publish_researched(
     except Exception as e:  # noqa: BLE001 — пост УЖЕ в канале: факт не теряем, ключ не переиспользуем
         print(f"[autopublish] пост отправлен, но фиксация в БД не удалась: {e}")
         result["warning"] = f"пост опубликован, но не дописан в БД: {e}"
-    # Пост вышел → проход закрыт. Это и есть рельса «один пост за проход»: следующий вызов с тем же
-    # run_id получит run_closed. Закрываем ДАЖЕ если фиксация поста в БД сорвалась — в канале он уже есть.
+    # Пост вышел → проход закрыт. Закрываем ДАЖЕ если фиксация поста в БД сорвалась — в канале он есть.
     try:
         async with SessionLocal() as session:
             r = await session.get(EditorialRun, run.id)

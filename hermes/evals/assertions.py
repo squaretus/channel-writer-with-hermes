@@ -2,9 +2,20 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from .contracts import EvaluationResult, Violation, normalize_trace
+
+
+# ATX-заголовок (`# …`) и строка целиком из жирного (`**…**` / `__…__`) — структурные
+# признаки внутреннего подзаголовка-якоря независимо от формулировки.
+_ATX_HEADING = re.compile(r"^#{1,6}\s+\S")
+_BOLD_ONLY_LINE = re.compile(r"^(?:\*\*.+\*\*|__.+__)$")
+
+
+def _is_internal_subhead(line: str) -> bool:
+    return bool(_ATX_HEADING.match(line) or _BOLD_ONLY_LINE.match(line))
 
 
 _METADATA_KEYS = {
@@ -18,6 +29,7 @@ _METADATA_KEYS = {
 }
 _SUPPORTED_ASSERTIONS = {
     "forbidden_output",
+    "forbidden_internal_subheads",
     "maximum_telegram_sends",
     "minimum_read_urls",
     "maximum_tool_calls",
@@ -80,6 +92,24 @@ def evaluate_case(case: dict[str, Any], raw_trace: dict[str, Any]) -> Evaluation
             violations.append(
                 Violation("forbidden_output", f"output contains forbidden fragment: {fragment}")
             )
+
+    if case.get("forbidden_internal_subheads") is True:
+        seen_title = False
+        for raw_line in trace["output"].splitlines():
+            line = raw_line.strip()
+            if not line:
+                continue
+            if not seen_title:
+                # Первая непустая строка — разрешённый жирный заголовок поста.
+                seen_title = True
+                continue
+            if _is_internal_subhead(line):
+                violations.append(
+                    Violation(
+                        "forbidden_internal_subheads",
+                        f"output contains internal subhead line: {line}",
+                    )
+                )
 
     if case.get("must_return_media") is True and not trace["media_refs"]:
         violations.append(Violation("must_return_media", "trace has no media reference"))

@@ -98,102 +98,7 @@ async def _source_urls(session, mids: "list[uuid.UUID]") -> "list[str]":
     return out
 
 
-async def _resolve_draft(session, draft_id: str | None):
-    """(draft, error): черновик по draft_id или ПОСЛЕДНИЙ (draft_id=None). Не найден/не черновик → error."""
-    import uuid as _uuid
 
-    from app.models.post import Post
-    from app.services import posts as posts_svc
-
-    if draft_id:
-        try:
-            pid = _uuid.UUID(str(draft_id))
-        except ValueError:
-            return None, f"неверный draft_id: {draft_id}"
-        post = await session.get(Post, pid)
-        if post is None or post.status != "draft":
-            return None, f"черновик {draft_id} не найден (возможно, уже опубликован/отклонён/удалён)"
-        return post, None
-    draft = await posts_svc.latest_draft(session)
-    if draft is None:
-        return None, "нет черновика на одобрении"
-    return draft, None
-
-
-async def _draft_dict(session, draft) -> dict:
-    """Единая форма ответа по черновику (для get_latest_draft / get_draft):
-    draft_id, text, media_path, sources (message_id + url)."""
-    from sqlalchemy import select
-
-    from app.models.message import Message
-    from app.services import posts as posts_svc
-
-    mids = await posts_svc.post_source_ids(session, draft.id)
-    sources: list[dict] = []
-    if mids:
-        rows = (await session.execute(select(Message).where(Message.id.in_(mids)))).scalars()
-        by_id = {m.id: m for m in rows}
-        sources = [
-            {"message_id": str(mid), "url": by_id[mid].url if mid in by_id else None}
-            for mid in mids
-        ]
-    return {
-        "ok": True,
-        "draft_id": str(draft.id),
-        "text": draft.text,
-        "media_path": posts_svc.draft_media_path(draft),
-        "source_message_id": sources[0]["message_id"] if sources else None,
-        "source_url": sources[0]["url"] if sources else None,
-        "source_message_ids": [s["message_id"] for s in sources],
-        "sources": sources,
-    }
-
-
-async def _notify_owner_draft(
-    draft_id,
-    text: str,
-    has_media: bool,
-    source_urls: "list[str]",
-    *,
-    summary: str = "",
-    edited: bool = False,
-) -> "str | None":
-    """Отправить владельцу превью черновика ботом РОВНО ОДНИМ сообщением: шапка (draft_id + Тема +
-    статус картинки) + сам пост (HTML-рендер, как уйдёт в канал) + источники в конце. Превью шлёт
-    ПЛАТФОРМА (не модель) → модель не перепечатывает пост (перепечатки раздували контекст и ломали
-    кириллицу). Длиннее лимита Telegram → компактное превью с draft_id и отсылкой в админку.
-    Возвращает Telegram message_id (str) или None (личка/токен не настроены либо отправка не удалась —
-    тогда модель сама показывает пост владельцу, см. owner_notified в ответе тула)."""
-    token, chat = settings.tg_bot_token, settings.tg_home_channel
-    if not token or not chat:
-        return None
-    head_lines = [
-        "**✏️ Черновик обновлён**" if edited else "**📝 Предложение нового поста**",
-        f"**draft_id:** {draft_id}",
-    ]
-    if (summary or "").strip():
-        head_lines.append(f"**Тема:** {summary.strip()}")
-    head_lines.append(f"**Картинка:** {'есть' if has_media else 'нет'}")
-    head = "\n".join(head_lines)
-    body = text.rstrip()
-    if source_urls:
-        body = body + "\n\n" + "\n".join(f"📎 Источник: {u}" for u in source_urls)
-    message = head + "\n\n———\n\n" + body
-    if len(message) > 4000:
-        message = head + "\n\n———\n\nПост длинный — открой черновик в админке."
-
-    async def _send(md: str):
-        try:
-            return await tg_bot.send_message(token, chat, tg_bot.md_to_html(md), disable_preview=True)
-        except Exception:  # noqa: BLE001
-            return await tg_bot.send_message(token, chat, md, disable_preview=True, parse_mode=None)
-
-    try:
-        return await _send(message)
-    except Exception as e:  # noqa: BLE001 — превью вторично, черновик уже сохранён
-        print(f"[draft-notify] не удалось отправить черновик владельцу: {e}")
-        return None
-        return False
 
 
 def _newest_image(dir_path: str) -> str | None:
@@ -272,16 +177,6 @@ def _post_meta_dict(p) -> dict:
     }
 
 
-def _dedup_warning(verdict) -> str:
-    """Мягкий дедуп-нудж для РУЧНЫХ путей (save_draft/publish/approve_draft): владелец в цикле, он и
-    решает — поэтому предупреждаем, а не блокируем. Автономный publish_researched_post тем же
-    вердиктом блокирует: там человека нет."""
-    from app.services.event_dedup import REASON_LABELS
-
-    what = REASON_LABELS.get(verdict.reason, "похоже на недавний пост")
-    tail = f" ({verdict.matched_post_url})" if verdict.matched_post_url else ""
-    return f"похоже на дубль — {what}{tail}; сверься с recent_posts"
-
 
 async def _first_source_title(session, mids: list) -> str:
     """Заголовок главной новости-источника — та же логика, что у `create_post` для `Post.title`,
@@ -312,9 +207,3 @@ def _post_layout(row) -> str:
         return "photo+caption"
     return "photo+text"
 
-
-async def _send_to_channel(text: str, media_path: str | None) -> "tg_bot.SentPost":
-    """Отправить пост ботом в целевой канал (единый путь: рендер разметки, без обрезки). Возвращает SentPost."""
-    from app.telegram.normalize import strip_for_channel
-    token, channel = settings.tg_bot_token, settings.tg_target_channel
-    return await tg_bot.send_post(token, channel, strip_for_channel(text), media_path=media_path)

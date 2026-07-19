@@ -5,8 +5,7 @@
 успешная публикация закрывает run — второй пост в том же проходе технически невозможен.
 
 Отказ run НЕ закрывает: агент вправе взять другого кандидата (16.07.2026 он перебрал четырёх за
-проход — это нормальная редакторская работа). Ограничивает только `MAX_PUBLISH_ATTEMPTS` — рельса
-против разгона, не редакционное решение.
+проход — это нормальная редакторская работа). Лимита попыток нет: темп держит крон (раз в час).
 """
 from __future__ import annotations
 
@@ -20,9 +19,6 @@ from uuid6 import uuid7
 
 from app.models.editorial_run import OPEN_STATES, EditorialRun
 
-# Сколько попыток публикации допускаем в одном проходе. Каждая — это research + текст; больше пяти
-# означает, что агент застрял, а не выбирает.
-MAX_PUBLISH_ATTEMPTS = 5
 # Проход, забытый открытым (упал контейнер, модель молча вышла), не должен блокировать следующий.
 _STALE_AFTER = timedelta(hours=2)
 
@@ -140,12 +136,9 @@ async def record_attempt(session: AsyncSession, run: EditorialRun, *, message_id
 
 async def record_rejection(session: AsyncSession, run: EditorialRun, *, outcome: str,
                            detail: str = "") -> None:
-    """Отказ по кандидату. Run остаётся ОТКРЫТЫМ — агент может взять следующего."""
+    """Мягкий лог причины отказа по кандидату. Run остаётся ОТКРЫТЫМ — агент может взять следующего;
+    лимита попыток нет (крон раз в час сам держит темп)."""
     run.rejections = list(run.rejections or []) + [{"outcome": outcome, "detail": detail}]
-    if (run.publish_attempts or 0) >= MAX_PUBLISH_ATTEMPTS:
-        run.status = "closed"
-        run.outcome = "attempts_exhausted"
-        run.closed_at = _now()
     await session.commit()
 
 
@@ -206,8 +199,12 @@ async def recent_runs(
     return list((await session.execute(q)).scalars().all())
 
 
-async def run_by_id(session: AsyncSession, run_id: uuid.UUID) -> EditorialRun | None:
-    return await session.get(EditorialRun, run_id)
+async def run_by_id(session: AsyncSession, run_id: str | uuid.UUID) -> EditorialRun | None:
+    try:
+        rid = run_id if isinstance(run_id, uuid.UUID) else uuid.UUID(str(run_id))
+    except (ValueError, TypeError):
+        return None
+    return await session.get(EditorialRun, rid)
 
 
 async def run_output(session: AsyncSession, run: EditorialRun, *, detail: bool) -> dict:

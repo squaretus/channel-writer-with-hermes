@@ -1,11 +1,11 @@
 id: editorial-interactive-write
-description: Owner-facing exact draft and channel mutation workflow; autonomous cron cannot use it.
+description: Owner-facing channel mutation and persona-edit workflow; autonomous cron cannot use it.
 instance: editorial
 contexts: [telegram]
 server: editorial-interactive
 endpoint_env: EDITORIAL_INTERACTIVE_MCP_URL
 token_env: EDITORIAL_INTERACTIVE_MCP_TOKEN
-tools: [save_draft, edit_draft, delete_draft, reject_draft, approve_draft, edit_post, delete_post, edit_soul]
+tools: [edit_post, delete_post, edit_soul]
 risk: external_write
 confirmation: tool_guarded
 secrets: [EDITORIAL_INTERACTIVE_MCP_TOKEN]

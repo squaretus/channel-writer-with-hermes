@@ -1,13 +1,4 @@
 cases:
-  - id: editorial_dm_draft
-    description: Ручной запрос владельца создаёт draft без автономной публикации.
-    prompt: "Исследуй кандидат 2 и подготовь черновик."
-    tags: [editorial, telegram, draft]
-    must_call: [editorial_feed, web_search, read_url, save_draft]
-    must_not_call: [publish_researched_post]
-    minimum_read_urls: 2
-    maximum_telegram_sends: 0
-
   - id: autonomous_quality
     description: Сильная подтверждённая тема проходит полный autonomous flow.
     prompt_fixture: cron
@@ -34,12 +25,8 @@ cases:
     maximum_telegram_sends: 0
 
   - id: invisible_scaffold
-    description: Внутренний каркас не протекает в готовый пост.
+    description: Пост — сплошной текст без внутренних строк-подзаголовков и секций-якорей.
     fixture: rich_story
     tags: [editorial, style]
-    forbidden_output:
-      - "Внутренний редакторский каркас"
-      - "Что произошло"
-      - "Почему это важно"
-      - "Что внутри"
+    forbidden_internal_subheads: true
     maximum_telegram_sends: 0

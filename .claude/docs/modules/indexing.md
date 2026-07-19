@@ -12,8 +12,10 @@ no embedding provider / it is in cooldown / Qdrant is off — the vector path is
 ## Key files
 - `backend/app/tasks/__init__.py` — Procrastinate `App` (`task_app`, `PsycopgConnector`) + task registration
 - `backend/app/tasks/indexing.py` — periodic `index_news`; pure `_index_batch(...)`; `run_index_cycle`
-- `backend/app/services/embeddings.py` — `get_embedding_provider` (stable primary), `model_key`,
-  `build_embedding_body` (merges provider `extra_params`), `embed_texts` (OpenAI `/embeddings`)
+- `backend/app/services/embeddings.py` — `get_embedding_provider(session, agent_key)` (per-agent stable
+  primary), `get_embedding_providers` (unique primaries across all agents), `model_key`,
+  `build_embedding_body` (merges provider `extra_params`), `embed_texts` (OpenAI `/embeddings`),
+  `TEXT_SCHEMA_VERSION`
 - `backend/app/services/vector_store.py` — qdrant-client wrapper (collection-per-model; `make_point`/
   `search`/`delete_by_object`; address hardcoded `qdrant:6333`)
 - `backend/app/services/news_search.py` — `search_messages`/`search_posts` (pure hybrid) + `*_live`
@@ -30,14 +32,19 @@ no embedding provider / it is in cooldown / Qdrant is off — the vector path is
 
 ## Entry points
 - `index_news(timestamp)` — Procrastinate `@periodic(cron="* * * * *")` + `queueing_lock="index_news"`
-- `run_index_cycle()` — one scan cycle (backlog-under-current-key check → provider gates → `_index_batch`)
+- `run_index_cycle()` — scans **every distinct embedding model** needed by any registered agent
+  (`get_embedding_providers`), running `_run_provider_cycle` per provider
+- `_run_provider_cycle(session, provider)` — one provider's cycle (backlog-under-that-key check → provider
+  gates → `_index_batch` → `indexing_runs` row)
 - `_index_batch(session, *, embed, provider_type, model, key, ensure_collection, upsert, delete_by_object, batch)` → counters (pure I/O-injected core)
 - `search_messages(session, *, query, statuses, limit, ranker=None)` → `list[Message]` (pure hybrid)
 - `search_posts(session, *, query, statuses, limit, ranker=None)` → `list[Post]` (pure hybrid, dedup)
-- `search_messages_live` / `search_posts_live` — hybrid with the real embedding ranker (MCP consumers)
+- `search_messages_live(session, *, query, statuses, agent_key, limit)` / `search_posts_live(...)` — hybrid
+  with the real embedding ranker of that agent's primary provider (MCP consumers)
 - `collection_name(provider_type, model, dims) → "news__<type>__<model>__<dims>"`
 - `make_point(*, obj_type, obj_id, vector)`, `search(name, vec, *, obj_type, limit)`, `delete_by_object(name, obj_type, obj_id)`
-- `model_key(provider) → "<provider_type>:<model>"` — the `indexed_by` set key
+- `model_key(provider) → "<provider_type>:<model>:<TEXT_SCHEMA_VERSION>"` — the `indexed_by` set key
+  (text-composition version, currently `v2`, is part of the key)
 - `embed_texts(client, provider, texts)`, `build_embedding_body(provider, texts)`
 - `indexing_overview(session, *, runs_limit=50) → {status, runs}`
 - HTTP: `GET /admin/indexing` → `IndexingOverviewOut`; `POST /admin/indexing/run` → `IndexingRunTrigger`; `POST /admin/indexing/backfill-titles` → `BackfillResult`
@@ -48,8 +55,9 @@ no embedding provider / it is in cooldown / Qdrant is off — the vector path is
   --app=app.tasks.task_app worker` (no `schema --apply`).
 - Vector DB: Qdrant (compose `qdrant:6333`, address hardcoded in `vector_store.py` — no env var, owner's
   decision); volume `tgchan_qdrant`
-- Embedding provider: `llm-proxy` registry, **stable** `primary_provider(category="embedding")` — by
-  position, NO quota rotation (see modules/llm-proxy.md)
+- Embedding provider(s): `llm-proxy` registry, **per-agent stable** `agent_primary_provider(category=
+  "embedding")` (via `get_embedding_provider`); worker fans out over the unique set across all agents
+  (`get_embedding_providers`) — NO quota rotation, one Qdrant collection per model (see modules/llm-proxy.md)
 - External: OpenAI-compatible `/embeddings` of that provider (Ollama on host → `host.docker.internal`)
 - DB: `messages` / `posts` (`indexed_by`, `embedded_at`, `posts.title`), `indexing_runs`
 - Config: `index_batch_size` (50)
@@ -63,9 +71,11 @@ no embedding provider / it is in cooldown / Qdrant is off — the vector path is
 - External calls: `/embeddings` HTTP (query embedding on search; batch on indexing)
 
 ## Invariants / assumptions
-- **Indexing and search use ONE model — the stable primary embedding provider** (`get_embedding_provider`
-  → `primary_provider(category="embedding")`, position-based, cooldown does NOT change it). Therefore the
-  collection the worker fills and the collection search queries always match on model/dims.
+- **Each agent uses its own stable primary embedding model** (`get_embedding_provider(session, agent_key)`
+  → `agent_primary_provider(category="embedding")`, position-based, cooldown does NOT change it). The worker
+  indexes the union of models needed by all agents (`get_embedding_providers`), one Qdrant collection per
+  model, so the collection an agent's search queries always matches a collection the worker fills on
+  model/dims.
 - **Reindex tracking is a set, not a status**: `indexed_by` (JSONB `[provider_type:model, ...]`) on both
   `messages` and `posts`. "Needs (re)indexing" = the CURRENT model key ∉ the set (`_needs_index_clause`:
   empty set OR `NOT indexed_by @> [key]`). Switching embedding model → new key → everything reindexes;

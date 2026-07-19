@@ -1,11 +1,11 @@
 id: editorial-interactive-read
-description: Editorial feed, research, draft inspection and persona reading in owner DM/API contexts.
+description: Editorial feed, research, post inspection and persona reading in owner DM/API contexts.
 instance: editorial
 contexts: [telegram]
 server: editorial-interactive
 endpoint_env: EDITORIAL_INTERACTIVE_MCP_URL
 token_env: EDITORIAL_INTERACTIVE_MCP_TOKEN
-tools: [editorial_feed, get_pending, get_archive, get_posted, recent_posts, find_posts, get_post_info, read_message, web_search, read_url, get_draft, get_latest_draft, latest_owner_image, read_soul]
+tools: [editorial_feed, get_pending, get_archive, get_posted, recent_posts, find_posts, get_post_info, read_message, web_search, read_url, latest_owner_image, read_soul]
 risk: internal_control
 confirmation: never
 secrets: [EDITORIAL_INTERACTIVE_MCP_TOKEN]

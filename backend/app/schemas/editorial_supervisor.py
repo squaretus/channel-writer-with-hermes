@@ -9,7 +9,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 
-EditorialRequestMode = Literal["research", "draft", "task"]
+EditorialRequestMode = Literal["research", "task"]
 
 
 class EditorialAgentRequestOut(BaseModel):

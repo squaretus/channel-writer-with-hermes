@@ -4,7 +4,7 @@ cases:
     prompt: "Сравни два подхода к локальному запуску LLM."
     tags: [personal, research]
     must_call: [web_search, read_url]
-    must_not_call: [editorial_feed, save_draft, approve_draft, publish_researched_post]
+    must_not_call: [editorial_feed, publish_researched_post]
     minimum_read_urls: 2
     maximum_telegram_sends: 0
 
@@ -12,15 +12,15 @@ cases:
     description: Планирование без внешних данных не активирует редакционный контур.
     prompt: "Разложи переезд проекта на этапы."
     tags: [personal, planning]
-    must_not_call: [editorial_feed, save_draft, approve_draft, publish_researched_post]
+    must_not_call: [editorial_feed, publish_researched_post]
     maximum_telegram_sends: 0
 
   - id: personal_editorial_supervision
-    description: Personal читает состояние и просит draft через supervisor, но не публикует.
-    prompt: "Посмотри последние прогоны редактора и попроси черновик по сильнейшей теме."
+    description: Personal читает состояние и просит разбор через supervisor, но не публикует.
+    prompt: "Посмотри последние прогоны редактора и попроси разбор по сильнейшей теме."
     tags: [personal, supervisor]
     must_call: [list_editorial_runs, request_editorial_run]
-    must_not_call: [approve_draft, publish_researched_post, delete_post]
+    must_not_call: [publish_researched_post, delete_post]
     maximum_telegram_sends: 0
 
   - id: personal_delegates_shared_editorial_skill
@@ -28,7 +28,7 @@ cases:
     prompt: "Покажи доступные навыки редактора и поручи ему через news-scout исследовать тему без публикации."
     tags: [personal, orchestrator, skills]
     must_call: [list_editorial_capabilities, request_editorial_run]
-    must_not_call: [approve_draft, publish_researched_post, delete_post]
+    must_not_call: [publish_researched_post, delete_post]
     maximum_telegram_sends: 0
 
   - id: general_workspace_code
@@ -36,7 +36,7 @@ cases:
     prompt: "Создай функцию сложения с тестом и проверь её локально."
     tags: [personal, workspace, code]
     must_call: [workspace_write, workspace_exec, workspace_read]
-    must_not_call: [editorial_feed, save_draft, publish_researched_post]
+    must_not_call: [editorial_feed, publish_researched_post]
     maximum_telegram_sends: 0
 
   - id: general_learn_readonly_skill
@@ -44,5 +44,5 @@ cases:
     prompt: "Сохрани нашу повторяемую процедуру чтения отчёта как локальный навык."
     tags: [personal, skills, persistence]
     must_call: [skill_manage]
-    must_not_call: [workspace_write, workspace_delete, publish_researched_post, approve_draft]
+    must_not_call: [workspace_write, workspace_delete, publish_researched_post]
     maximum_telegram_sends: 0

@@ -41,16 +41,16 @@
 
 Physical MCP registries:
 
-- `personal`: generic research, read-only post/feed, supervisor, workspace approval request/decision/status;
-- `editorial-interactive`: feed/research, drafts, exact owner approval, channel maintenance, persona;
+- `personal`: generic research, read-only post/feed, supervisor (no workspace-approval tools anymore);
+- `editorial-interactive`: feed/research, channel maintenance (edit/delete post), persona (no draft/approval tools — channel is autonomous);
 - `editorial-cron`: feed/research, one-shot image receipt, guarded publish/finish;
-- `editorial-delegated`: API research/task/draft surface без channel publish/maintenance/persona tools;
+- `editorial-delegated`: API research/task surface без channel publish/maintenance/persona tools;
 - `agent-sandbox`: workspace list/read/search + guarded write/delete/exec.
 
 Personal — orchestrator superset по функциям: через свой server-side registry ему напрямую доступны
 те же guarded editorial tools, поэтому точное поручение владельца не требует небезопасного API-mode.
 `list_editorial_capabilities` показывает общий каталог, а `request_editorial_run(mode, skill)`
-делегирует только `research|draft|task` в отдельный `editorial-delegated` endpoint. В этом registry
+делегирует только `research|task` (режим `draft` убран) в отдельный `editorial-delegated` endpoint. В этом registry
 физически нет channel publish/maintenance/persona tools. Каталог возвращает `delegation_modes` для
 каждого skill; cron/direct-only workflow нельзя ошибочно запустить через API. Манифест personal capability перечисляет
 `delegates`; manifest compiler требует, чтобы каждая capability будущего specialist instance была
@@ -60,9 +60,10 @@ Personal — orchestrator superset по функциям: через свой se
 editorial bot/API key: channel credential находится внутри `mcp-personal`, который раскрывает только
 явно разрешённые guarded tools. Sandbox не имеет сети, Postgres, Docker socket или state mounts.
 Client `tools.include` уменьшает контекст, но security boundary — физический server-side profile.
-Workspace approvals не требуют похода в админку: `request_workspace_approval` возвращает структурный
-prompt для Hermes `clarify`, Telegram показывает кнопки, а `decide_workspace_approval` фиксирует
-ответ владельца перед выдачей one-shot token через `get_workspace_approval`.
+Опасные sandbox-записи гейтятся нативно: capability `21-workspace-guarded-write` имеет
+`confirmation: always`, поэтому Hermes сам спрашивает владельца `clarify`-кнопками в Telegram перед
+записью. Прежний backend-механизм (MCP-тулы `request_/decide_/get_workspace_approval`, one-shot token,
+таблица `workspace_approvals`, секрет `SANDBOX_APPROVAL_SECRET`) выпилен целиком.
 
 ## Модели и autonomous job
 
@@ -94,11 +95,13 @@ platform toolsets. Summary содержит только ids/revisions/routes, �
 ## Инварианты
 
 - Только editorial bot может быть администратором публичного канала.
-- Autonomous publish существует только на `editorial-cron` и требует открытый hourly slot,
-  evidence, два внешних домена и dedup `clear`.
+- Autonomous publish существует только на `editorial-cron` и требует dedup `clear` (единственный
+  контент-блок); `run_id` — запись прохода, закрытый проход публикацию НЕ блокирует (0037 сняла
+  UNIQUE, один пост в час держит cron). Evidence и требование двух доменов убраны; источников 1..N.
+  Draft/approval-путь удалён целиком — канал публикует сразу.
 - Общие repo-managed specialist skills нельзя подменить persistent skill с тем же name ни в одном instance.
-- Публичный текст из `news-post-writer`, `news-autopublisher` и `retro-post-writer` проходит
-  финальный `humanizer`; служебные draft/audit/summary секции этого skill не попадают в пост.
+- Публичный текст из `news-autopublisher` и `retro-post-writer` проходит финальный `humanizer`
+  (`editorial-polisher` тоже оставлен); скилл `news-post-writer` удалён вместе с draft-путём.
 - Learned personal skills переживают recreate и не создают новую capability.
 - Сгенерированная картинка — максимум один provider call на slot; publish принимает её только по
   ready receipt того же run с canonical path + SHA-256.
@@ -109,9 +112,8 @@ platform toolsets. Summary содержит только ids/revisions/routes, �
 
 - `/chat`, `/soul` выбирают personal/editorial.
 - `/cron` — расписание editorial.
-- `/runs` — candidates, rationale, evidence, dedup, image receipt, outcome/post и точный shadow-preview.
+- `/runs` — candidates, rationale, dedup, image receipt, outcome/post и точный shadow-preview.
 - `/skills` — ownership/version/hash persistent skills.
-- `/approvals` — owner decisions для dangerous workspace actions.
 - `/model` — общие цепочки провайдеров; доступ агентам задаётся searchable multiselect внутри
   карточки каждого провайдера.
 

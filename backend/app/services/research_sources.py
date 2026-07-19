@@ -15,7 +15,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.telegram.normalize import is_telegram_url
 
-_MAX_SOURCES = 3
 _MAX_TITLE = 120
 _REF_MAX_AGE = timedelta(hours=24)
 
@@ -68,7 +67,8 @@ def canonical_url(url: str) -> str:
 
 
 def normalize_sources(raw: list[dict]) -> NormalizeResult:
-    """Оставить не более трёх валидных публичных источников (один на домен), остальное — в errors.
+    """Оставить валидные публичные источники (один на домен), остальное — в errors. Числа источников
+    backend НЕ ограничивает: сколько прочитал агент, столько и попадёт в footer (хоть 1, хоть 10).
 
     Правила: только http/https; без fragment; никаких Telegram-доменов; домен без ``www.``;
     непустой title ≤120 символов. Backend не присваивает материалам классы надёжности. Структурные
@@ -95,9 +95,6 @@ def normalize_sources(raw: list[dict]) -> NormalizeResult:
         if domain in seen:
             result.errors.append({"code": "duplicate_domain", "url": url})
             continue
-        if len(result.sources) >= _MAX_SOURCES:
-            result.errors.append({"code": "too_many_sources", "url": url})
-            continue
         seen.add(domain)
         result.sources.append({
             "url": _strip_fragment(url),
@@ -111,10 +108,6 @@ def render_source_footer(sources: list[dict]) -> str:
     """Компактная кликабельная строка источников для публичного поста."""
     parts = [f"[{s['title']}]({s['url']})" for s in sources]
     return "Источники: " + " · ".join(parts)
-
-
-def distinct_domains(sources: list[dict]) -> set[str]:
-    return {s.get("domain") or _domain(s["url"]) for s in sources}
 
 
 async def resolve_research_refs(session: AsyncSession, refs: list[str]) -> SourceValidationResult:

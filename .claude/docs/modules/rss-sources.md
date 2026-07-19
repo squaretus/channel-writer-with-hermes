@@ -25,7 +25,8 @@ lifespan fetches and ingests them.
 ## Dependencies
 - DB: `feeds` (source of truth for feeds), `messages` (ingestion target, shared with TG)
 - External: httpx (feed fetch + image download), feedparser (RSS/Atom parse)
-- Services: `messages_svc.save_message` (dedup insert), `telegram.normalize.content_hash` (shared dedup key)
+- Services: `messages_svc.save_message` (dedup insert), `telegram.normalize.content_hash` (shared dedup key),
+  `net_guard.assert_public_url_async` (SSRF guard on `feed.url` and image URL before fetch)
 
 ## Side effects
 <!-- generated, verify -->

@@ -20,6 +20,23 @@ async def editorial_feed(limit: int = 24, offset: int = 0) -> dict:
     Возвращает {run_id, now, news, feed_shape, recent_posts}: run_id передашь в
     publish_researched_post; feed_shape.by_source показывает перекос ленты; recent_posts — что уже
     вышло за сутки (сверься, чтобы не повторить). Нужно шире — увеличь limit (1..40) или листай offset."""
+    # Дешёвые проверки — до сбора ленты и траты цикла ресёрча: выключенный/ненастроенный редактор
+    # не должен запускать research.
+    from app.config import settings
+    from app.services.autopublish import posting_configuration_error
+    from app.services.editorial_control import editorial_enabled
+
+    enabled, disabled_reason = await editorial_enabled()
+    if not enabled:
+        return {"ok": False, "error": f"редактор остановлен: {disabled_reason or 'отключён владельцем'}",
+                "next_action": "stop"}
+    config_error = posting_configuration_error(
+        autopublish_enabled=settings.tg_autopublish_enabled,
+        bot_token=settings.tg_bot_token, target_channel=settings.tg_target_channel,
+    )
+    if config_error:
+        return {"ok": False, "error": config_error, "next_action": "stop"}
+
     limit = max(1, min(int(limit), 40))
     offset = max(0, min(int(offset), 300))
 

@@ -7,7 +7,7 @@ endpoint_env: SANDBOX_MCP_URL
 token_env: SANDBOX_MCP_TOKEN
 tools: [workspace_write, workspace_delete, workspace_exec]
 risk: workspace_write
-confirmation: tool_guarded
+confirmation: always
 secrets: [SANDBOX_MCP_TOKEN]
 network: sandbox
 ownership: repo-managed

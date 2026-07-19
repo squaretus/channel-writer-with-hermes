@@ -43,7 +43,7 @@ providers are managed from the admin UI (types, keys, order, reasoning, usage da
   physical instance with its existing MCP credential and requires the Hermes alias (`custom/general`,
   `custom/personal`, `custom/editorial`) to match; neither signal can impersonate the other alone
 - `run_provider_retry()` — lifespan background loop (Supervisor); every `provider_retry_tick`s revives providers cooled-down long enough
-- `due_for_retry(providers, now, default_interval) → list[LlmProvider]` (pure) — which cooled-down providers are ripe to re-probe (uses provider timing / falls back to interval)
+- `due_for_retry(providers, now, interval) → list[LlmProvider]` (pure) — which cooled-down providers are ripe to re-probe (uses provider timing / falls back to interval)
 - `parse_probe(status_code, headers, body_text, now) → dict` — response → status/cooldown/remaining
 - `extract_usage` / `extract_stream_usage(tail)` / `extract_stream_error(tail)` (pure)
 - `record_usage(**kw)` — fire-and-forget usage row (never raises)
@@ -51,7 +51,7 @@ providers are managed from the admin UI (types, keys, order, reasoning, usage da
 - admin routes: `GET/POST/PATCH/DELETE /admin/llm-providers`, `POST .../{id}/move`,
   `POST .../{id}/test` (unified: chat → model answer, embedding → vector, **speech → recognized text via built-in audio sample**; the standalone `/check` route was REMOVED),
   `POST /llmproxy/v1/audio/transcriptions` (multipart UploadFile, cap `proxy_audio_max_bytes` ~26 MB → 413; other form fields ignored — proxy dictates model/key),
-  `GET /admin/llm-provider-types`, `POST /admin/llm-provider-types/{type}/models`,
+  `GET /admin/llm-provider-types`, `POST /admin/llm-provider-types/{type_id}/models`,
   `GET /admin/llm-providers/{id}/models` (from DB cache, no network), `POST .../{id}/models/refresh` (live → cache),
   `GET /admin/agents`
 - usage routes: `GET /admin/llm-usage?period=&source=&recent_limit=`, `GET /admin/llm-usage/{id}`

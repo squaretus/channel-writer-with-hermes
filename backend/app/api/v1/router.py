@@ -15,7 +15,6 @@ from . import (
     admin_soul,
     admin_skills,
     admin_usage,
-    admin_workspace_approvals,
     health,
 )
 
@@ -35,4 +34,3 @@ api_v1_router.include_router(admin_cron.router)
 api_v1_router.include_router(admin_soul.router)
 api_v1_router.include_router(admin_skills.router)
 api_v1_router.include_router(admin_indexing.router)
-api_v1_router.include_router(admin_workspace_approvals.router)

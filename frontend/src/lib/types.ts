@@ -405,19 +405,6 @@ export interface EditorialRunDetail extends EditorialRun {
   error: string;
 }
 
-export interface WorkspaceApproval {
-  id: string;
-  operation: "workspace_write" | "workspace_delete" | "workspace_exec";
-  payload: Record<string, unknown>;
-  payload_hash: string;
-  summary: string;
-  status: "pending" | "approved" | "denied" | "expired";
-  decision_reason: string;
-  requested_at: string;
-  decided_at: string | null;
-  expires_at: string;
-}
-
 export interface SkillInventory {
   name: string;
   instance: HermesInstance;

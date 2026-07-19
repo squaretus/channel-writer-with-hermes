@@ -17,7 +17,7 @@ class EditorialAgentRequest(Base):
     __tablename__ = "editorial_agent_requests"
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid7)
-    mode: Mapped[str] = mapped_column(String(20))  # research | draft | task
+    mode: Mapped[str] = mapped_column(String(20))  # research | task
     instruction: Mapped[str] = mapped_column(Text)
     skill: Mapped[str] = mapped_column(String(120), default="", server_default="")
     status: Mapped[str] = mapped_column(String(20), default="queued", index=True)

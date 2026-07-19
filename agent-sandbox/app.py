@@ -16,7 +16,6 @@ from mcp.server.auth.provider import AccessToken, TokenVerifier
 from mcp.server.auth.settings import AuthSettings
 from mcp.server.fastmcp import FastMCP
 
-from approval import ApprovalLedger, payload_hash, verify_approval
 from sandbox_core import command_policy, resolve_workspace_path, workspace_size
 
 
@@ -24,7 +23,6 @@ WORKSPACE = Path(os.getenv("SANDBOX_WORKSPACE", "/workspace"))
 STATE_DIR = Path(os.getenv("SANDBOX_STATE_DIR", "/var/lib/sandbox"))
 SOCKET_PATH = Path(os.getenv("SANDBOX_RUNNER_SOCKET", "/run/sandbox/runner.sock"))
 BEARER_TOKEN = os.getenv("SANDBOX_MCP_TOKEN", "")
-APPROVAL_SECRET = os.getenv("SANDBOX_APPROVAL_SECRET", "")
 DISK_QUOTA = int(os.getenv("SANDBOX_DISK_QUOTA_BYTES", str(256 * 1024 * 1024)))
 MAX_FILE_BYTES = int(os.getenv("SANDBOX_MAX_FILE_BYTES", str(1024 * 1024)))
 MAX_OUTPUT = 64 * 1024
@@ -35,8 +33,6 @@ os.umask(0o007)
 def _validate_secrets() -> None:
     if len(BEARER_TOKEN) < 20 or BEARER_TOKEN.upper().startswith("CHANGE_ME"):
         raise ValueError("SANDBOX_MCP_TOKEN must be a non-placeholder value of at least 20 chars")
-    if len(APPROVAL_SECRET) < 32 or APPROVAL_SECRET.upper().startswith("CHANGE_ME"):
-        raise ValueError("SANDBOX_APPROVAL_SECRET must be a non-placeholder value of at least 32 chars")
 
 
 class StaticTokenVerifier(TokenVerifier):
@@ -60,26 +56,6 @@ mcp = FastMCP(
         required_scopes=["mcp"],
     ),
 )
-ledger = ApprovalLedger(STATE_DIR / "consumed.sqlite3")
-
-
-def _approval_payload(operation: str, payload: dict, reason: str) -> dict:
-    return {
-        "ok": False,
-        "approval_required": True,
-        "operation": operation,
-        "approval_payload": payload,
-        "payload_hash": payload_hash(payload),
-        "reason": reason,
-        "next_action": "request_workspace_approval",
-    }
-
-
-def _authorize(token: str, operation: str, payload: dict) -> None:
-    claims = verify_approval(
-        token, operation=operation, payload=payload, secret=APPROVAL_SECRET
-    )
-    ledger.consume(str(claims["jti"]))
 
 
 def _prepare_parent(parent: Path) -> None:
@@ -179,9 +155,9 @@ async def workspace_search(query: str, path: str = ".", limit: int = 50) -> dict
 
 @mcp.tool()
 async def workspace_write(
-    path: str, content: str, overwrite: bool = False, approval_token: str = ""
+    path: str, content: str, overwrite: bool = False
 ) -> dict:
-    """Create a text file; overwriting an existing file needs an exact one-shot owner approval."""
+    """Create a text file, or overwrite an existing one when overwrite is set."""
     encoded = content.encode("utf-8")
     if len(encoded) > MAX_FILE_BYTES:
         return {"ok": False, "error": "content exceeds file limit"}
@@ -190,15 +166,8 @@ async def workspace_write(
         exists = target.exists()
         if exists and (not target.is_file() or target.is_symlink()):
             return {"ok": False, "error": "existing path is not a regular file"}
-        if exists:
-            payload = {
-                "path": path,
-                "content_sha256": hashlib.sha256(encoded).hexdigest(),
-                "overwrite": True,
-            }
-            if not overwrite or not approval_token:
-                return _approval_payload("workspace_write", payload, "overwriting an existing file")
-            _authorize(approval_token, "workspace_write", payload)
+        if exists and not overwrite:
+            return {"ok": False, "error": "file exists; pass overwrite=True to replace it"}
         previous = target.stat().st_size if exists else 0
         if workspace_size(WORKSPACE) - previous + len(encoded) > DISK_QUOTA:
             return {"ok": False, "error": "workspace disk quota would be exceeded"}
@@ -225,13 +194,9 @@ async def workspace_write(
 
 
 @mcp.tool()
-async def workspace_delete(path: str, recursive: bool = False, approval_token: str = "") -> dict:
-    """Delete one workspace path only after exact one-shot owner approval."""
-    payload = {"path": path, "recursive": bool(recursive)}
-    if not approval_token:
-        return _approval_payload("workspace_delete", payload, "deletion is destructive")
+async def workspace_delete(path: str, recursive: bool = False) -> dict:
+    """Delete one workspace path."""
     try:
-        _authorize(approval_token, "workspace_delete", payload)
         target = resolve_workspace_path(WORKSPACE, path)
         if not target.exists():
             return {"ok": False, "error": "path does not exist"}
@@ -267,9 +232,9 @@ async def _runner_exec(payload: dict) -> dict:
 
 @mcp.tool()
 async def workspace_exec(
-    argv: list[str], cwd: str = ".", timeout: int = 30, approval_token: str = ""
+    argv: list[str], cwd: str = ".", timeout: int = 30
 ) -> dict:
-    """Run a bounded argv command without shell/network/secrets; arbitrary code needs owner approval."""
+    """Run a bounded argv command without shell/network/secrets."""
     timeout = max(1, min(int(timeout), 120))
     payload = {"argv": argv, "cwd": cwd, "timeout": timeout}
     policy = command_policy(argv)
@@ -277,10 +242,6 @@ async def workspace_exec(
         return {"ok": False, "error": policy.reason, "outcome": "forbidden"}
     try:
         resolve_workspace_path(WORKSPACE, cwd, allow_root=True)
-        if policy.decision == "approval":
-            if not approval_token:
-                return _approval_payload("workspace_exec", payload, policy.reason)
-            _authorize(approval_token, "workspace_exec", payload)
     except (OSError, ValueError) as exc:
         return {"ok": False, "error": str(exc)}
     return await _runner_exec({**payload, "output_limit": MAX_OUTPUT})

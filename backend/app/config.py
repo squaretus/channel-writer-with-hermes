@@ -64,7 +64,6 @@ class Settings(BaseSettings):
     )
     editorial_hermes_api_key: str = Field("", validation_alias="EDITORIAL_HERMES_API_KEY")
     editorial_hermes_api_timeout: float = 600.0
-    sandbox_approval_secret: str = Field("", validation_alias="SANDBOX_APPROVAL_SECRET")
     searxng_url: str = Field("", validation_alias="SEARXNG_URL")
     cloak_cdp_url: str = Field("", validation_alias="CLOAK_CDP_URL")
     pending_max_age_days: int = 14
@@ -99,16 +98,10 @@ class Settings(BaseSettings):
     tg_target_channel: str = ""
     tg_home_channel: str = Field("", validation_alias="TELEGRAM_HOME_CHANNEL")
 
-    # Автопубликация (обратимые флаги rollout). enabled=false → shadow: выбор/research/валидация
+    # Автопубликация (обратимый флаг rollout). enabled=false → shadow: выбор/research/дедуп
     # выполняются, но пост в канал НЕ уходит.
     tg_autopublish_enabled: bool = False
-    tg_autopublish_require_two_domains: bool = True
-    tg_autopublish_min_chars: int = 900
-    tg_autopublish_max_chars: int = 3200
-    # Event-дедуп: НАСКОЛЬКО похожими должны быть заголовок+саммари, чтобы счесть это тем же
-    # инфоповодом. Порог намеренно высокий — сомнение трактуем в пользу публикации: ложный «дубль»
-    # заставляет агента брать тему подальше от канала (регресс 16.07.2026), а не молчать.
-    event_dedup_similarity: float = 0.86
+    # Event-дедуп: окно, в котором ищем уже опубликованный тот же материал.
     event_dedup_window_hours: int = 72
 
     cors_origins: str = "http://localhost:3000"

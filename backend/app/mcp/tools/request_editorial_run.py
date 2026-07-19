@@ -10,9 +10,9 @@ from app.services.editorial_supervisor import EditorialDisabledError, submit_req
 async def request_editorial_run(
     instruction: str, mode: str = "research", skill: str | None = None
 ) -> dict:
-    """Поручи отдельному Hermes-редактору исследование или подготовку черновика.
+    """Поручи отдельному Hermes-редактору исследование или задачу.
 
-    mode: research | draft | task. Все три режима физически не имеют инструментов публикации.
+    mode: research | task. Оба режима физически не имеют инструментов публикации.
     skill — точное имя из list_editorial_capabilities.
     Запрос асинхронный: используй get_editorial_run для результата.
     Для точного поручения владельца на изменение используй доступный тебе guarded tool напрямую.

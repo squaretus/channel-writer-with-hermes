@@ -3,14 +3,15 @@
 ## Purpose
 Next.js 15 admin desk ("пульт") for the autonomous content manager: live feed, accounts,
 RSS sources, posts, LLM providers, token-usage dashboard, chats with Hermes agents, cron schedule,
-persona (SOUL) editor and MCP tools showcase. Pure presentation + light pre-validation over
+editorial-run history, persona (SOUL) editor, skills inventory and MCP tools
+showcase. Pure presentation + light pre-validation over
 the backend REST/SSE API — all business rules stay on the backend (server 409/422 shown as toasts).
 
 ## Key files
 - `frontend/src/app/layout.tsx` — root layout: sidebar + `<main>` + `<Toaster />`, fonts, `lang="ru"`.
-- `frontend/src/components/Sidebar.tsx` — `NAV` array = single source of nav routes/labels/icons.
+- `frontend/src/components/Sidebar.tsx` — `NAV_GROUPS` array = single source of grouped nav routes/labels/icons.
 - `frontend/src/lib/api.ts` — the whole typed REST client (`api.*`), `BASE = "/api/v1"`.
-- `frontend/src/lib/types.ts` — all API DTO types (~341 lines; mirror of backend schemas).
+- `frontend/src/lib/types.ts` — all API DTO types (~433 lines; mirror of backend schemas).
 - `frontend/src/lib/use-dialog-route.ts` — `useDialogRoute(base)`: URL ↔ detail-dialog via history API.
 - `frontend/src/lib/use-message-stream.ts` — `useMessageStream(enabled, afterId, onMessage)`: SSE live feed.
 - `frontend/src/lib/toast.ts` — module-store toast system (`toast.error/warning/success/info`).
@@ -28,7 +29,9 @@ Screens (each is an optional catch-all `[[...id]]/page.tsx`, so `/feed/{uuid}` d
 - `app/feed/[[...id]]/page.tsx` — live feed (SSE + `period`; `StatusSelect`, server filters `?status=&channel=`).
 - `app/accounts/page.tsx` — accounts + bundle upload (`AddAccountDialog`).
 - `app/sources/page.tsx` — RSS/web sources (server `?q=` search via `ExpandingSearch`, `InlineEdit`, Pagination).
-- `app/posts/[[...id]]/page.tsx` — publications tabs (`PostDialog`, `PostSources`, summary/topics).
+- `app/posts/[[...id]]/page.tsx` — publications: published posts only, no tabs (draft/approval removed;
+  channel is autonomous). `listPosts("posted")`; `PostDialog` edits only `posted` text (changes the
+  channel via bot). `PostDialog`/`PostSources`, summary/topics.
 - `app/model/[[...id]]/page.tsx` — providers (route stays `/model`; three independent tabs
   Текстовые/Эмбеддинг/Распознавание речи via `ui/tabs`, rounded-with-icons pills centered
   (MessagesSquare/Boxes/AudioLines, active = brand azure `bg-primary`), active tab in URL
@@ -37,7 +40,11 @@ Screens (each is an optional catch-all `[[...id]]/page.tsx`, so `/feed/{uuid}` d
 - `app/usage/[[...id]]/page.tsx` — token/request dashboard (shadcn Charts, `UsageDetailDialog`).
 - `app/chat/[[...id]]/page.tsx` — 2-pane «Чаты с агентами» (personal/editorial, sessions ↔ messages).
 - `app/cron/[[...id]]/page.tsx` — read-only schedule viewer (`CronDetailDialog`).
+- `app/runs/[[...id]]/page.tsx` — «Прогоны редактора»: editorial-run history (`RunDetailDialog`,
+  `EditorialRun`/`EditorialRunDetail`); one post per run — see modules/editorial-rails.md.
 - `app/soul/page.tsx` — SOUL.md persona editor + version history/revert.
+- `app/skills/page.tsx` — «Навыки»: per-instance skill inventory (`HermesInstance`/`SkillInventory`,
+  repo-managed vs agent-owned tabs) — see modules/hermes.md.
 - `app/tools/[[...name]]/page.tsx` — MCP tools showcase (`ToolDetailDialog`).
 - `app/indexing/page.tsx` — flat read-only RAG indexer overview (`api.getIndexing` → `GET /admin/indexing`):
   stat cards (embedding model/provider, Qdrant online/offline/not-configured, backlog, current collection) +

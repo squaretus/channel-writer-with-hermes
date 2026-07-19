@@ -11,9 +11,7 @@ import { Pill, type PillTone } from "@/components/ui/Pill";
 import { PostSources } from "@/components/PostSources";
 
 const STATUS: Record<string, { label: string; tone: PillTone }> = {
-  draft: { label: "Черновик", tone: "warning" },
   posted: { label: "Опубликован", tone: "success" },
-  rejected: { label: "Отклонён", tone: "danger" },
   deleted: { label: "Удалён", tone: "muted" },
   failed: { label: "Ошибка", tone: "danger" },
 };
@@ -52,7 +50,7 @@ function Body({
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
-  const editable = Boolean(onSave) && (post.status === "draft" || post.status === "posted");
+  const editable = Boolean(onSave) && post.status === "posted";
   const dirty = draft.trim() !== post.text.trim();
 
   async function save() {
@@ -131,7 +129,7 @@ function Body({
       {editing ? (
         <div className="flex items-center justify-between gap-3 border-t border-border-subtle px-5 py-3">
           <span className="text-[11px] text-text-tertiary">
-            {post.status === "posted" ? "Сохранение изменит пост в канале" : "Правка текста черновика"}
+            Сохранение изменит пост в канале
           </span>
           <div className="flex items-center gap-2">
             <Button variant="ghost" size="sm" onClick={() => setEditing(false)} disabled={saving}>
@@ -158,7 +156,7 @@ function Body({
             <button
               onClick={() => setEditing(true)}
               className="inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 text-xs text-text-secondary transition-colors hover:bg-bg-tertiary hover:text-text-primary"
-              title={post.status === "posted" ? "Правка изменит пост в канале" : "Правка текста черновика"}
+              title="Правка изменит пост в канале"
             >
               <Pencil size={13} />
               Редактировать

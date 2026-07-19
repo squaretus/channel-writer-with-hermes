@@ -24,11 +24,12 @@
    выполняет quota-aware failover. Пустая доступная цепочка заканчивает slot без публикации.
 3. Cron видит только physical `editorial-cron` MCP: wide `editorial_feed` → research
    `web_search/read_url` → optional one-shot image receipt → guarded publish или explicit finish.
-4. Backend unique hourly slot, evidence ledger, два внешних домена, three-state event dedup и
-   Telegram send reservation обеспечивают rails, но не выбирают тему/ракурс/стиль.
-5. Owner-facing работа идёт через отдельный editorial bot/surface: draft + exact approval; cron-only
-   `publish_researched_post` там физически отсутствует.
-6. `hermes-personal` решает общие задачи, наблюдает/ставит на паузу/делегирует `research|draft|task`
+4. Единственный контент-блок — event dedup (`clear|duplicate`); `run_id` лишь записывает проход
+   (закрытый не блокирует, 0037 сняла UNIQUE — один пост в час держит cron). Источников 1..N; evidence,
+   два домена, стиль-линт и лимиты попыток убраны. Rails не выбирают тему/ракурс/стиль.
+5. Канал автономный — `publish_researched_post` публикует сразу, без draft/approval. Owner-facing
+   правка — `edit_post`/admin `PATCH` уже опубликованного поста, а не pre-publish одобрение.
+6. `hermes-personal` решает общие задачи, наблюдает/ставит на паузу/делегирует `research|task`
    на физически non-publishing API surface и по точной просьбе владельца использует те же guarded
    editorial tools напрямую. Raw bot/API credentials в personal LLM container не попадают.
 

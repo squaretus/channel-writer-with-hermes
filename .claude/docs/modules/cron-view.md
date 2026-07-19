@@ -12,19 +12,19 @@ create/update/pause/delete are owned by the native `cronjob` toolset Hermes driv
 - `backend/app/schemas/cron.py`
 
 ## Entry points
-- `GET /admin/cron/jobs` → `CronJobsOut` (all scheduled jobs + `unavailable` flag)
-- `GET /admin/cron/jobs/{name}/runs?limit=` → `CronJobRunsOut` (404 if job name unknown)
+- `GET /admin/cron/jobs?instance=` → `CronJobsOut` (all scheduled jobs + `unavailable` flag; `instance` defaults `editorial`)
+- `GET /admin/cron/jobs/{name}/runs?instance=&limit=` → `CronJobRunsOut` (404 if job name unknown)
 - `hermes_cron.list_jobs(cron_dir) → {jobs, unavailable}`
 - `hermes_cron.job_runs(state_db, name, limit=20) → [{session_id, title, started_at}]`
 - `hermes_cron.job_exists(cron_dir, name) → bool`
 - `hermes_cron._friendly_ru(schedule) → str` (pure RU humanizer for interval|cron|once)
 
 ## Dependencies
-- File: `<HERMES_EDITORIAL_CRON_DIR>/jobs.json` на `tgchan_hermes_editorial_state`; экран расписания
-  intentionally editorial-only.
-- SQLite: `HERMES_EDITORIAL_STATE_DB` (`state.db`, `sessions` table) — reused read-only connect from
+- File: `<HERMES_*_CRON_DIR>/jobs.json` on the shared state volume; `instance` query param selects the
+  Hermes instance (`editorial` by default, `personal` also available).
+- SQLite: `<instance>` state.db (`sessions` table) — reused read-only connect from
   `services.hermes_chat._connect` (`file:…?mode=ro` + `query_only`)
-- Config: `settings.hermes_paths("editorial").cron_dir/state_db`
+- Config: `settings.hermes_paths(instance).cron_dir/state_db` (editorial falls back to `HERMES_STATE_DB`/`HERMES_CRON_DIR`)
 - No Postgres, no queue. Runs sync work off the event loop via `asyncio.to_thread`.
 
 ## Side effects

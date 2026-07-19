@@ -82,7 +82,7 @@ async def list_posted(session: AsyncSession, limit: int = 10) -> list[Message]:
 
 
 async def set_message_status(session: AsyncSession, message_id: uuid.UUID, status: str) -> bool:
-    """СИСТЕМНЫЙ сеттер статуса (publish/approve_draft): без проверки переходов.
+    """СИСТЕМНЫЙ сеттер статуса (автопубликация): без проверки переходов.
     ValueError на недопустимый статус; False — если не найдено."""
     if status not in VALID_STATUSES:
         raise ValueError(f"недопустимый статус: {status!r} (ожидался один из {VALID_STATUSES})")

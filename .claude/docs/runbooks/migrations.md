@@ -1,7 +1,10 @@
 # Database migrations (Alembic, async)
 
 Alembic manages the PostgreSQL schema for `backend/`. Migrations are async (SQLAlchemy 2 + asyncpg),
-numbered `0001..NNNN`, linear chain. Current head: `0023` (title-only `indexed_by` + `posts.title`); previous `0022` (procrastinate queue schema).
+numbered `0001..NNNN`, linear chain. Current head: `0037` (drop post publish uniques — remove UNIQUE on
+`posts.editorial_run_id` and `posts.autopublish_key`; one-post-per-hour is no longer a DB hard block,
+idempotency is now dedup over `posted`); previous `0036` (drop `workspace_approvals` — dangerous sandbox
+writes now use native Hermes confirmation).
 
 ## Steps
 
@@ -13,19 +16,20 @@ numbered `0001..NNNN`, linear chain. Current head: `0023` (title-only `indexed_b
 .venv/bin/alembic history             # show chain
 ```
 Requires a reachable Postgres. DB URL is NOT in `alembic.ini` — `alembic/env.py` pulls it from
-`app.config.settings.database_url` (`.env`). To run migrations natively against the Docker Postgres:
-`docker compose up -d db` first.
+`app.config.settings.database_url` (`.env`). To run migrations natively against the Docker Postgres,
+the port must be exposed: `docker compose -f compose.yaml -f compose.local-ui.yaml up -d db` first.
 
 ### Docker (as on server)
 A dedicated one-shot `migrate` service applies migrations before the app starts — its compose command is
-`alembic upgrade head` with `restart: "no"`. `backend`, `mcp`, `worker` all depend on it via
+`alembic upgrade head` with `restart: "no"`. `backend`, `worker`, and the four MCP services
+(`mcp-personal`, `mcp-editorial-interactive`, `mcp-editorial-cron`, `mcp-editorial-delegated`) all depend on it via
 `migrate: service_completed_successfully`, so `docker compose up -d --build` migrates once, then boots the app.
 The `backend` command itself is just `uvicorn ...` (no inline `alembic`). Manual run:
 ```bash
 docker compose run --rm migrate            # re-run migrations one-shot
 docker compose exec backend alembic current
 ```
-(Single compose file `compose.yaml`, no override; env via `env_file: .env`.)
+(Base `compose.yaml` + overlays `compose.override.production.yaml` / `compose.local-ui.yaml`; env via `env_file: .env`.)
 
 ## Creating a new revision
 1. Add/modify the model in `backend/app/models/` (models are imported in `env.py` via `from app import models`,
@@ -48,7 +52,7 @@ docker compose exec backend alembic current
 ## Applying on prod (order)
 1. `git pull` on the server.
 2. `docker compose up -d --build` — the one-shot `migrate` service runs `alembic upgrade head` first;
-   `backend`, `mcp`, `worker` wait on `migrate: service_completed_successfully` before starting.
+   `backend`, `worker` and the four `mcp-*` services wait on `migrate: service_completed_successfully` before starting.
    `listener` waits on `backend: service_healthy`. Migrations run exactly once via `migrate`, not per-service.
 3. Verify: `docker compose exec backend alembic current` shows the expected head; check `docker compose logs migrate`.
 

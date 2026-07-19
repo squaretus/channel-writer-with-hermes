@@ -48,12 +48,39 @@ _MD_CODE = re.compile(r"`([^`]+)`")
 _MD_BOLD = re.compile(r"\*\*([^*\n]+)\*\*")
 _MD_ITALIC = re.compile(r"\*([^*\n]+)\*")
 _MD_HEAD = re.compile(r"^#{1,6}\s+(.+)$", re.M)
+_MD_QUOTE = re.compile(r"^\s*>(?P<exp>[>!])?\s?(?P<body>.*)$")
+
+
+def _blockquotes_to_sentinels(text: str) -> str:
+    """Собрать смежные Markdown-строки `> …` в один blockquote-сентинел. Маркер `>>`/`>!` в первой
+    строке блока → разворачиваемая цитата. Сентинелы (\\x00) переживают html.escape и inline-разметку;
+    в теги их разворачиваем в конце. Инлайн `>` в середине строки цитатой НЕ считается."""
+    lines = text.split("\n")
+    out: list[str] = []
+    i = 0
+    while i < len(lines):
+        if not lines[i].lstrip().startswith(">"):
+            out.append(lines[i])
+            i += 1
+            continue
+        expandable = False
+        body: list[str] = []
+        while i < len(lines) and lines[i].lstrip().startswith(">"):
+            m = _MD_QUOTE.match(lines[i])
+            if m.group("exp") and not body:
+                expandable = True
+            body.append(m.group("body"))
+            i += 1
+        open_tag = "\x00QE\x00" if expandable else "\x00Q\x00"
+        out.append(open_tag + "\n".join(body) + "\x00/Q\x00")
+    return "\n".join(out)
 
 
 def md_to_html(text: str) -> str:
-    """Мини-конвертер CommonMark-разметки модели (`**жирный**`, `*курсив*`, `` `код` ``, ссылки, `#`)
-    в Telegram HTML. HTML надёжнее MarkdownV2 — не требует экранировать пунктуацию. Подчёркивания
-    (`_`) НЕ трогаем намеренно, чтобы не ломать snake_case-идентификаторы."""
+    """Мини-конвертер CommonMark-разметки модели (`**жирный**`, `*курсив*`, `` `код` ``, ссылки, `#`,
+    цитаты `> …`) в Telegram HTML. HTML надёжнее MarkdownV2 — не требует экранировать пунктуацию.
+    `> ` в начале строки → нативный `<blockquote>` (`>> `/`>! ` → `<blockquote expandable>`).
+    Подчёркивания (`_`) НЕ трогаем намеренно, чтобы не ломать snake_case-идентификаторы."""
     links: list[tuple[str, str]] = []
     codes: list[str] = []
 
@@ -65,6 +92,7 @@ def md_to_html(text: str) -> str:
         codes.append(m.group(1))
         return f"\x00C{len(codes) - 1}\x00"
 
+    text = _blockquotes_to_sentinels(text)
     text = _MD_LINK.sub(_stash_link, text)
     text = _MD_CODE.sub(_stash_code, text)
     text = html.escape(text, quote=False)
@@ -77,6 +105,8 @@ def md_to_html(text: str) -> str:
         text = text.replace(
             f"\x00L{i}\x00", f'<a href="{html.escape(href)}">{html.escape(label, quote=False)}</a>'
         )
+    text = text.replace("\x00QE\x00", "<blockquote expandable>").replace("\x00Q\x00", "<blockquote>")
+    text = text.replace("\x00/Q\x00", "</blockquote>")
     return text
 
 

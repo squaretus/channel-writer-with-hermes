@@ -86,7 +86,6 @@ services:
       HERMES_PERSONAL_STATE_DB: /hermes-personal-state/state.db
       HERMES_PERSONAL_CRON_DIR: /hermes-personal-state/cron
       HERMES_PERSONAL_SOUL_PATH: /hermes-personal-state/SOUL.md
-      SANDBOX_APPROVAL_SECRET: ${SANDBOX_APPROVAL_SECRET:-}
       TELEGRAM_BOT_TOKEN: ${EDITORIAL_TELEGRAM_BOT_TOKEN:-${TELEGRAM_BOT_TOKEN:-}}
       TELEGRAM_HOME_CHANNEL: ${EDITORIAL_TELEGRAM_HOME_CHANNEL:-${TELEGRAM_HOME_CHANNEL:-}}
       TG_TARGET_CHANNEL: ${TG_TARGET_CHANNEL:-}
@@ -311,7 +310,6 @@ services:
       SANDBOX_STATE_DIR: /var/lib/sandbox
       SANDBOX_RUNNER_SOCKET: /run/sandbox/runner.sock
       SANDBOX_MCP_TOKEN: ${SANDBOX_MCP_TOKEN:-}
-      SANDBOX_APPROVAL_SECRET: ${SANDBOX_APPROVAL_SECRET:-}
       SANDBOX_DISK_QUOTA_BYTES: ${SANDBOX_DISK_QUOTA_BYTES:-268435456}
     volumes:
       - tgchan_hermes_workspace:/workspace

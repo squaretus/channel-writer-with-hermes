@@ -14,11 +14,9 @@ from .post import Post
 from .post_source import PostSource
 from .research_read import ResearchRead
 from .soul_version import SoulVersion
-from .workspace_approval import WorkspaceApproval
 
 __all__ = [
     "Account", "Message", "Post", "PostSource", "LlmProvider", "LlmUsage", "Feed",
     "McpToolUsage", "SoulVersion", "IndexingRun", "ResearchRead",
     "EditorialAgentControl", "EditorialAgentRequest", "EditorialRun", "EditorialImageReceipt", "LlmProviderAgent",
-    "WorkspaceApproval",
 ]

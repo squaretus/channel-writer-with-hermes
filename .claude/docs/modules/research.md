@@ -10,13 +10,16 @@ replace Hermes' native web toolset, which is deliberately disabled (see Invarian
 ## Key files
 - `backend/app/mcp/tools/web_search.py`
 - `backend/app/mcp/tools/read_url.py`
+- `backend/app/services/web_media.py` (`extract_image_url`, `download_article_image`) — article image handling for `read_url`
+- `backend/app/services/editorial_evidence.py` (`snapshot_text`) — bounded content snapshot/hash for receipts
+- `backend/app/models/research_read.py` (`ResearchRead`) — `research_reads` receipt row
 - `backend/app/telegram/normalize.py` (`is_ad`, `is_telegram_url`)
 - `backend/app/services/net_guard.py` (`assert_public_url_async`, `UnsafeUrlError`) — SSRF guard on `read_url`
-- `backend/app/config.py` (`searxng_url`, `cloak_cdp_url`)
+- `backend/app/config.py` (`searxng_url`, `cloak_cdp_url`, `media_dir`)
 
 ## Entry points
 - `web_search(query, limit=5, time_range="year") → {ok, results:[{title, url, snippet, date}]}` — MCP tool, category "Сбор/лента".
-- `read_url(url) → {ok, title, date, text, text_truncated, research_ref}` — MCP tool, category "Сбор/лента".
+- `read_url(url, include_image=False) → {ok, title, date, text, text_truncated, domain, image_url, canonical_url, research_ref, media_path?}` — MCP tool, category "Сбор/лента". `include_image=True` downloads the article image to `media_path`.
 - `_extract_article(html, url) → dict` — pure trafilatura extraction (no network), shared by both fetch paths.
 - `_fetch_cloak(url) → html | None` — CloakBrowser render over CDP.
 - `_fetch_httpx(url) → html | None` — plain GET fallback.
@@ -54,4 +57,4 @@ replace Hermes' native web toolset, which is deliberately disabled (see Invarian
 
 ## Related docs
 - modules/mcp.md
-- modules/approval.md
+- modules/editorial-rails.md

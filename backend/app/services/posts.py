@@ -33,14 +33,6 @@ def _summary_from_text(text: str, cap: int = 200) -> str:
     return body[:cap].rsplit(" ", 1)[0].rstrip() + "…"
 
 
-async def latest_draft(session: AsyncSession) -> Post | None:
-    """Свежий черновик на одобрении (status='draft'), самый новый первым (UUIDv7 монотонен)."""
-    return (
-        await session.execute(
-            select(Post).where(Post.status == "draft").order_by(Post.id.desc()).limit(1)
-        )
-    ).scalar_one_or_none()
-
 
 async def post_by_external_id(session: AsyncSession, external_id: str) -> Post | None:
     """Пост по external_id (id сообщения в канале) — для удаления/статуса. Самый новый первым."""
@@ -209,43 +201,6 @@ def _norm_body(text: str) -> str:
     return " ".join((text or "").split())
 
 
-async def recent_drafts(
-    session: AsyncSession, *, minutes: int = 30, limit: int = 25
-) -> list[Post]:
-    """Черновики (status='draft') за последние N минут, свежие первыми — для дедупа save_draft."""
-    from datetime import datetime, timedelta, timezone
-
-    cutoff = datetime.now(timezone.utc) - timedelta(minutes=minutes)
-    q = (
-        select(Post)
-        .where(Post.status == "draft", Post.created_at >= cutoff)
-        .order_by(Post.id.desc())
-        .limit(limit)
-    )
-    return list((await session.execute(q)).scalars().all())
-
-
-async def find_recent_duplicate_draft(
-    session: AsyncSession,
-    *,
-    text: str,
-    message_ids: Sequence[uuid.UUID] | None,
-    minutes: int = 30,
-) -> Post | None:
-    """Свежий черновик-дубль в окне minutes: тот же НАБОР источников (set-equal) ИЛИ тот же
-    нормализованный текст. Идемпотентность save_draft: слабая модель в одном прогоне зовёт тул
-    дважды подряд (~10-40с) → без этого получалось два одинаковых черновика + два превью владельцу
-    (баг 11.07.2026 «как будто два процесса Гермеса»)."""
-    want_mids = set(message_ids or [])
-    want_text = _norm_body(text)
-    drafts = await recent_drafts(session, minutes=minutes)
-    smap = await post_sources_map(session, [d.id for d in drafts]) if want_mids else {}
-    for d in drafts:
-        if want_text and _norm_body(d.text) == want_text:
-            return d
-        if want_mids and smap.get(d.id, set()) == want_mids:
-            return d
-    return None
 
 
 async def sources_map(

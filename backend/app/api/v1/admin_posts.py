@@ -62,17 +62,16 @@ async def delete_post(post_id: uuid.UUID, session: AsyncSession = Depends(get_se
 async def update_post_text(
     post_id: uuid.UUID, body: PostTextUpdate, session: AsyncSession = Depends(get_session)
 ):
-    """Правка ТОЛЬКО текста (draft | posted). У опубликованного — сначала в канале ботом
-    (ненастроенный постинг → 409, нет external_id → 422, ошибка Telegram → 502, БД не трогаем),
-    у черновика — просто в БД (как MCP edit_draft).
+    """Правка ТОЛЬКО текста опубликованного поста — сначала в канале ботом
+    (ненастроенный постинг → 409, нет external_id → 422, ошибка Telegram → 502, БД не трогаем).
     Правила текста (пустота/лимиты Telegram) — validate_post_text → 422."""
     post = await session.get(Post, post_id)
     if post is None:
         raise HTTPException(status_code=404, detail="пост не найден")
-    if post.status not in ("draft", "posted"):
+    if post.status != "posted":
         raise HTTPException(
             status_code=409,
-            detail=f"править можно только черновик или опубликованный пост (статус: {post.status})",
+            detail=f"править можно только опубликованный пост (статус: {post.status})",
         )
     try:
         post_actions.validate_post_text(post, body.text)

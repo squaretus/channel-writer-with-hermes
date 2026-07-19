@@ -10,16 +10,17 @@ deletes rows.
 - `backend/app/tasks/archiver.py`
 - `backend/app/services/messages.py` (`archive_stale`)
 - `backend/app/main.py` (lifespan wiring)
+- `backend/app/services/supervisor.py` (`Supervisor` — keeps the loop alive/restarts it)
 
 ## Entry points
-- `run_archiver() → None` — infinite loop, launched as an asyncio task in FastAPI lifespan.
+- `run_archiver() → None` — infinite loop, wrapped in a `Supervisor` in FastAPI lifespan.
 - `messages_svc.archive_stale(session, max_age_days) → int` — one archival pass, returns rows flipped.
 
 ## Dependencies
 - DB: `messages` (reads/updates `status`, filters by `received_at`)
 - Config: `settings.pending_max_age_days` (default 14)
 - Session: `database.SessionLocal`
-- Runs alongside RSS poller (`run_poller`) in the same lifespan.
+- Runs alongside RSS poller (`run_poller`) and provider-retry in the same lifespan, each under a `Supervisor`.
 
 ## Side effects
 <!-- generated, verify -->
@@ -43,7 +44,9 @@ deletes rows.
   session won't crash the process but will silently skip archiving until it recovers.
 - `received_at` must be timezone-aware (UTC) for the cutoff comparison to be correct; naive timestamps
   would mis-classify what is "stale".
-- Task is cancelled on lifespan shutdown (`archiver.cancel()`); no graceful drain of an in-flight pass.
+- Task is cancelled on lifespan shutdown via `Supervisor.stop()`; no graceful drain of an in-flight pass.
+  A crash *before* the while-loop (e.g. import/session-factory error) is caught by the `Supervisor`,
+  which logs and restarts, rather than silently killing the task.
 
 ## Related docs
 - modules/rss-sources.md (sibling lifespan poller, feeds the same `messages` table)

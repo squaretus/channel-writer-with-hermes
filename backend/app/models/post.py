@@ -31,9 +31,9 @@ class Post(Base):
     research_sources: Mapped[list] = mapped_column(JSONB, default=list, server_default="[]")
     research_evidence: Mapped[list] = mapped_column(JSONB, default=list, server_default="[]")
     editorial_run_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("editorial_runs.id", ondelete="SET NULL"), unique=True, nullable=True
+        ForeignKey("editorial_runs.id", ondelete="SET NULL"), nullable=True
     )
-    autopublish_key: Mapped[str | None] = mapped_column(String(64), unique=True, nullable=True)
+    autopublish_key: Mapped[str | None] = mapped_column(String(64), nullable=True)
     owner_message_id: Mapped[str | None] = mapped_column(String(100), nullable=True)
     embedded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     indexed_by: Mapped[list] = mapped_column(JSONB, default=list, server_default="[]")

@@ -1,13 +1,13 @@
-"""Дедуп уровня события с трёхсостоянийным verdict.
+"""Дедуп уровня события: тот же ПОСТ, а не «тема упомянута».
 
-Exact source/URL всегда надёжны. Semantic слой сочетает локальный PostgreSQL pg_trgm и optional
-embedding/Qdrant rerank. Autonomous publish разрешается только при `clear`; неоднозначность или
-одновременная недоступность слоёв даёт `unknown`, а не ложное «дублей нет».
+Блокируем только настоящий повтор материала: та же новость-источник, та же статья по URL, либо тот
+же пост по смыслу (title+summary через pg_trgm + optional embedding/Qdrant rerank). Совпадение
+отдельных тегов/сущностей больше НЕ блокирует — новый самостоятельный материал вправе упоминать
+недавнюю тему. Семантический слой недоступен → трактуем как `clear` (публикуем), без fail-closed.
 """
 
 from __future__ import annotations
 
-import re
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -23,39 +23,14 @@ from app.services.research_sources import canonical_url
 
 _VECTOR_LIMIT = 10
 _PG_DUPLICATE_THRESHOLD = 0.72
-_PG_GRAY_THRESHOLD = 0.42
 _VECTOR_DUPLICATE_THRESHOLD = 0.86
-_VECTOR_REVIEW_THRESHOLD = 0.62
-_TOPIC_DUPLICATE_THRESHOLD = 3
-_TOPIC_STOPWORDS = frozenset(
-    {
-        "ai",
-        "ai-model",
-        "artificial-intelligence",
-        "company",
-        "companies",
-        "google",
-        "model",
-        "models",
-        "news",
-        "open-source",
-        "open-source-ai",
-        "release",
-        "startup",
-        "startups",
-        "tech",
-        "technology",
-    }
-)
+_VECTOR_REVIEW_THRESHOLD = 0.62  # порог отсечки поиска в Qdrant (не «серая зона» вердикта)
 
 REASON_LABELS = {
     "same_source": "та же новость-источник",
     "same_url": "та же статья",
-    "same_event_topics": "то же событие (совпадение сущностей/топиков)",
     "same_event_pg": "то же событие (PostgreSQL)",
     "same_event_vector": "то же событие (vector rerank)",
-    "same_event_vector_gray": "возможный дубль (vector rerank)",
-    "semantic_unavailable": "семантический дедуп недоступен или неоднозначен",
 }
 
 
@@ -70,7 +45,7 @@ def _is_recent(post: Post, hours: int) -> bool:
 
 @dataclass(frozen=True)
 class DedupVerdict:
-    status: str  # duplicate | clear | unknown
+    status: str  # duplicate | clear
     reason: str
     matched_post_id: str | None = None
     matched_post_url: str | None = None
@@ -79,10 +54,6 @@ class DedupVerdict:
     @property
     def duplicate(self) -> bool:
         return self.status == "duplicate"
-
-    @property
-    def unknown(self) -> bool:
-        return self.status == "unknown"
 
 
 async def _post_by_source(session: AsyncSession, mids: Sequence[uuid.UUID]) -> Post | None:
@@ -121,56 +92,6 @@ async def _post_by_url(session: AsyncSession, urls: Sequence[str], hours: int) -
     return None
 
 
-def _topic_terms(topics: Sequence[str] | None) -> set[str]:
-    """High-signal event terms only: exact normalized tags plus adjacent entity shingles."""
-    terms: set[str] = set()
-    for raw in topics or ():
-        if not isinstance(raw, str):
-            continue
-        norm = re.sub(r"[^a-z0-9]+", "-", raw.lower()).strip("-")
-        if not norm or norm in _TOPIC_STOPWORDS:
-            continue
-        parts = [
-            part for part in norm.split("-") if part and part not in _TOPIC_STOPWORDS
-        ]
-        if len(norm) >= 3:
-            terms.add(norm)
-        for left, right in zip(parts, parts[1:]):
-            shingle = f"{left}-{right}"
-            if shingle not in _TOPIC_STOPWORDS:
-                terms.add(shingle)
-    return terms
-
-
-def _topic_overlap(
-    left: Sequence[str] | None, right: Sequence[str] | None
-) -> tuple[int, list[str]]:
-    shared = sorted(_topic_terms(left) & _topic_terms(right))
-    return len(shared), shared
-
-
-async def _post_by_topic_overlap(
-    session: AsyncSession, topics: Sequence[str], hours: int
-) -> tuple[Post, int] | None:
-    probe_terms = _topic_terms(topics)
-    if len(probe_terms) < _TOPIC_DUPLICATE_THRESHOLD:
-        return None
-    cutoff = datetime.now(timezone.utc) - timedelta(hours=hours)
-    rows = await session.execute(
-        select(Post)
-        .where(Post.status == "posted", Post.posted_at >= cutoff)
-        .order_by(Post.posted_at.desc())
-    )
-    best: tuple[Post, int] | None = None
-    for post in rows.scalars():
-        score, _shared = _topic_overlap(topics, post.topics or [])
-        if score < _TOPIC_DUPLICATE_THRESHOLD:
-            continue
-        if best is None or score > best[1]:
-            best = (post, score)
-    return best
-
-
 def _duplicate(post: Post, reason: str, similarity: float | None = None) -> DedupVerdict:
     from app.mcp.helpers import _channel_post_url
 
@@ -187,18 +108,15 @@ def _duplicate(post: Post, reason: str, similarity: float | None = None) -> Dedu
 def semantic_verdict(
     *, pg_score: float | None, vector_hits: list[tuple[object, float]] | None
 ) -> tuple[str, str, float | None]:
-    """Чистая политика объединения pg_trgm и vector слоя."""
+    """Политика объединения pg_trgm и vector слоя. Только duplicate|clear: недоступность любого
+    слоя не блокирует — это `clear`, а не fail-closed `unknown`."""
     if pg_score is not None and pg_score >= _PG_DUPLICATE_THRESHOLD:
         return "duplicate", "same_event_pg", pg_score
     if vector_hits is not None:
         best = max((float(score) for _, score in vector_hits), default=0.0)
         if best >= _VECTOR_DUPLICATE_THRESHOLD:
             return "duplicate", "same_event_vector", best
-        if best >= _VECTOR_REVIEW_THRESHOLD:
-            return "unknown", "same_event_vector_gray", best
         return "clear", "no_match", max(pg_score or 0.0, best) or None
-    if pg_score is None or pg_score >= _PG_GRAY_THRESHOLD:
-        return "unknown", "semantic_unavailable", pg_score
     return "clear", "no_match", pg_score
 
 
@@ -219,9 +137,8 @@ async def _pg_hits(
         )
     except Exception as exc:  # noqa: BLE001
         print(f"[event_dedup] PostgreSQL semantic layer недоступен: {exc}")
-        # PostgreSQL errors abort the current transaction. Without rollback the optional vector
-        # fallback and every later evidence query fail with PendingRollbackError instead of
-        # returning the intended fail-closed `unknown` verdict.
+        # PostgreSQL errors abort the current transaction. Без rollback последующие запросы падают
+        # с PendingRollbackError вместо мягкого `clear`.
         await session.rollback()
         return None
     return [(post_id, float(value or 0.0)) for post_id, value in rows]
@@ -284,7 +201,7 @@ async def _check_semantic(
 ) -> DedupVerdict:
     probe = "\n".join(part for part in ((title or "").strip(), (summary or "").strip()) if part)
     if not probe:
-        return DedupVerdict("unknown", "semantic_unavailable")
+        return DedupVerdict("clear", "no_probe")
 
     pg_hits = await _pg_hits(session, probe, hours)
     pg_score = pg_hits[0][1] if pg_hits else (0.0 if pg_hits == [] else None)
@@ -300,7 +217,7 @@ async def _check_semantic(
         post = await session.get(Post, post_id)
         if post is not None and post.status == "posted" and _is_recent(post, hours):
             return _duplicate(post, reason, similarity=score)
-    return DedupVerdict("unknown", "semantic_unavailable", similarity=similarity)
+    return DedupVerdict("clear", "no_match", similarity=similarity)
 
 
 async def check_event(
@@ -314,16 +231,14 @@ async def check_event(
     hours: int = 72,
     ranker=None,
 ) -> DedupVerdict:
+    """Дубль = тот же материал: та же новость-источник, тот же URL, либо тот же пост по смыслу.
+    `topics` больше не участвует в блокировке (упоминание темы — не дубль)."""
     matched = await _post_by_source(session, source_message_ids)
     if matched is not None:
         return _duplicate(matched, "same_source")
     matched = await _post_by_url(session, source_urls, hours)
     if matched is not None:
         return _duplicate(matched, "same_url")
-    topic_match = await _post_by_topic_overlap(session, topics, hours)
-    if topic_match is not None:
-        matched, score = topic_match
-        return _duplicate(matched, "same_event_topics", similarity=float(score))
     return await _check_semantic(
         session, title=title, summary=summary, hours=hours, ranker=ranker
     )

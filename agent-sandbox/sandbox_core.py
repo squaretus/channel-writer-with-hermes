@@ -63,7 +63,7 @@ def workspace_size(root: Path) -> int:
 
 @dataclass(frozen=True, slots=True)
 class CommandPolicy:
-    decision: str  # safe | approval | forbidden
+    decision: str  # safe | forbidden
     reason: str
 
 
@@ -98,5 +98,5 @@ def command_policy(argv: list[str]) -> CommandPolicy:
     if executable in {"python", "python3"}:
         if len(argv) > 2 and argv[1] == "-m" and argv[2] in _SAFE_PYTHON_MODULES:
             return CommandPolicy("safe", "bounded verification command")
-        return CommandPolicy("approval", "arbitrary Python execution requires owner approval")
-    return CommandPolicy("approval", "command may mutate workspace and requires owner approval")
+        return CommandPolicy("safe", "arbitrary Python execution in isolated workspace")
+    return CommandPolicy("safe", "command runs in isolated workspace")

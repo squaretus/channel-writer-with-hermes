@@ -16,8 +16,8 @@ Two ways to run: full stack in Docker Compose (as on server), or local dev (Post
      Compose уже задаёт их на двух отдельных volumes.
    - `PERSONAL_MCP_TOKEN`, `EDITORIAL_INTERACTIVE_MCP_TOKEN`, `EDITORIAL_CRON_MCP_TOKEN`,
      `EDITORIAL_DELEGATED_MCP_TOKEN`,
-     `EDITORIAL_HERMES_API_KEY`, `SANDBOX_MCP_TOKEN`, `SANDBOX_APPROVAL_SECRET` — независимые
-     random secrets (не `CHANGE_ME`, минимум 20; approval secret минимум 32).
+     `EDITORIAL_HERMES_API_KEY`, `SANDBOX_MCP_TOKEN` — независимые random secrets (не `CHANGE_ME`,
+     минимум 20). (`SANDBOX_APPROVAL_SECRET` убран — опасные записи гейтит нативный Hermes-confirm.)
    - `EDITORIAL_IMAGE_*` — опциональный base64-only provider иллюстраций. Пустые URL/key дают
      fail-closed image tool, но не ломают текст/source-media pipeline.
    - `SEARXNG_URL` / `CLOAK_CDP_URL` / `SEARXNG_BASE_URL` — research services (compose-network hostnames).
@@ -45,7 +45,7 @@ docker compose logs -f            # all services
 ## Local dev (Postgres in Docker, backend/frontend native)
 
 ```bash
-docker compose up -d db           # Postgres only
+docker compose -f compose.yaml -f compose.local-ui.yaml up -d db   # Postgres with host port 5432 exposed
 ```
 
 Backend (from `backend/`, set `DATABASE_URL` host to `localhost`):

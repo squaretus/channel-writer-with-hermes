@@ -5,7 +5,7 @@ contexts: [telegram]
 server: personal
 endpoint_env: PERSONAL_MCP_URL
 token_env: PERSONAL_MCP_TOKEN
-tools: [editorial_feed, get_draft, get_latest_draft, save_draft, edit_draft, delete_draft, reject_draft, approve_draft, edit_post, delete_post, latest_owner_image, read_soul, edit_soul, generate_editorial_image, publish_researched_post, finish_editorial_run]
+tools: [editorial_feed, edit_post, delete_post, latest_owner_image, read_soul, edit_soul, generate_editorial_image, publish_researched_post, finish_editorial_run]
 risk: external_write
 confirmation: tool_guarded
 secrets: [PERSONAL_MCP_TOKEN]

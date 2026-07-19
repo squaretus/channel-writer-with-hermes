@@ -50,12 +50,6 @@ def trusted_instructions(mode: str, *, skill: str | None = None) -> str:
             "Проверь задачу по нескольким надёжным внешним источникам, отдели факты от выводов, "
             f"верни содержательный результат со ссылками. Не публикуй ничего в канал.{skill_clause}"
         )
-    if mode == "draft":
-        return (
-            "Ты работаешь как отдельный редактор по запросу личного ассистента. Исследуй тему и "
-            "подготовь сильный черновик канального поста; при необходимости сохрани черновик. "
-            f"Не публикуй ничего в канал.{skill_clause}"
-        )
     if mode == "task":
         return (
             "Ты специализированный агент, выполняющий задачу по поручению личного Hermes-оркестратора. "
@@ -63,7 +57,7 @@ def trusted_instructions(mode: str, *, skill: str | None = None) -> str:
             "верни результат оркестратору. Не публикуй ничего в канал и не обходи подтверждения владельца."
             f"{skill_clause}"
         )
-    raise ValueError("mode must be research, draft or task")
+    raise ValueError("mode must be research or task")
 
 
 def map_run_status(status: str) -> str:

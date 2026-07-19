@@ -26,7 +26,8 @@ via `bot` for channel edits/deletes).
 - `POST /admin/accounts` (JSON `AccountCreate`) → 201
 - `POST /admin/accounts/upload` (multipart bundle: creds + session [+ tdata/pyrogram]) → 201; 400 bad bundle, 409 duplicate ref
 - `DELETE /admin/accounts/{account_id}` → 404 if missing
-- `GET  /admin/messages?period=&account_id=&status=&channel=&limit=` → `list[MessageOut]`; 422 on bad status/period
+- `POST /admin/accounts/{account_id}/reconnect` → `AccountOut` (manual listener reconnect)
+- `GET  /admin/messages?period=&account_id=&status=&channel=&limit=` → `list[MessageOut]`; `status`/`channel` are repeatable (`?status=pending&status=rejected`); 422 on bad status/period
 - `GET  /admin/messages/channels` → filter options (distinct `channel_key` from the whole table)
 - `PATCH /admin/messages/{message_id}` (`MessageStatusUpdate`) → 422 forbidden transition, 404 missing
 - `DELETE /admin/messages/{message_id}` → 409 if source of a post, 404 missing
@@ -49,11 +50,11 @@ via `bot` for channel edits/deletes).
 
 ## Invariants / assumptions
 <!-- generated, verify -->
-- Message statuses: `pending | posted | rejected | archived` (`VALID_STATUSES`). `posted` is set only by the system (publish/approve_draft via `set_message_status`); manual `→ posted` is rejected. `apply_manual_status` enforces `MANUAL_TRANSITIONS`; same-status is an idempotent no-op.
+- Message statuses: `pending | posted | rejected | archived` (`VALID_STATUSES`). `posted` is set only by the system (`publish_researched_post` via `set_message_status`); manual `→ posted` is rejected. `apply_manual_status` enforces `MANUAL_TRANSITIONS`; same-status is an idempotent no-op.
 - `MANUAL_TRANSITIONS` in `services/messages.py` is the single source of truth mirrored by the frontend `StatusSelect` menu.
 - Deleting a message that is a post source is forbidden (409) — otherwise FK CASCADE would silently detach it; delete the post first (its sources return to `pending`).
 - `save_message` sets `id=uuid7()` explicitly because core-insert bypasses the ORM default; dedup is centralized on `messages.hash` UNIQUE.
-- Post text edit allowed only for `draft | posted` (else 409); `validate_post_text` measures the channel-bound text (`strip_for_channel`) and rejects empty / >4096 / (photo+caption) >1024 before hitting the bot.
+- Post text edit allowed only for `posted` (else 409; drafts no longer exist — channel is autonomous); `validate_post_text` measures the channel-bound text (`strip_for_channel`) and rejects empty / >4096 / (photo+caption) >1024 before hitting the bot.
 - `posted` text edit writes to the channel first; on bot failure raises → 502 and DB is left untouched.
 - SSE responses MUST carry `Cache-Control: no-transform` (+`X-Accel-Buffering: no`) or the Next.js/nginx compressor buffers the event-stream and the feed hangs in the browser.
 - Onboarding is structural-only (no network): valid creds JSON with `app_id`/`app_hash`, session file must be a SQLite blob; listener sets online status on connect.
@@ -70,7 +71,6 @@ via `bot` for channel edits/deletes).
 - modules/listener.md
 - modules/rss-sources.md
 - modules/archiver.md
-- modules/approval.md
 - modules/mcp.md
 - modules/frontend-admin.md
 - modules/indexing.md (`GET /admin/indexing` overview; RAG worker/search)

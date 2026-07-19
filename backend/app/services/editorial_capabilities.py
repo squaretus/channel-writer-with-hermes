@@ -28,7 +28,7 @@ def _metadata(path: Path) -> dict[str, Any]:
     return value if isinstance(value, dict) else {}
 
 
-_DELEGATION_MODES = {"research", "draft", "task"}
+_DELEGATION_MODES = {"research", "task"}
 
 
 def _delegation_modes(metadata: dict[str, Any]) -> list[str]:
@@ -79,7 +79,7 @@ def repo_managed_editorial_skills() -> list[dict[str, Any]]:
 
 def editorial_capability_catalog() -> dict[str, object]:
     return {
-        "modes": ["research", "draft", "task"],
+        "modes": ["research", "task"],
         "skills": repo_managed_editorial_skills(),
         "publication": "direct personal guarded tools only; delegated runs cannot publish",
     }

@@ -69,9 +69,6 @@ telegram-channel/
 - **editorial-rails** (`.claude/docs/modules/editorial-rails.md`) — границы автономного редактора:
   event-дедуп (тот же инфоповод, НЕ та же тема), «один пост за проход» (`editorial_runs`),
   `editorial_feed` (широкая лента с представительством источников). Тему и стиль решает агент.
-- **approval** (`.claude/docs/modules/approval.md`) — одобрение постов перепиской: черновики
-  (draft-тулы), превью владельцу шлёт платформа, публикация только сохранённого текста; workspace
-  approvals для опасных sandbox-действий идут через Hermes `clarify`-кнопки в Telegram + one-shot token.
 - **research** (`.claude/docs/modules/research.md`) — ресёрч своими тулами: `web_search` (SearXNG) +
   `read_url` (CloakBrowser → trafilatura, httpx-фолбэк); нативный web-тулсет Hermes отключён.
 - **mcp** (`.claude/docs/modules/mcp.md`) — один код, отдельные physical profiles и bearer tokens;

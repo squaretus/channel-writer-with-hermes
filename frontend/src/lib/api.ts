@@ -26,7 +26,6 @@ import type {
   SoulVersionsResponse,
   SkillInventory,
   UsageDetail,
-  WorkspaceApproval,
 } from "./types";
 
 const BASE = "/api/v1";
@@ -213,15 +212,6 @@ export const api = {
 
   getEditorialRun: (id: string) =>
     jsonFetch<EditorialRunDetail>(`${BASE}/admin/editorial/runs/${encodeURIComponent(id)}`),
-
-  listWorkspaceApprovals: () =>
-    jsonFetch<WorkspaceApproval[]>(`${BASE}/admin/workspace/approvals`),
-
-  decideWorkspaceApproval: (id: string, decision: "approve" | "deny", reason: string) =>
-    jsonFetch<WorkspaceApproval>(
-      `${BASE}/admin/workspace/approvals/${encodeURIComponent(id)}/${decision}`,
-      { method: "POST", body: JSON.stringify({ reason }) },
-    ),
 
   listPosts: (status?: string) =>
     jsonFetch<Post[]>(`${BASE}/admin/posts${status ? `?status=${status}` : ""}`),

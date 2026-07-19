@@ -16,7 +16,7 @@ enters the system.
 
 ## Entry points
 - `python listener_main.py` → `main()` — the process
-- `AccountListener(account, on_message, on_album, wait_time).start() → me`
+- `AccountListener(*, account, on_message, on_album=None, wait_time=1.0).start() → me`
 - `AccountListener.stop()` — disconnect
 - `plan_reconcile(active_ids, db_ids) → (to_add, to_remove)`
 - `TelegramReader.fetch(hours, channels, max_per_channel) → {hours, channels, items}` — backfill only <!-- removed -->

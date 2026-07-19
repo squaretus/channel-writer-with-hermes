@@ -7,7 +7,6 @@ import { api } from "@/lib/api";
 import { confirmAction } from "@/lib/confirm";
 import { toast } from "@/lib/toast";
 import type { Post } from "@/lib/types";
-import { cn } from "@/lib/utils";
 import { useDialogRoute } from "@/lib/use-dialog-route";
 import { Button } from "@/components/ui/button";
 import { NotFoundDialog } from "@/components/NotFoundDialog";
@@ -15,15 +14,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { PostDialog } from "@/components/PostDialog";
 import { PostSources } from "@/components/PostSources";
 
-const TABS = [
-  { key: "posted", label: "Опубликованные" },
-  { key: "draft", label: "Черновики" },
-] as const;
-
-type TabKey = (typeof TABS)[number]["key"];
-
 export default function PostsPage() {
-  const [tab, setTab] = useState<TabKey>("posted");
   const [posts, setPosts] = useState<Post[]>([]);
   const [loading, setLoading] = useState(false);
 
@@ -35,13 +26,13 @@ export default function PostsPage() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      setPosts(await api.listPosts(tab));
+      setPosts(await api.listPosts("posted"));
     } catch (e) {
       toast.error(`Не удалось загрузить публикации: ${e}`);
     } finally {
       setLoading(false);
     }
-  }, [tab]);
+  }, []);
 
   useEffect(() => {
     load();
@@ -53,12 +44,7 @@ export default function PostsPage() {
     if (posts.some((p) => p.id === id)) return;
     let cancelled = false;
     api
-      .listPosts()
-      .then((all) => {
-        if (cancelled) return;
-        const hit = all.find((p) => p.id === id);
-        if (hit && (hit.status === "posted" || hit.status === "draft")) setTab(hit.status);
-      })
+      .listPosts("posted")
       .catch(() => undefined)
       .finally(() => !cancelled && setMissChecked(id));
     return () => {
@@ -70,16 +56,13 @@ export default function PostsPage() {
 
   const removePost = useCallback(
     async (p: Post) => {
-      const q =
-        p.status === "posted"
-          ? "Пост будет удалён из канала и из базы, новости вернутся в «Ожидает». Продолжить?"
-          : "Удалить черновик?";
+      const q = "Пост будет удалён из канала и из базы, новости вернутся в «Ожидает». Продолжить?";
       if (!(await confirmAction({ title: "Удаление поста", message: q, confirmLabel: "Удалить", variant: "destructive" }))) return;
       try {
         const res = await api.deletePost(p.id);
         if (route.param === p.id) route.close();
         setPosts((cur) => cur.filter((x) => x.id !== p.id));
-        toast.success(p.status === "posted" ? "Пост удалён из канала и из базы" : "Черновик удалён");
+        toast.success("Пост удалён из канала и из базы");
         res.warnings.forEach((w) => toast.warning(w));
       } catch (e) {
         toast.error(`Удаление не удалось: ${e}`);
@@ -91,40 +74,23 @@ export default function PostsPage() {
   const savePost = useCallback(async (id: string, text: string) => {
     const upd = await api.updatePost(id, { text });
     setPosts((cur) => cur.map((p) => (p.id === id ? upd : p)));
-    toast.success(upd.status === "posted" ? "Текст поста обновлён в канале" : "Черновик обновлён");
+    toast.success("Текст поста обновлён в канале");
   }, []);
 
   return (
     <div className="space-y-5">
       <PageHeader
         title="Публикации"
-        info="Черновики на одобрении и опубликованные посты. Клик по посту — полный текст, правка и источники."
+        info="Опубликованные посты. Клик по посту — полный текст, правка и источники."
       >
         <Button variant="outline" size="icon" onClick={load} aria-label="Обновить" title="Обновить">
           <RefreshCw size={15} className={loading ? "animate-spin" : ""} />
         </Button>
       </PageHeader>
 
-      <div className="flex gap-1 border-b border-border-subtle">
-        {TABS.map((t) => (
-          <button
-            key={t.key}
-            onClick={() => setTab(t.key)}
-            className={cn(
-              "-mb-px border-b-2 px-3 py-2 text-sm transition-colors",
-              tab === t.key
-                ? "border-accent text-text-primary"
-                : "border-transparent text-text-secondary hover:text-text-primary",
-            )}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
-
       {posts.length === 0 && !loading ? (
         <div className="rounded-xl border border-dashed border-border-subtle py-16 text-center text-sm text-text-secondary">
-          {tab === "draft" ? "Нет черновиков" : "Нет опубликованных постов"}
+          Нет опубликованных постов
         </div>
       ) : (
         <div className="space-y-2">
@@ -142,7 +108,7 @@ export default function PostsPage() {
                 <button
                   onClick={() => removePost(p)}
                   aria-label="Удалить"
-                  title={p.status === "posted" ? "Удалить из канала и из базы" : "Удалить черновик"}
+                  title="Удалить из канала и из базы"
                   className="cursor-pointer rounded-md p-1.5 text-text-tertiary opacity-0 transition-all hover:bg-danger/10 hover:text-danger group-hover:opacity-100"
                 >
                   <Trash2 size={14} />
@@ -180,7 +146,7 @@ export default function PostsPage() {
       <NotFoundDialog
         open={notFound}
         onClose={route.close}
-        text="Поста с таким id нет — возможно, он удалён или отклонён."
+        text="Поста с таким id нет — возможно, он удалён."
       />
     </div>
   );
