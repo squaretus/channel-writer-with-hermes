@@ -25,14 +25,6 @@ services:
   backend:
     build: ./backend
     env_file: .env
-    environment:
-      HERMES_REPO_SKILLS_DIR: /hermes-repo-skills
-      HERMES_PERSONAL_STATE_DB: /hermes-personal-state/state.db
-      HERMES_PERSONAL_CRON_DIR: /hermes-personal-state/cron
-      HERMES_PERSONAL_SOUL_PATH: /hermes-personal-state/SOUL.md
-      HERMES_EDITORIAL_STATE_DB: /hermes-editorial-state/state.db
-      HERMES_EDITORIAL_CRON_DIR: /hermes-editorial-state/cron
-      HERMES_EDITORIAL_SOUL_PATH: /hermes-editorial-state/SOUL.md
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
     restart: unless-stopped
     volumes:
