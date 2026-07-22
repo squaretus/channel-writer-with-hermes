@@ -285,8 +285,11 @@ async def send_post(
         except RuntimeError:
             photo_id = None
 
+    # Фото уже ушло отдельным сообщением → гасим автопревью, иначе Telegram сделает второе превью
+    # по ссылке из футера «Источники» (og:image = та же картинка) и она задвоится.
+    no_preview = bool(photo_id)
     try:
-        main_id = await send_message(bot_token, chat_id, html_text, parse_mode="HTML")
+        main_id = await send_message(bot_token, chat_id, html_text, parse_mode="HTML", disable_preview=no_preview)
     except RuntimeError:
-        main_id = await send_message(bot_token, chat_id, text, parse_mode=None)
+        main_id = await send_message(bot_token, chat_id, text, parse_mode=None, disable_preview=no_preview)
     return SentPost(main_id=main_id, photo_id=photo_id)
