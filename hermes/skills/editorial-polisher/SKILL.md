@@ -2,7 +2,6 @@
 name: editorial-polisher
 description: Use when polishing Russian technical or editorial text that sounds formulaic, over-explained, or AI-generated.
 version: 2.0.0
-delegation_modes: [task]
 platforms: [linux]
 metadata:
   hermes:

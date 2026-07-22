@@ -3,7 +3,6 @@ name: news-autopublisher
 description: Autonomous cron editorial pass — judge the feed, research across independent sources, publish a living post, or explicitly finish the slot without a post.
 version: 3.6.1
 platforms: [linux]
-delegation_modes: []
 metadata:
   hermes:
     tags: [telegram, news, autonomous, cron, research, publish]

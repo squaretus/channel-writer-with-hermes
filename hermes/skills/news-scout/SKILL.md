@@ -2,7 +2,6 @@
 name: news-scout
 description: Use when the owner asks what's new, to look at the feed, or for a shortlist of topics — returns 4–5 candidates and waits for a choice, never drafts or publishes.
 version: 1.0.0
-delegation_modes: [research, task]
 platforms: [linux]
 metadata:
   hermes:

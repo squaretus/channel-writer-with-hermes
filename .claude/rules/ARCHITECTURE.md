@@ -11,8 +11,7 @@
   streamable-http :9000); LLM — через свой OpenAI-совместимый прокси. n8n не используется.
 - **Деплой**: Docker Compose — db, migrate, backend, listener, worker, qdrant, frontend, caddy,
   searxng, cloak; `hermes-personal` + `hermes-editorial`; MCP `personal`,
-  `editorial-interactive`, `editorial-cron`, `editorial-delegated`; networkless
-  `agent-sandbox-runner` + control plane.
+  `editorial-interactive`, `editorial-cron`.
   Секреты передаются service-by-service, а не общим env во все агентские контейнеры.
 
 ## Команды запуска
@@ -47,7 +46,6 @@ telegram-channel/
 │   ├── capabilities/         # declarative MCP read/write capabilities
 │   ├── autonomous_jobs/      # explicit context/capabilities/slot/finish
 │   └── evals/                # executable YAML cases + JSON traces; hard violation → exit 1
-├── agent-sandbox/            # non-root workspace MCP + networkless command runner
 ├── frontend/                 # Next.js админка (src/app, src/components, src/lib) + Dockerfile
 ├── caddy/                    # reverse-proxy: / → фронт, /api → бэк (SSE)
 ├── searxng/                  # конфиг self-hosted метапоиска

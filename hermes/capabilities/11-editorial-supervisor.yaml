@@ -1,11 +1,11 @@
 id: editorial-supervisor
-description: Observe, pause, resume and request physically non-publishing work from the isolated editor.
+description: Observe, pause and resume the isolated editor.
 instance: personal
 contexts: [telegram]
 server: personal
 endpoint_env: PERSONAL_MCP_URL
 token_env: PERSONAL_MCP_TOKEN
-tools: [list_editorial_capabilities, request_editorial_run, get_editorial_run, get_editorial_status, list_editorial_runs, set_editorial_enabled]
+tools: [list_editorial_capabilities, get_editorial_status, list_editorial_runs, set_editorial_enabled]
 risk: internal_control
 confirmation: never
 secrets: [PERSONAL_MCP_TOKEN]
@@ -14,7 +14,6 @@ ownership: repo-managed
 delegates:
   - editorial-interactive-read
   - editorial-interactive-write
-  - editorial-delegated-task
   - editorial-cron-research
   - editorial-autonomous-publish
   - editorial-image-generation

@@ -59,11 +59,6 @@ class Settings(BaseSettings):
     editorial_interactive_mcp_token: str = Field(
         "", validation_alias="EDITORIAL_INTERACTIVE_MCP_TOKEN"
     )
-    editorial_hermes_api_url: str = Field(
-        "http://hermes-editorial:8642", validation_alias="EDITORIAL_HERMES_API_URL"
-    )
-    editorial_hermes_api_key: str = Field("", validation_alias="EDITORIAL_HERMES_API_KEY")
-    editorial_hermes_api_timeout: float = 600.0
     searxng_url: str = Field("", validation_alias="SEARXNG_URL")
     cloak_cdp_url: str = Field("", validation_alias="CLOAK_CDP_URL")
     pending_max_age_days: int = 14

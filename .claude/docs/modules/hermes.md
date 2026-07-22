@@ -4,10 +4,10 @@
 
 Один pinned image Hermes Agent `v2026.6.5` запускается двумя Compose services:
 
-- `hermes-personal` — универсальный помощник владельца: planning, memory, research, persistent skills,
-  supervisory MCP и изолированный workspace;
-- `hermes-editorial` — отдельный редактор канала: собственный Telegram bot, SOUL, state, skills,
-  API Server и часовой cron.
+- `hermes-personal` — универсальный помощник владельца: planning, memory, research, persistent skills
+  и supervisory MCP;
+- `hermes-editorial` — отдельный редактор канала: собственный Telegram bot, SOUL, state, skills
+  и часовой cron.
 
 Это разные процессы, bot identities и полные `HERMES_HOME`; общий backend не маршрутизирует задачи по
 ключевым словам. Personal сам выбирает skill/MCP, а редактор сам выбирает тему/ракурс или skip.
@@ -32,7 +32,6 @@
 - `tgchan_hermes_personal_state` → `/var/lib/hermes`: полный personal home, включая SOUL, memory,
   sessions, tasks, cron, installed/learned skills.
 - `tgchan_hermes_editorial_state` → `/var/lib/hermes`: независимый editorial home.
-- `tgchan_hermes_workspace` — только артефакты sandbox; не является home агента.
 
 `state_init.py` seed-ит SOUL только при первом запуске. Текущий state на volume авторитетен и не
 затирается rebuild. Старый single-agent state мигрируется только в editorial и помечается marker.
@@ -41,29 +40,27 @@
 
 Physical MCP registries:
 
-- `personal`: generic research, read-only post/feed, supervisor (no workspace-approval tools anymore);
+- `personal`: generic research, read-only post/feed, supervisor (рубильник + наблюдение прогонов);
 - `editorial-interactive`: feed/research, channel maintenance (edit/delete post), persona (no draft/approval tools — channel is autonomous);
-- `editorial-cron`: feed/research, one-shot image receipt, guarded publish/finish;
-- `editorial-delegated`: API research/task surface без channel publish/maintenance/persona tools;
-- `agent-sandbox`: workspace list/read/search + guarded write/delete/exec.
+- `editorial-cron`: feed/research, one-shot image receipt, guarded publish/finish.
 
 Personal — orchestrator superset по функциям: через свой server-side registry ему напрямую доступны
-те же guarded editorial tools, поэтому точное поручение владельца не требует небезопасного API-mode.
-`list_editorial_capabilities` показывает общий каталог, а `request_editorial_run(mode, skill)`
-делегирует только `research|task` (режим `draft` убран) в отдельный `editorial-delegated` endpoint. В этом registry
-физически нет channel publish/maintenance/persona tools. Каталог возвращает `delegation_modes` для
-каждого skill; cron/direct-only workflow нельзя ошибочно запустить через API. Манифест personal capability перечисляет
-`delegates`; manifest compiler требует, чтобы каждая capability будущего specialist instance была
-достижима из оркестратора.
+те же guarded editorial tools, поэтому точное поручение владельца не требует отдельного API-канала.
+`list_editorial_capabilities` показывает общий каталог skills, `list_editorial_runs`/`get_editorial_status`
+— состояние редактора, `set_editorial_enabled` — рубильник. Манифест personal capability перечисляет
+`delegates`; manifest compiler требует, чтобы каждая capability specialist instance была достижима
+из оркестратора.
 
 У registries отдельные bearer tokens и Docker networks. LLM-контейнер personal не получает
-editorial bot/API key: channel credential находится внутри `mcp-personal`, который раскрывает только
-явно разрешённые guarded tools. Sandbox не имеет сети, Postgres, Docker socket или state mounts.
-Client `tools.include` уменьшает контекст, но security boundary — физический server-side profile.
-Опасные sandbox-записи гейтятся нативно: capability `21-workspace-guarded-write` имеет
-`confirmation: always`, поэтому Hermes сам спрашивает владельца `clarify`-кнопками в Telegram перед
-записью. Прежний backend-механизм (MCP-тулы `request_/decide_/get_workspace_approval`, one-shot token,
-таблица `workspace_approvals`, секрет `SANDBOX_APPROVAL_SECRET`) выпилен целиком.
+editorial bot token: channel credential находится внутри `mcp-personal`, который раскрывает только
+явно разрешённые guarded tools. Client `tools.include` уменьшает контекст, но security boundary —
+физический server-side profile.
+
+Мёртвые ветки выпилены: sandbox (`agent-sandbox` + `agent-sandbox-runner`, workspace-тулы,
+`SANDBOX_*` secrets) и delegated API-runs (`mcp-editorial-delegated`, `request_editorial_run`,
+`get_editorial_run`, `editorial_agent_requests`, Hermes API Server редактора) — ни один из них не
+получил ни одного tool call за время работы. Рубильник `editorial_agent_control` остался: он
+проверяется в `autopublish` и `editorial_feed`.
 
 ## Модели и autonomous job
 

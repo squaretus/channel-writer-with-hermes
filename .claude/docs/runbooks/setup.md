@@ -14,10 +14,9 @@ Two ways to run: full stack in Docker Compose (as on server), or local dev (Post
    - `TOOL_SEARCH_MODE=auto` — Hermes native Tool Search (model sees 3 bridges, reads schemas on demand → saves context). `off` = full MCP tool schemas each request.
    - `HERMES_PERSONAL_*` / `HERMES_EDITORIAL_*` — instance-specific state.db, cron и SOUL paths;
      Compose уже задаёт их на двух отдельных volumes.
-   - `PERSONAL_MCP_TOKEN`, `EDITORIAL_INTERACTIVE_MCP_TOKEN`, `EDITORIAL_CRON_MCP_TOKEN`,
-     `EDITORIAL_DELEGATED_MCP_TOKEN`,
-     `EDITORIAL_HERMES_API_KEY`, `SANDBOX_MCP_TOKEN` — независимые random secrets (не `CHANGE_ME`,
-     минимум 20). (`SANDBOX_APPROVAL_SECRET` убран — опасные записи гейтит нативный Hermes-confirm.)
+   - `PERSONAL_MCP_TOKEN`, `EDITORIAL_INTERACTIVE_MCP_TOKEN`, `EDITORIAL_CRON_MCP_TOKEN` —
+     независимые random secrets (не `CHANGE_ME`, минимум 20). Sandbox и delegated API-runs выпилены,
+     поэтому `SANDBOX_*` и `EDITORIAL_HERMES_API_KEY` больше не нужны.
    - `EDITORIAL_IMAGE_*` — опциональный base64-only provider иллюстраций. Пустые URL/key дают
      fail-closed image tool, но не ломают текст/source-media pipeline.
    - `SEARXNG_URL` / `CLOAK_CDP_URL` / `SEARXNG_BASE_URL` — research services (compose-network hostnames).
@@ -28,7 +27,7 @@ Two ways to run: full stack in Docker Compose (as on server), or local dev (Post
 ## Full stack in Docker
 
 ```bash
-docker compose up -d --build      # включая 2 Hermes, 3 MCP surfaces и isolated agent-sandbox
+docker compose up -d --build      # включая 2 Hermes и 3 MCP surfaces
 docker compose logs -f            # all services
 ```
 

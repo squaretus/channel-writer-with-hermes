@@ -22,14 +22,12 @@ Transport: streamable-http on container port `9000`; endpoint `http://mcp:9000/m
 
 Tools by category (`@tool(category=...)`):
 - Управление редактором (только personal, category `Управление редактором`):
-  `list_editorial_capabilities()` показывает общий
-  repo-managed specialist catalog; `request_editorial_run(instruction, mode="research", skill=None)` создаёт
-  audited `research|task` delegation (режим `draft` убран) на отдельном API registry без публикации. Точное
+  `list_editorial_capabilities()` показывает общий repo-managed specialist catalog. Точное
   owner-requested изменение personal выполняет через тот же guarded editorial tool напрямую.
-  `delegation_modes` из frontmatter запрещает запуск cron/direct-only skill в несовместимом API-mode.
-  Наблюдение/kill-switch: `get_editorial_run(request_id)`, `get_editorial_status()`,
-  `list_editorial_runs(limit=20)`, `set_editorial_enabled(enabled, reason="")` (стоп блокирует новые
-  задания и публикации на сервере).
+  Наблюдение/kill-switch: `get_editorial_status()`, `list_editorial_runs(limit=20)`,
+  `set_editorial_enabled(enabled, reason="")` (стоп блокирует публикации на сервере).
+  Делегированные API-runs (`request_editorial_run`/`get_editorial_run`, profile `editorial-delegated`,
+  таблица `editorial_agent_requests`) выпилены — за всё время ни одного вызова.
 - Сбор/лента: `editorial_feed(limit=24, offset=0)` → `{run_id, now, news, feed_shape, recent_posts}` —
   entry point of an autonomous pass: opens an `editorial_run` and returns a source-diversified window
   (no topical scoring — see modules/editorial-rails.md). Exposed ONLY on the cron surface. Checks
@@ -64,7 +62,7 @@ HTTP: `GET /admin/mcp-tools` — list from live `mcp._tool_manager.list_tools()`
 ## Dependencies
 - DB: `messages`, `posts`, `post_sources` (migration 0012), `mcp_tool_usage` (0010);
   `posts.summary`/`posts.topics` (0018), `posts.external_id`/`photo_external_id` (0009)
-  (`workspace_approvals` table dropped in 0036)
+  (`workspace_approvals` dropped in 0036, `editorial_agent_requests` — in 0038)
 - Services: `app/services/messages.py`, `app/services/posts.py`, `app/services/post_actions.py`,
   `app/services/soul.py`, `app/services/news_search.py`
   (`search_messages_live` for `get_pending`/`get_posted` `query=`; `search_posts_live` for `find_posts`)
@@ -74,9 +72,8 @@ HTTP: `GET /admin/mcp-tools` — list from live `mcp._tool_manager.list_tools()`
   (fallback: httpx); Telegram Bot API (`api.telegram.org`, DNS-pinned; blocked by default DNS in RU)
 - Config: `TELEGRAM_BOT_TOKEN`, `TG_TARGET_CHANNEL` (public channel), `TELEGRAM_HOME_CHANNEL` (owner DM),
   `media_dir`, `OWNER_IMAGES_DIR`, `HERMES_SOUL_PATH`
-- Compose запускает physical profiles `personal`, `editorial-interactive`, `editorial-cron`,
-  `editorial-delegated` с
-  отдельными bearer tokens/networks; mounts минимальны для каждого процесса.
+- Compose запускает physical profiles `personal`, `editorial-interactive`, `editorial-cron`
+  с отдельными bearer tokens/networks; mounts минимальны для каждого процесса.
 
 ## Side effects
 <!-- generated, verify -->

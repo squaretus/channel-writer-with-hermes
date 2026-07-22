@@ -44,11 +44,11 @@ python3 /opt/hermes/configure.py \
   --proxy-url "$PROXY_URL"
 
 if [ "$HERMES_INSTANCE" = "personal" ]; then
-  export HERMES_REQUIRED_MCP_SERVERS="${HERMES_REQUIRED_MCP_SERVERS:-personal,workspace}"
+  export HERMES_REQUIRED_MCP_SERVERS="${HERMES_REQUIRED_MCP_SERVERS:-personal}"
   export HERMES_REQUIRED_PLATFORMS="${HERMES_REQUIRED_PLATFORMS:-telegram}"
 else
-  export HERMES_REQUIRED_MCP_SERVERS="${HERMES_REQUIRED_MCP_SERVERS:-editorial-interactive,editorial-cron,editorial-delegated}"
-  export HERMES_REQUIRED_PLATFORMS="${HERMES_REQUIRED_PLATFORMS:-telegram,cron,api_server}"
+  export HERMES_REQUIRED_MCP_SERVERS="${HERMES_REQUIRED_MCP_SERVERS:-editorial-interactive,editorial-cron}"
+  export HERMES_REQUIRED_PLATFORMS="${HERMES_REQUIRED_PLATFORMS:-telegram,cron}"
 fi
 if ! python3 /opt/hermes/runtime_check.py "$CFG"; then
   log "FATAL: runtime/config contract failed; gateway не запускается"

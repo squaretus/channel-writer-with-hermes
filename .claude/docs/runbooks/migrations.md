@@ -1,10 +1,11 @@
 # Database migrations (Alembic, async)
 
 Alembic manages the PostgreSQL schema for `backend/`. Migrations are async (SQLAlchemy 2 + asyncpg),
-numbered `0001..NNNN`, linear chain. Current head: `0037` (drop post publish uniques — remove UNIQUE on
+numbered `0001..NNNN`, linear chain. Current head: `0038` (drop `editorial_agent_requests` — delegated
+API-runs of the editor removed together with `mcp-editorial-delegated`; the kill switch
+`editorial_agent_control` stays); previous `0037` (drop post publish uniques — remove UNIQUE on
 `posts.editorial_run_id` and `posts.autopublish_key`; one-post-per-hour is no longer a DB hard block,
-idempotency is now dedup over `posted`); previous `0036` (drop `workspace_approvals` — dangerous sandbox
-writes now use native Hermes confirmation).
+idempotency is now dedup over `posted`).
 
 ## Steps
 
@@ -21,8 +22,8 @@ the port must be exposed: `docker compose -f compose.yaml -f compose.local-ui.ya
 
 ### Docker (as on server)
 A dedicated one-shot `migrate` service applies migrations before the app starts — its compose command is
-`alembic upgrade head` with `restart: "no"`. `backend`, `worker`, and the four MCP services
-(`mcp-personal`, `mcp-editorial-interactive`, `mcp-editorial-cron`, `mcp-editorial-delegated`) all depend on it via
+`alembic upgrade head` with `restart: "no"`. `backend`, `worker`, and the three MCP services
+(`mcp-personal`, `mcp-editorial-interactive`, `mcp-editorial-cron`) all depend on it via
 `migrate: service_completed_successfully`, so `docker compose up -d --build` migrates once, then boots the app.
 The `backend` command itself is just `uvicorn ...` (no inline `alembic`). Manual run:
 ```bash
