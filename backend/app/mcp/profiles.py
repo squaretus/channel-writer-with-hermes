@@ -10,7 +10,7 @@ from typing import Literal
 
 
 McpProfile = Literal[
-    "personal", "editorial-interactive", "editorial-cron", "editorial-delegated", "admin-read"
+    "personal", "editorial-interactive", "editorial-cron", "admin-read"
 ]
 
 _PERSONAL = (
@@ -24,8 +24,6 @@ _PERSONAL = (
     "web_search",
     "read_url",
     "list_editorial_capabilities",
-    "request_editorial_run",
-    "get_editorial_run",
     "get_editorial_status",
     "list_editorial_runs",
     "set_editorial_enabled",
@@ -71,21 +69,6 @@ _EDITORIAL_CRON = (
     "finish_editorial_run",
 )
 
-# Runs API получает отдельный физический endpoint. Он может исследовать, но в его registry нет
-# ни одного инструмента публичной записи или изменения persona.
-_EDITORIAL_DELEGATED = (
-    "editorial_feed",
-    "get_pending",
-    "get_archive",
-    "get_posted",
-    "recent_posts",
-    "find_posts",
-    "get_post_info",
-    "read_message",
-    "web_search",
-    "read_url",
-)
-
 # Витрина живёт внутри backend, не запускается как MCP endpoint. Ей нужен union для отображения
 # исходников и метаданных, но этот union никогда не выдаётся Hermes.
 _ALL_TOOL_MODULES = (
@@ -98,7 +81,6 @@ _ALL_TOOL_MODULES = (
     "finish_editorial_run",
     "generate_editorial_image",
     "get_archive",
-    "get_editorial_run",
     "get_editorial_status",
     "get_pending",
     "get_post_info",
@@ -111,7 +93,6 @@ _ALL_TOOL_MODULES = (
     "read_soul",
     "read_url",
     "recent_posts",
-    "request_editorial_run",
     "set_editorial_enabled",
     "set_status",
     "web_search",
@@ -121,7 +102,6 @@ _PROFILES: dict[str, tuple[str, ...]] = {
     "personal": _PERSONAL,
     "editorial-interactive": _EDITORIAL_INTERACTIVE,
     "editorial-cron": _EDITORIAL_CRON,
-    "editorial-delegated": _EDITORIAL_DELEGATED,
     "admin-read": _ALL_TOOL_MODULES,
 }
 

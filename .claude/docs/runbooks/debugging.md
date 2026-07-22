@@ -1,15 +1,15 @@
 # Server debugging
 
 Common procedures for diagnosing the Docker Compose stack on the server (db, migrate, backend,
-listener, mcp-personal, mcp-editorial-{interactive,cron,delegated}, hermes-personal,
-hermes-editorial, worker, qdrant, frontend, caddy, searxng, cloak, agent-sandbox). Run from the
+listener, mcp-personal, mcp-editorial-{interactive,cron}, hermes-personal,
+hermes-editorial, worker, qdrant, frontend, caddy, searxng, cloak). Run from the
 project root where `compose.yaml` lives.
 
 ## Steps
 
 ### 1. Read service logs
 ```bash
-docker compose logs -f <service>        # backend | listener | mcp-personal | mcp-editorial-interactive | mcp-editorial-cron | mcp-editorial-delegated | hermes-personal | hermes-editorial | worker | qdrant | frontend | caddy | db | searxng | cloak
+docker compose logs -f <service>        # backend | listener | mcp-personal | mcp-editorial-interactive | mcp-editorial-cron | hermes-personal | hermes-editorial | worker | qdrant | frontend | caddy | db | searxng | cloak
 docker compose logs -f                  # all services at once
 ```
 
@@ -52,8 +52,7 @@ Rebuilding an `mcp-*` image WITHOUT restarting the connected `hermes-*` instance
 holding a stale `tools/list` cache. On a changed tool result shape this yields
 `Tool X has an output schema but did not return structured content` on every call until restart.
 The MCP servers are split by profile (`mcp-personal`, `mcp-editorial-interactive`,
-`mcp-editorial-cron`, `mcp-editorial-delegated`); restart the matching agent (`hermes-personal` /
-`hermes-editorial`).
+`mcp-editorial-cron`); restart the matching agent (`hermes-personal` / `hermes-editorial`).
 ```bash
 docker compose up -d --build mcp-editorial-interactive
 docker compose restart hermes-editorial   # gateway reconnects and refreshes tool defs

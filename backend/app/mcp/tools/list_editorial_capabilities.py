@@ -6,10 +6,9 @@ from app.services.editorial_capabilities import editorial_capability_catalog
 
 @tool(category="Управление редактором")
 async def list_editorial_capabilities() -> dict:
-    """Покажи доступные режимы и общий repo-managed каталог skills редактора.
+    """Покажи общий repo-managed каталог skills редактора.
 
-    У каждого skill есть delegation_modes; пустой список означает direct/cron-only workflow.
-    Каталог не раскрывает токены и внутренние endpoint-ы. Для запуска используй
-    request_editorial_run, передав совместимый mode и точное имя skill.
+    Каталог не раскрывает токены и внутренние endpoint-ы: это витрина того, чем редактор
+    располагает, а не способ запустить его.
     """
     return {"ok": True, **editorial_capability_catalog()}

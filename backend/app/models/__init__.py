@@ -1,6 +1,5 @@
 from .account import Account
 from .editorial_agent_control import EditorialAgentControl
-from .editorial_agent_request import EditorialAgentRequest
 from .editorial_run import EditorialRun
 from .editorial_image_receipt import EditorialImageReceipt
 from .feed import Feed
@@ -18,5 +17,5 @@ from .soul_version import SoulVersion
 __all__ = [
     "Account", "Message", "Post", "PostSource", "LlmProvider", "LlmUsage", "Feed",
     "McpToolUsage", "SoulVersion", "IndexingRun", "ResearchRead",
-    "EditorialAgentControl", "EditorialAgentRequest", "EditorialRun", "EditorialImageReceipt", "LlmProviderAgent",
+    "EditorialAgentControl", "EditorialRun", "EditorialImageReceipt", "LlmProviderAgent",
 ]

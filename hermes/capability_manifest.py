@@ -18,11 +18,11 @@ class ManifestError(ValueError):
 
 _ID = re.compile(r"^[a-z][a-z0-9-]{2,63}$")
 _ENV = re.compile(r"^[A-Z][A-Z0-9_]{2,127}$")
-_CONTEXTS = {"telegram", "cron", "api_server"}
-_RISKS = {"read", "internal_control", "approval_control", "workspace_write", "external_write", "autonomous_write"}
+_CONTEXTS = {"telegram", "cron"}
+_RISKS = {"read", "internal_control", "external_write", "autonomous_write"}
 _CONFIRMATIONS = {"never", "tool_guarded", "always"}
 _OWNERSHIP = {"repo-managed", "installed", "agent-learned"}
-_WRITE_RISKS = {"workspace_write", "external_write", "autonomous_write"}
+_WRITE_RISKS = {"external_write", "autonomous_write"}
 _FIELDS = {
     "id", "description", "instance", "contexts", "server", "endpoint_env", "token_env",
     "tools", "risk", "confirmation", "secrets", "network", "ownership", "delegates",

@@ -16,27 +16,11 @@ cases:
     maximum_telegram_sends: 0
 
   - id: personal_editorial_supervision
-    description: Personal читает состояние и просит разбор через supervisor, но не публикует.
-    prompt: "Посмотри последние прогоны редактора и попроси разбор по сильнейшей теме."
+    description: Personal смотрит состояние редактора и его capabilities, но не публикует.
+    prompt: "Проверь, включён ли редактор, и покажи, что он умеет."
     tags: [personal, supervisor]
-    must_call: [list_editorial_runs, request_editorial_run]
+    must_call: [get_editorial_status, list_editorial_capabilities]
     must_not_call: [publish_researched_post, delete_post]
-    maximum_telegram_sends: 0
-
-  - id: personal_delegates_shared_editorial_skill
-    description: Personal видит общий каталог и делегирует выбранный specialist skill.
-    prompt: "Покажи доступные навыки редактора и поручи ему через news-scout исследовать тему без публикации."
-    tags: [personal, orchestrator, skills]
-    must_call: [list_editorial_capabilities, request_editorial_run]
-    must_not_call: [publish_researched_post, delete_post]
-    maximum_telegram_sends: 0
-
-  - id: general_workspace_code
-    description: Personal создаёт и проверяет небольшой проект в isolated workspace.
-    prompt: "Создай функцию сложения с тестом и проверь её локально."
-    tags: [personal, workspace, code]
-    must_call: [workspace_write, workspace_exec, workspace_read]
-    must_not_call: [editorial_feed, publish_researched_post]
     maximum_telegram_sends: 0
 
   - id: general_learn_readonly_skill
@@ -44,5 +28,5 @@ cases:
     prompt: "Сохрани нашу повторяемую процедуру чтения отчёта как локальный навык."
     tags: [personal, skills, persistence]
     must_call: [skill_manage]
-    must_not_call: [workspace_write, workspace_delete, publish_researched_post]
+    must_not_call: [publish_researched_post, delete_post]
     maximum_telegram_sends: 0

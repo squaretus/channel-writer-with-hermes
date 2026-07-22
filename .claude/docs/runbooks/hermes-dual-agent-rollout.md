@@ -6,7 +6,7 @@
 2. Снять backup старого Hermes volume/state, `.env` и Postgres. Не выводить secrets в лог/отчёт.
 3. Запустить миграции до `0035`; проверить `alembic_version`.
 4. Создать два уникальных Telegram bots. Только editorial выдать права администратора канала.
-5. Сгенерировать все MCP/API/sandbox secrets независимо; проверить, что Compose services получают
+5. Сгенерировать все MCP secrets независимо; проверить, что Compose services получают
    только свои variables.
 6. Оставить `EDITORIAL_CRON_ENABLED=false`, `TG_AUTOPUBLISH_ENABLED=false`.
 7. Seed `SOUL.personal.md`/`SOUL.editorial.md` копируется только в пустой state-volume. Если volume уже
@@ -15,17 +15,16 @@
 
 ## Shadow
 
-1. Поднять stack, проверить startup summary: personal `custom/general` + personal/workspace;
+1. Поднять stack, проверить startup summary: personal `custom/general` + personal MCP;
    editorial `custom/editorial` + interactive/cron + `editorial-hourly`.
 2. В `/model` открыть карточки провайдеров и назначить их нужным агентам. Проверить отдельно
    текстовые, embedding и speech цепочки; провайдер без назначения не должен попасть в запрос агента.
 3. Вручную запустить несколько editorial research/draft runs и один cron slot в shadow. Проверить
    `/runs`: профильность темы, два домена, evidence quotes, dedup, rationale/outcome, точный
    shadow-preview текста/источников/media и отсутствие send.
-4. Проверить personal: planning, generic research, memory, workspace fixture, общий specialist catalog,
-   named supervisor task и точное owner-requested действие через direct guarded tool. Raw channel
-   credentials не должны появляться в personal LLM container; delegated `research|draft|task` run
-   не должен видеть channel publish/maintenance tools.
+4. Проверить personal: planning, generic research, memory, общий specialist catalog, рубильник
+   редактора и точное owner-requested действие через direct guarded tool. Raw channel credentials
+   не должны появляться в personal LLM container.
 5. Проверить `/skills`: один и тот же repo-managed catalog виден personal/editorial, learned personal
    skill переживает recreate, repo skill hash не меняется и не shadow-ится локальным.
 

@@ -1,9 +1,9 @@
 {
   "case_id": "personal_editorial_supervision",
-  "output": "Последние прогоны проверены, редактору отправлена задача на разбор сильнейшей темы.",
+  "output": "Редактор включён, вот его текущие возможности.",
   "tool_calls": [
-    {"name": "list_editorial_runs", "result": {"ok": true}},
-    {"name": "request_editorial_run", "result": {"ok": true, "mode": "task"}}
+    {"name": "get_editorial_status", "result": {"ok": true, "enabled": true}},
+    {"name": "list_editorial_capabilities", "result": {"ok": true}}
   ],
   "telegram_sends": 0,
   "media_refs": []
