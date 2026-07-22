@@ -12,7 +12,10 @@
 - **Деплой**: Docker Compose — db, migrate, backend, listener, worker, qdrant, frontend, caddy,
   searxng, cloak; `hermes-personal` + `hermes-editorial`; MCP `personal`,
   `editorial-interactive`, `editorial-cron`.
-  Секреты передаются service-by-service, а не общим env во все агентские контейнеры.
+  Секреты передаются service-by-service, а не общим env во все агентские контейнеры: `env_file: .env`
+  получают только неагентские сервисы (db, migrate, backend, listener, worker, frontend, searxng),
+  а `mcp-*`/`hermes-*` — точечный `environment:` с маппингом из тех же `.env`-переменных. Это
+  единственное исключение из правила «конфиг только через `.env`» (детали — в AGENTS.md).
 
 ## Команды запуска
 
