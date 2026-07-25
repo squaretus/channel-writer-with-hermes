@@ -216,6 +216,13 @@ services:
     image: cloakhq/cloakbrowser
     restart: unless-stopped
     command: cloakserve
+    # env_file чужому образу не даём (утекут наши секреты) — маппим одну переменную из .env.
+    # Без idle-таймаута (дефолт 0) cloakserve держит Chromium вечно, и его gpu-процесс греет
+    # машину круглосуточно даже при нулевом трафике: ~2.5 CPU-часа за 33 часа простоя.
+    # `:-120` здесь не конфиг, а страховка: пустое значение cloakserve парсит через float() и
+    # падает на старте, а .env на сервере нового ключа может ещё не знать. Крутилка — в .env.
+    environment:
+      CLOAKSERVE_IDLE_TIMEOUT: ${CLOAK_IDLE_TIMEOUT:-120}
 
   qdrant:
     image: qdrant/qdrant:latest

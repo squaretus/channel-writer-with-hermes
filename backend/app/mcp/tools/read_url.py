@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import asyncio
+
 import httpx
 
 from app.config import settings
@@ -7,6 +9,13 @@ from app.mcp.registry import tool
 from app.services.web_media import download_article_image, extract_image_url
 
 _UA = "Mozilla/5.0 (compatible; tgchan-reader/1.0)"
+
+# Бюджеты похода в браузер. Общий потолок обязателен: `timeout` у goto НЕ покрывает
+# connect_over_cdp / new_context / content(), а зависший там вызов держит живыми вкладку
+# и renderer в общем cloakserve-браузере — ровно то, из-за чего он «не закрывается за собой».
+_CLOAK_TOTAL_TIMEOUT = 45.0
+_CLOAK_NAV_TIMEOUT_MS = 25000
+_CLOAK_CLOSE_TIMEOUT = 5.0
 
 
 def _extract_article(html: str, url: str) -> dict:
@@ -32,38 +41,55 @@ def _extract_article(html: str, url: str) -> dict:
     return {"ok": True, "url": url, "title": title, "date": date, "text": text, "text_truncated": truncated}
 
 
+async def _shutdown(closer) -> None:
+    """Закрыть ресурс браузера, что бы ни случилось. `shield` — чтобы отмена по общему таймауту
+    не оборвала само закрытие; `wait_for` — чтобы зависшее закрытие не висело вечно; глушим и
+    CancelledError, иначе первый же отменённый шаг пропустит все следующие (вкладка закрылась,
+    контекст и коннект — нет)."""
+    try:
+        await asyncio.wait_for(asyncio.shield(closer()), timeout=_CLOAK_CLOSE_TIMEOUT)
+    except BaseException:  # noqa: BLE001
+        pass
+
+
+async def _cloak_render(base: str, url: str) -> str | None:
+    """Один поход в браузер: коннект → свой контекст → вкладка → HTML. Всё созданное закрывается
+    в обратном порядке в finally — вкладка, контекст, коннект, playwright. Контекст заводим явно
+    (а не `browser.new_page()`), чтобы владеть его временем жизни: браузер в cloakserve общий и
+    переживает нас, брошенный контекст остался бы в нём висеть вместе со своим renderer'ом."""
+    from playwright.async_api import async_playwright
+
+    pw = None
+    browser = None
+    context = None
+    page = None
+    try:
+        pw = await async_playwright().start()
+        browser = await pw.chromium.connect_over_cdp(base)
+        context = await browser.new_context()
+        page = await context.new_page()
+        await page.goto(url, wait_until="domcontentloaded", timeout=_CLOAK_NAV_TIMEOUT_MS)
+        return await page.content()
+    except Exception:  # noqa: BLE001
+        return None
+    finally:
+        for resource in (page, context, browser):
+            if resource is not None:
+                await _shutdown(resource.close)
+        if pw is not None:
+            await _shutdown(pw.stop)
+
+
 async def _fetch_cloak(url: str) -> str | None:
     """ГРАНИЦА (браузер): отрендерить страницу CloakBrowser'ом (обход бот-детекта) → HTML.
     Коннектимся к сервису cloakserve по CDP (локальный Chromium не нужен). Любая ошибка/таймаут → None."""
     base = (settings.cloak_cdp_url or "").rstrip("/")
     if not base:
         return None
-    from playwright.async_api import async_playwright
-
-    pw = None
-    browser = None
     try:
-        pw = await async_playwright().start()
-        browser = await pw.chromium.connect_over_cdp(base)
-        page = await browser.new_page()
-        try:
-            await page.goto(url, wait_until="domcontentloaded", timeout=25000)
-            return await page.content()
-        finally:
-            await page.close()
+        return await asyncio.wait_for(_cloak_render(base, url), timeout=_CLOAK_TOTAL_TIMEOUT)
     except Exception:  # noqa: BLE001
         return None
-    finally:
-        if browser is not None:
-            try:
-                await browser.close()
-            except Exception:  # noqa: BLE001
-                pass
-        if pw is not None:
-            try:
-                await pw.stop()
-            except Exception:  # noqa: BLE001
-                pass
 
 
 async def _fetch_httpx(url: str) -> str | None:
