@@ -126,6 +126,33 @@ services:
       qdrant:
         condition: service_started
 
+  mcp-personal-mail:
+    build: ./backend
+    restart: always
+    command: uvicorn app.mcp.asgi:app --host 0.0.0.0 --port 9000
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-}
+      MCP_PROFILE: personal-mail
+      MCP_BEARER_TOKEN: ${PERSONAL_MAIL_MCP_TOKEN:-}
+      MCP_HERMES_INSTANCE: personal
+      MAIL_SYNC_ENABLED: ${MAIL_SYNC_ENABLED:-false}
+      MAIL_PASSWORD_MAIN: ${MAIL_PASSWORD_MAIN:-}
+    volumes: !reset []
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 15s
+    networks: [default, personal]
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+      backend:
+        condition: service_healthy
+
   mcp-editorial-interactive:
     build: ./backend
     restart: always
