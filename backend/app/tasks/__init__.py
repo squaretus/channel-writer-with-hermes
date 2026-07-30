@@ -10,3 +10,4 @@ from app.config import settings
 task_app = App(connector=PsycopgConnector(conninfo=settings.procrastinate_dsn))
 
 from app.tasks import indexing  # noqa: E402,F401
+from app.tasks import mail_sync  # noqa: E402,F401
