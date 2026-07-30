@@ -1,6 +1,7 @@
 import type {
   Account,
   AgentDefinition,
+  AgentTool,
   ChannelOption,
   ChatMessagesResponse,
   ChatSessionsResponse,
@@ -61,6 +62,22 @@ export const api = {
   listAccounts: () => jsonFetch<Account[]>(`${BASE}/admin/accounts`),
 
   listAgents: () => jsonFetch<AgentDefinition[]>(`${BASE}/admin/agents`),
+
+  getAgentTools: (key: string, mode: string) =>
+    jsonFetch<AgentTool[]>(
+      `${BASE}/admin/agents/${key}/tools?mode=${encodeURIComponent(mode)}`,
+    ),
+
+  setAgentTool: (
+    key: string,
+    mode: string,
+    tool: string,
+    body: { enabled: boolean; reason: string },
+  ) =>
+    jsonFetch<AgentTool>(
+      `${BASE}/admin/agents/${key}/tools/${encodeURIComponent(tool)}?mode=${encodeURIComponent(mode)}`,
+      { method: "PUT", body: JSON.stringify(body) },
+    ),
 
   deleteAccount: (id: string) =>
     jsonFetch<{ ok: boolean }>(`${BASE}/admin/accounts/${id}`, { method: "DELETE" }),

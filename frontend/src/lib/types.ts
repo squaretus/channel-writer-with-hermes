@@ -27,9 +27,25 @@ export type ProviderCategory = "chat" | "embedding" | "speech";
 
 export type HermesInstance = "personal" | "editorial";
 
+/** Режим работы агента. Внутри это MCP-профиль, но владельцу слово «профиль» не показываем. */
+export interface AgentMode {
+  profile: string;
+  label: string;
+}
+
 export interface AgentDefinition {
   key: HermesInstance;
   label: string;
+  modes: AgentMode[];
+}
+
+export interface AgentTool {
+  name: string;
+  category: string;
+  description: string;
+  last_used_at: string | null;
+  enabled: boolean;
+  reason: string;
 }
 
 export interface LlmProvider {
