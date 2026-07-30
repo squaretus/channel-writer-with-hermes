@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, Check, KeyRound, Loader2 } from "lucide-react";
+import * as Dialog from "@radix-ui/react-dialog";
+import { AlertTriangle, Check, KeyRound, Loader2, X } from "lucide-react";
 
-import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import { toast } from "@/lib/toast";
@@ -23,6 +23,53 @@ const ROLE_LABEL: Record<string, string> = {
 /** Порядок ролей на выдаче: сначала то, ради чего мы вообще смотрим на папки. */
 const ROLE_ORDER = ["inbox", "spam", "trash", "archive", "sent", "drafts", "other"];
 
+/** Домен → provider пресета. Дублирует серверный маппинг, чтобы подставлять хост без запроса. */
+const DOMAIN_PROVIDER: Record<string, string> = {
+  "gmail.com": "gmail",
+  "googlemail.com": "gmail",
+  "yandex.ru": "yandex",
+  "yandex.com": "yandex",
+  "ya.ru": "yandex",
+  "mail.ru": "mailru",
+  "inbox.ru": "mailru",
+  "bk.ru": "mailru",
+  "list.ru": "mailru",
+  "icloud.com": "icloud",
+  "me.com": "icloud",
+  "outlook.com": "outlook",
+  "hotmail.com": "outlook",
+  "live.com": "outlook",
+};
+
+const INPUT_CLS =
+  "h-10 w-full rounded-lg border border-border-subtle bg-bg-tertiary/30 px-3 text-sm " +
+  "text-text-primary outline-none placeholder:text-text-tertiary focus:border-accent/50";
+
+function Field({
+  id,
+  label,
+  optional,
+  hint,
+  children,
+}: {
+  id: string;
+  label: string;
+  optional?: boolean;
+  hint?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="space-y-1.5">
+      <label htmlFor={id} className="text-xs font-medium text-text-secondary">
+        {label}{" "}
+        {optional && <span className="text-[11px] text-text-tertiary">(необязательно)</span>}
+      </label>
+      {children}
+      {hint && <p className="text-[11px] text-text-tertiary">{hint}</p>}
+    </div>
+  );
+}
+
 interface Props {
   open: boolean;
   onClose: () => void;
@@ -30,7 +77,7 @@ interface Props {
 }
 
 /**
- * Добавление ящика.
+ * Добавление почтового ящика.
  *
  * Порядок шагов намеренный: адрес → хост подставляется сам → пароль → «Проверить» → «Добавить».
  * Кнопка добавления неактивна до успешной проверки: молча записать нерабочий ящик и узнать об этом
@@ -42,6 +89,7 @@ export function AddMailboxDialog({ open, onClose, onCreated }: Props) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [host, setHost] = useState("");
+  const [hostTouched, setHostTouched] = useState(false);
   const [port, setPort] = useState(993);
   const [testing, setTesting] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -51,41 +99,23 @@ export function AddMailboxDialog({ open, onClose, onCreated }: Props) {
     if (open) api.listMailPresets().then(setPresets).catch(() => setPresets([]));
   }, [open]);
 
-  useEffect(() => {
-    if (!open) {
-      setLabel("");
-      setEmail("");
-      setPassword("");
-      setHost("");
-      setPort(993);
-      setProbe(null);
-    }
-  }, [open]);
+  function reset() {
+    setLabel("");
+    setEmail("");
+    setPassword("");
+    setHost("");
+    setHostTouched(false);
+    setPort(993);
+    setProbe(null);
+  }
 
   const domain = email.split("@")[1]?.toLowerCase() ?? "";
-  const preset = useMemo(() => {
-    if (!domain) return null;
-    const byHost: Record<string, string> = {
-      "gmail.com": "gmail",
-      "googlemail.com": "gmail",
-      "yandex.ru": "yandex",
-      "yandex.com": "yandex",
-      "ya.ru": "yandex",
-      "mail.ru": "mailru",
-      "inbox.ru": "mailru",
-      "bk.ru": "mailru",
-      "list.ru": "mailru",
-      "icloud.com": "icloud",
-      "me.com": "icloud",
-      "outlook.com": "outlook",
-      "hotmail.com": "outlook",
-      "live.com": "outlook",
-    };
-    return presets.find((p) => p.provider === byHost[domain]) ?? null;
-  }, [domain, presets]);
+  const preset = useMemo(
+    () => presets.find((p) => p.provider === DOMAIN_PROVIDER[domain]) ?? null,
+    [domain, presets],
+  );
 
   // Хост подставляем, пока владелец не тронул поле руками.
-  const [hostTouched, setHostTouched] = useState(false);
   useEffect(() => {
     if (!hostTouched && preset) {
       setHost(preset.imap_host);
@@ -93,13 +123,13 @@ export function AddMailboxDialog({ open, onClose, onCreated }: Props) {
     }
   }, [preset, hostTouched]);
 
-  const effectiveHost = host || preset?.imap_host || "";
-  const canTest = email.includes("@") && password.length > 0 && effectiveHost.length > 0;
-
   // Любая правка полей обесценивает прошлую проверку.
   useEffect(() => {
     setProbe(null);
   }, [email, password, host, port]);
+
+  const effectiveHost = host || preset?.imap_host || "";
+  const canTest = email.includes("@") && password.length > 0 && effectiveHost.length > 0 && !testing;
 
   const runTest = async () => {
     setTesting(true);
@@ -131,6 +161,7 @@ export function AddMailboxDialog({ open, onClose, onCreated }: Props) {
       });
       toast.success("Ящик добавлен — синк подхватит его на ближайшем проходе");
       onCreated();
+      reset();
       onClose();
     } catch (e) {
       toast.error(`${e}`);
@@ -139,158 +170,177 @@ export function AddMailboxDialog({ open, onClose, onCreated }: Props) {
     }
   };
 
-  const sortedFolders = useMemo(() => {
-    if (!probe?.folders) return [];
-    return [...probe.folders].sort(
-      (a, b) => ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role),
-    );
-  }, [probe]);
-
-  return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      title="Новый почтовый ящик"
-      width={620}
-      footer={
-        <div className="flex items-center justify-end gap-2">
-          <Button variant="ghost" onClick={onClose}>
-            Отмена
-          </Button>
-          <Button variant="outline" disabled={!canTest || testing} onClick={runTest}>
-            {testing && <Loader2 size={14} className="mr-1.5 animate-spin" />}
-            Проверить подключение
-          </Button>
-          <Button disabled={!probe?.ok || saving} onClick={save}>
-            Добавить
-          </Button>
-        </div>
-      }
-    >
-      <div className="space-y-4">
-        <Field label="Адрес" hint="по домену подставим IMAP-хост">
-          <input
-            type="email"
-            autoComplete="off"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="you@gmail.com"
-            className={inputCls}
-          />
-        </Field>
-
-        <Field label="Название" hint="как показывать в списке; необязательно">
-          <input
-            value={label}
-            onChange={(e) => setLabel(e.target.value)}
-            placeholder={email || "Личный"}
-            className={inputCls}
-          />
-        </Field>
-
-        <Field
-          label="Пароль приложения"
-          hint={preset?.hint ?? "обычный пароль от почты не подойдёт — нужен пароль приложения"}
-        >
-          <input
-            type="password"
-            autoComplete="new-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder="xxxx xxxx xxxx xxxx"
-            className={inputCls}
-          />
-        </Field>
-
-        <div className="grid grid-cols-[1fr_120px] gap-3">
-          <Field label="IMAP-хост" hint={preset ? "подставлен автоматически" : "укажи вручную"}>
-            <input
-              value={host}
-              onChange={(e) => {
-                setHostTouched(true);
-                setHost(e.target.value);
-              }}
-              placeholder="imap.example.com"
-              className={inputCls}
-            />
-          </Field>
-          <Field label="Порт">
-            <input
-              type="number"
-              value={port}
-              onChange={(e) => setPort(Number(e.target.value) || 993)}
-              className={inputCls}
-            />
-          </Field>
-        </div>
-
-        <p className="flex items-start gap-2 rounded-md border border-border-subtle bg-bg-secondary/40 px-3 py-2 text-xs text-text-secondary">
-          <KeyRound size={13} className="mt-0.5 shrink-0 text-text-tertiary" />
-          Пароль шифруется и хранится в базе. Доступ к ящику — только на чтение: писать, удалять и
-          отправлять проект не умеет. Контейнер, который обслуживает агента, ключа расшифровки не
-          получает.
-        </p>
-
-        {probe && !probe.ok && (
-          <p className="flex items-start gap-2 rounded-md border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger">
-            <AlertTriangle size={13} className="mt-0.5 shrink-0" />
-            {probe.error}
-          </p>
-        )}
-
-        {probe?.ok && (
-          <div className="space-y-2 rounded-md border border-border-subtle bg-bg-secondary/40 p-3">
-            <p className="flex items-center gap-2 text-xs text-accent">
-              <Check size={13} />
-              Подключились. Папки и как мы их распознали:
-            </p>
-            <ul className="grid gap-1 sm:grid-cols-2">
-              {sortedFolders.map((f) => (
-                <li key={f.name} className="flex items-center gap-2 text-xs">
-                  <span
-                    className={cn(
-                      "shrink-0 rounded-sm px-1.5 py-0.5 text-[11px]",
-                      f.role === "other"
-                        ? "bg-muted text-text-tertiary"
-                        : "bg-accent/15 text-accent",
-                    )}
-                  >
-                    {ROLE_LABEL[f.role] ?? f.role}
-                  </span>
-                  <span className="truncate font-mono text-text-secondary">{f.name}</span>
-                </li>
-              ))}
-            </ul>
-            {probe.warnings.map((w) => (
-              <p key={w} className="flex items-start gap-2 text-xs text-danger">
-                <AlertTriangle size={13} className="mt-0.5 shrink-0" />
-                {w}
-              </p>
-            ))}
-          </div>
-        )}
-      </div>
-    </Modal>
+  const sortedFolders = useMemo(
+    () =>
+      [...(probe?.folders ?? [])].sort(
+        (a, b) => ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role),
+      ),
+    [probe],
   );
-}
 
-const inputCls =
-  "w-full rounded-md border border-border-subtle bg-bg px-3 py-2 text-sm text-text-primary outline-none placeholder:text-text-tertiary focus:border-accent";
+  const busy = testing || saving;
 
-function Field({
-  label,
-  hint,
-  children,
-}: {
-  label: string;
-  hint?: string;
-  children: React.ReactNode;
-}) {
   return (
-    <label className="block space-y-1">
-      <span className="text-xs font-medium text-text-secondary">{label}</span>
-      {children}
-      {hint && <span className="block text-[11px] text-text-tertiary">{hint}</span>}
-    </label>
+    <Dialog.Root
+      open={open}
+      onOpenChange={(o) => {
+        if (!o && !busy) {
+          reset();
+          onClose();
+        }
+      }}
+    >
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm" />
+        <Dialog.Content className="fixed left-1/2 top-1/2 z-50 flex max-h-[88vh] w-[min(540px,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl border border-border-subtle bg-bg-secondary shadow-2xl shadow-black/50 outline-none">
+          <div className="flex items-start justify-between gap-3 border-b border-border-subtle px-5 py-4">
+            <div>
+              <Dialog.Title className="font-medium text-text-primary">
+                Новый почтовый ящик
+              </Dialog.Title>
+              <Dialog.Description className="mt-0.5 text-xs text-text-tertiary">
+                Нужен пароль приложения — обычный пароль от почты не подойдёт
+              </Dialog.Description>
+            </div>
+            <Dialog.Close
+              aria-label="Закрыть"
+              disabled={busy}
+              className="shrink-0 cursor-pointer rounded-md p-1.5 text-text-tertiary transition-colors hover:bg-bg-tertiary hover:text-text-primary disabled:opacity-40"
+            >
+              <X size={16} />
+            </Dialog.Close>
+          </div>
+
+          <div className="space-y-4 overflow-y-auto px-5 py-4">
+            <Field id="mb-email" label="Адрес" hint="по домену подставим IMAP-хост">
+              <input
+                id="mb-email"
+                type="email"
+                autoComplete="off"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@gmail.com"
+                className={INPUT_CLS}
+              />
+            </Field>
+
+            <Field id="mb-label" label="Название" optional>
+              <input
+                id="mb-label"
+                value={label}
+                onChange={(e) => setLabel(e.target.value)}
+                placeholder={email || "напр. Личный — иначе возьмём адрес"}
+                className={INPUT_CLS}
+              />
+            </Field>
+
+            <Field
+              id="mb-password"
+              label="Пароль приложения"
+              hint={preset?.hint}
+            >
+              <input
+                id="mb-password"
+                type="password"
+                autoComplete="new-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="xxxx xxxx xxxx xxxx"
+                className={INPUT_CLS}
+              />
+            </Field>
+
+            <div className="grid grid-cols-[1fr_110px] gap-3">
+              <Field
+                id="mb-host"
+                label="IMAP-хост"
+                hint={preset && !hostTouched ? "подставлен автоматически" : undefined}
+              >
+                <input
+                  id="mb-host"
+                  value={host}
+                  onChange={(e) => {
+                    setHostTouched(true);
+                    setHost(e.target.value);
+                  }}
+                  placeholder="imap.example.com"
+                  className={INPUT_CLS}
+                />
+              </Field>
+              <Field id="mb-port" label="Порт">
+                <input
+                  id="mb-port"
+                  type="number"
+                  value={port}
+                  onChange={(e) => setPort(Number(e.target.value) || 993)}
+                  className={INPUT_CLS}
+                />
+              </Field>
+            </div>
+
+            <div className="flex items-start gap-2.5 rounded-lg border border-border-subtle bg-bg-tertiary/30 px-3 py-2.5">
+              <KeyRound size={14} className="mt-0.5 shrink-0 text-text-tertiary" />
+              <p className="text-[11px] leading-relaxed text-text-tertiary">
+                Пароль шифруется и хранится в базе. Доступ к ящику только на чтение: писать, удалять
+                и отправлять проект не умеет. Контейнер, который обслуживает агента, ключа
+                расшифровки не получает.
+              </p>
+            </div>
+
+            {probe && !probe.ok && (
+              <div className="flex items-start gap-2 rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-sm text-danger">
+                <AlertTriangle size={15} className="mt-0.5 shrink-0" />
+                <span>{probe.error}</span>
+              </div>
+            )}
+
+            {probe?.ok && (
+              <div className="space-y-2 rounded-lg border border-accent/40 bg-accent/5 px-3 py-2.5">
+                <p className="flex items-center gap-2 text-xs text-accent">
+                  <Check size={14} className="shrink-0" />
+                  Подключились. Папки и как мы их распознали:
+                </p>
+                <ul className="grid gap-1 sm:grid-cols-2">
+                  {sortedFolders.map((f) => (
+                    <li key={f.name} className="flex items-center gap-2 text-[11px]">
+                      <span
+                        className={cn(
+                          "w-[86px] shrink-0 rounded px-1.5 py-0.5 text-center",
+                          f.role === "other"
+                            ? "bg-bg-tertiary text-text-tertiary"
+                            : "bg-accent/15 text-accent",
+                        )}
+                      >
+                        {ROLE_LABEL[f.role] ?? f.role}
+                      </span>
+                      <span className="truncate font-mono text-text-secondary">{f.name}</span>
+                    </li>
+                  ))}
+                </ul>
+                {probe.warnings.map((w) => (
+                  <p key={w} className="flex items-start gap-2 text-[11px] text-danger">
+                    <AlertTriangle size={13} className="mt-0.5 shrink-0" />
+                    {w}
+                  </p>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="flex items-center justify-end gap-2 border-t border-border-subtle px-5 py-3">
+            <Button variant="secondary" size="sm" onClick={onClose} disabled={busy}>
+              Отмена
+            </Button>
+            <Button variant="outline" size="sm" onClick={runTest} disabled={!canTest}>
+              {testing && <Loader2 size={14} className="mr-1.5 animate-spin" />}
+              Проверить подключение
+            </Button>
+            <Button size="sm" onClick={save} disabled={!probe?.ok || saving}>
+              {saving ? "Добавляю…" : "Добавить"}
+            </Button>
+          </div>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 }
