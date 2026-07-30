@@ -16,6 +16,7 @@ services:
     restart: "no"
     env_file: .env
     command: alembic upgrade head
+    volumes: !reset []
     depends_on:
       db:
         condition: service_healthy
