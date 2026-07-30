@@ -18,8 +18,8 @@ Without a per-stream decision the weekly pass would propose the same newsletters
 - `backend/app/services/mail_sync.py` — `sync_headers`, `sync_bodies`, `sync_account`, `run_mail_cycle`
 - `backend/app/services/mail_streams.py` — `rebuild_streams`, `classify_kind`, `decide`,
   `queue_stream`, `current_decision`, `list_streams`
-- `backend/app/services/mail_messages.py` — `get_message` (lazy body fetch), `get_thread`,
-  `list_mail_to_index`, `index_text`
+- `backend/app/services/mail_messages.py` — `get_message`, `get_thread`, `list_mail_to_index`,
+  `index_text` (НИ ОДНА не ходит в сеть — см. инварианты)
 - `backend/app/services/mail_search.py` — hybrid ilike ∪ Qdrant, `obj_type="mail"`
 - `backend/app/services/mail_unsubscribe.py` — `can_one_click`, `one_click` (RFC 8058),
   `filter_rules_xml`
