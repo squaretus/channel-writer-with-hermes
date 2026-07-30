@@ -7,7 +7,8 @@ import { AlertTriangle, Check, KeyRound, Loader2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import { toast } from "@/lib/toast";
-import type { MailPreset, MailTestResult } from "@/lib/types";
+import { Switch } from "@/components/ui/Switch";
+import type { MailAccount, MailPreset, MailTestResult } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const ROLE_LABEL: Record<string, string> = {
@@ -73,17 +74,23 @@ function Field({
 interface Props {
   open: boolean;
   onClose: () => void;
-  onCreated: () => void;
+  onSaved: () => void;
+  /** Задан → правка существующего ящика; не задан → заведение нового. */
+  account?: MailAccount | null;
 }
 
 /**
- * Добавление почтового ящика.
+ * Заведение и правка почтового ящика — одна форма на оба случая.
  *
- * Порядок шагов намеренный: адрес → хост подставляется сам → пароль → «Проверить» → «Добавить».
- * Кнопка добавления неактивна до успешной проверки: молча записать нерабочий ящик и узнать об этом
- * через полчаса из лога синка — худший из возможных сценариев.
+ * При заведении порядок шагов намеренный: адрес → хост подставляется сам → пароль → «Проверить» →
+ * «Добавить». Кнопка добавления неактивна до успешной проверки: молча записать нерабочий ящик и
+ * узнать об этом через полчаса из лога синка — худший из возможных сценариев.
+ *
+ * При правке адрес не меняется (это была бы уже другая почта), а пароль можно оставить пустым —
+ * тогда он не трогается. Смена пароля здесь важнее всего: пароли приложений отзывают и ротируют,
+ * и без этой формы единственным лечением было бы удалить ящик вместе со всем синком.
  */
-export function AddMailboxDialog({ open, onClose, onCreated }: Props) {
+export function MailboxDialog({ open, onClose, onSaved, account }: Props) {
   const [presets, setPresets] = useState<MailPreset[]>([]);
   const [label, setLabel] = useState("");
   const [email, setEmail] = useState("");
@@ -91,13 +98,32 @@ export function AddMailboxDialog({ open, onClose, onCreated }: Props) {
   const [host, setHost] = useState("");
   const [hostTouched, setHostTouched] = useState(false);
   const [port, setPort] = useState(993);
+  const [enabled, setEnabled] = useState(true);
   const [testing, setTesting] = useState(false);
   const [saving, setSaving] = useState(false);
   const [probe, setProbe] = useState<MailTestResult | null>(null);
 
+  const editing = Boolean(account);
+
   useEffect(() => {
     if (open) api.listMailPresets().then(setPresets).catch(() => setPresets([]));
   }, [open]);
+
+  // При открытии подставляем данные правимого ящика; пароль НЕ подставляем — его нам не отдают.
+  useEffect(() => {
+    if (!open) return;
+    if (account) {
+      setLabel(account.label);
+      setEmail(account.email);
+      setHost(account.imap_host);
+      setHostTouched(true);
+      setEnabled(account.enabled);
+    } else {
+      reset();
+    }
+    setPassword("");
+    setProbe(null);
+  }, [open, account]);
 
   function reset() {
     setLabel("");
@@ -106,6 +132,7 @@ export function AddMailboxDialog({ open, onClose, onCreated }: Props) {
     setHost("");
     setHostTouched(false);
     setPort(993);
+    setEnabled(true);
     setProbe(null);
   }
 
@@ -152,15 +179,24 @@ export function AddMailboxDialog({ open, onClose, onCreated }: Props) {
   const save = async () => {
     setSaving(true);
     try {
-      await api.createMailAccount({
-        label: label.trim(),
-        email: email.trim(),
-        password,
-        imap_host: effectiveHost,
-        imap_port: port,
-      });
-      toast.success("Ящик добавлен — синк подхватит его на ближайшем проходе");
-      onCreated();
+      if (account) {
+        await api.updateMailAccount(account.id, {
+          label: label.trim(),
+          enabled,
+          ...(password ? { password } : {}),
+        });
+        toast.success(password ? "Ящик обновлён, пароль заменён" : "Ящик обновлён");
+      } else {
+        await api.createMailAccount({
+          label: label.trim(),
+          email: email.trim(),
+          password,
+          imap_host: effectiveHost,
+          imap_port: port,
+        });
+        toast.success("Ящик добавлен — синк подхватит его на ближайшем проходе");
+      }
+      onSaved();
       reset();
       onClose();
     } catch (e) {
@@ -196,10 +232,12 @@ export function AddMailboxDialog({ open, onClose, onCreated }: Props) {
           <div className="flex items-start justify-between gap-3 border-b border-border-subtle px-5 py-4">
             <div>
               <Dialog.Title className="font-medium text-text-primary">
-                Новый почтовый ящик
+                {editing ? "Настройки ящика" : "Новый почтовый ящик"}
               </Dialog.Title>
               <Dialog.Description className="mt-0.5 text-xs text-text-tertiary">
-                Нужен пароль приложения — обычный пароль от почты не подойдёт
+                {editing
+                  ? "Адрес и хост не меняются — это была бы уже другая почта"
+                  : "Нужен пароль приложения — обычный пароль от почты не подойдёт"}
               </Dialog.Description>
             </div>
             <Dialog.Close
@@ -212,15 +250,20 @@ export function AddMailboxDialog({ open, onClose, onCreated }: Props) {
           </div>
 
           <div className="space-y-4 overflow-y-auto px-5 py-4">
-            <Field id="mb-email" label="Адрес" hint="по домену подставим IMAP-хост">
+            <Field
+              id="mb-email"
+              label="Адрес"
+              hint={editing ? undefined : "по домену подставим IMAP-хост"}
+            >
               <input
                 id="mb-email"
                 type="email"
                 autoComplete="off"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
+                readOnly={editing}
                 placeholder="you@gmail.com"
-                className={INPUT_CLS}
+                className={cn(INPUT_CLS, editing && "text-text-secondary")}
               />
             </Field>
 
@@ -237,7 +280,12 @@ export function AddMailboxDialog({ open, onClose, onCreated }: Props) {
             <Field
               id="mb-password"
               label="Пароль приложения"
-              hint={preset?.hint}
+              optional={editing}
+              hint={
+                editing
+                  ? "оставь пустым, чтобы не менять; заполни, если старый пароль отозвали"
+                  : preset?.hint
+              }
             >
               <input
                 id="mb-password"
@@ -245,7 +293,7 @@ export function AddMailboxDialog({ open, onClose, onCreated }: Props) {
                 autoComplete="new-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="xxxx xxxx xxxx xxxx"
+                placeholder={editing ? "••••••••  без изменений" : "xxxx xxxx xxxx xxxx"}
                 className={INPUT_CLS}
               />
             </Field>
@@ -263,8 +311,9 @@ export function AddMailboxDialog({ open, onClose, onCreated }: Props) {
                     setHostTouched(true);
                     setHost(e.target.value);
                   }}
+                  readOnly={editing}
                   placeholder="imap.example.com"
-                  className={INPUT_CLS}
+                  className={cn(INPUT_CLS, editing && "text-text-secondary")}
                 />
               </Field>
               <Field id="mb-port" label="Порт">
@@ -273,10 +322,23 @@ export function AddMailboxDialog({ open, onClose, onCreated }: Props) {
                   type="number"
                   value={port}
                   onChange={(e) => setPort(Number(e.target.value) || 993)}
-                  className={INPUT_CLS}
+                  readOnly={editing}
+                  className={cn(INPUT_CLS, editing && "text-text-secondary")}
                 />
               </Field>
             </div>
+
+            {editing && (
+              <div className="flex items-center justify-between gap-3 rounded-lg border border-border-subtle bg-bg-tertiary/30 px-3 py-2.5">
+                <div>
+                  <div className="text-sm text-text-primary">Синхронизировать</div>
+                  <div className="text-[11px] text-text-tertiary">
+                    Выключишь — новые письма перестанут забираться, уже собранные останутся.
+                  </div>
+                </div>
+                <Switch isSelected={enabled} onChange={setEnabled} aria-label="Синхронизировать" />
+              </div>
+            )}
 
             <div className="flex items-start gap-2.5 rounded-lg border border-border-subtle bg-bg-tertiary/30 px-3 py-2.5">
               <KeyRound size={14} className="mt-0.5 shrink-0 text-text-tertiary" />
@@ -335,8 +397,8 @@ export function AddMailboxDialog({ open, onClose, onCreated }: Props) {
               {testing && <Loader2 size={14} className="mr-1.5 animate-spin" />}
               Проверить подключение
             </Button>
-            <Button size="sm" onClick={save} disabled={!probe?.ok || saving}>
-              {saving ? "Добавляю…" : "Добавить"}
+            <Button size="sm" onClick={save} disabled={saving || (!editing && !probe?.ok)}>
+              {saving ? "Сохраняю…" : editing ? "Сохранить" : "Добавить"}
             </Button>
           </div>
         </Dialog.Content>

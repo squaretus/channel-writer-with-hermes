@@ -1,16 +1,25 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AlertTriangle, ExternalLink, Inbox, Mail, Plus, RefreshCw, Trash2 } from "lucide-react";
+import {
+  AlertTriangle,
+  ExternalLink,
+  Inbox,
+  Mail,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Trash2,
+} from "lucide-react";
 
-import { AddMailboxDialog } from "@/components/mail/AddMailboxDialog";
+import { MailboxDialog } from "@/components/mail/MailboxDialog";
 import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { api } from "@/lib/api";
 import { confirmAction } from "@/lib/confirm";
 import { toast } from "@/lib/toast";
-import type { MailOverview, MailStream } from "@/lib/types";
+import type { MailAccount, MailOverview, MailStream } from "@/lib/types";
 import { usedAgo, usedExact } from "@/lib/usedAgo";
 import { cn } from "@/lib/utils";
 
@@ -35,7 +44,8 @@ export default function MailPage() {
   const [filter, setFilter] = useState<string>("queued");
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
-  const [adding, setAdding] = useState(false);
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [editing, setEditing] = useState<MailAccount | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -156,14 +166,22 @@ export default function MailPage() {
               ? undefined
               : "Не задан MAIL_SECRET_KEY — без него пароль ящика негде зашифровать"
           }
-          onClick={() => setAdding(true)}
+          onClick={() => {
+            setEditing(null);
+            setDialogOpen(true);
+          }}
         >
           <Plus size={15} />
           Добавить ящик
         </Button>
       </PageHeader>
 
-      <AddMailboxDialog open={adding} onClose={() => setAdding(false)} onCreated={load} />
+      <MailboxDialog
+        open={dialogOpen}
+        account={editing}
+        onClose={() => setDialogOpen(false)}
+        onSaved={load}
+      />
 
       {overview && !overview.secret_key_ready && (
         <p className="rounded-md border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger">
@@ -201,14 +219,27 @@ export default function MailPage() {
                     выключен
                   </span>
                 )}
-                <button
-                  onClick={() => removeAccount(acc.id, acc.label)}
-                  className="ml-auto shrink-0 rounded-md p-1 text-text-tertiary transition-colors hover:bg-bg-tertiary hover:text-danger"
-                  aria-label="Удалить ящик"
-                  title="Удалить нашу копию ящика"
-                >
-                  <Trash2 size={14} />
-                </button>
+                <div className="ml-auto flex shrink-0 items-center gap-0.5">
+                  <button
+                    onClick={() => {
+                      setEditing(acc);
+                      setDialogOpen(true);
+                    }}
+                    className="rounded-md p-1 text-text-tertiary transition-colors hover:bg-bg-tertiary hover:text-text-primary"
+                    aria-label="Настройки ящика"
+                    title="Название, пароль, синхронизация"
+                  >
+                    <Pencil size={14} />
+                  </button>
+                  <button
+                    onClick={() => removeAccount(acc.id, acc.label)}
+                    className="rounded-md p-1 text-text-tertiary transition-colors hover:bg-bg-tertiary hover:text-danger"
+                    aria-label="Удалить ящик"
+                    title="Удалить нашу копию ящика"
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </div>
               </div>
               <p className="mt-0.5 truncate text-xs text-text-secondary">{acc.email}</p>
               <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs tabular-nums text-text-tertiary">

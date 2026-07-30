@@ -26,7 +26,7 @@ Without a per-stream decision the weekly pass would propose the same newsletters
 - `backend/app/services/mail_accounts.py` — `PRESETS`, `preset_for`, `test_connection`,
   `humanize_error`, CRUD ящиков
 - `backend/app/services/mail_secrets.py` — Fernet encrypt/decrypt, `has_key`
-- `frontend/src/components/mail/AddMailboxDialog.tsx` — форма заведения ящика
+- `frontend/src/components/mail/MailboxDialog.tsx` — одна форма на заведение и правку ящика
 - `backend/app/tasks/mail_sync.py` — Procrastinate periodic `*/30 * * * *`
 - `backend/app/mcp/tools/mail_*.py`, `finish_mail_pass.py`, `backend/app/mcp/mail_helpers.py`
 - `backend/app/api/v1/admin_mail.py`, `backend/app/schemas/mail.py`
@@ -41,7 +41,9 @@ Without a per-stream decision the weekly pass would propose the same newsletters
   `mail_queue_add`, `finish_mail_pass`
 - HTTP: `GET /admin/mail/overview`, `GET /admin/mail/streams`,
   `POST /admin/mail/streams/{id}/unsubscribe|keep|mark-unsubscribed`,
-  `GET /admin/mail/filter-rules`, `POST /admin/mail/sync`
+  `GET /admin/mail/filter-rules`, `POST /admin/mail/sync`,
+  `GET /admin/mail/presets`, `POST /admin/mail/accounts/test`,
+  `POST|PATCH|DELETE /admin/mail/accounts[/{id}]`
 - Cron job `mail-hygiene` (default `0 9 * * 1`), gated by `MAIL_HYGIENE_ENABLED`
 
 ## Dependencies
@@ -65,8 +67,11 @@ Without a per-stream decision the weekly pass would propose the same newsletters
   `worker` only; `mcp-personal-mail` has no key, so mailbox passwords are undecryptable there. This
   is why `mail_messages.get_message` must never go to the network — bodies are filled solely by the
   worker, and `mail_read` returns `body_pending` instead.
-- **A mailbox is added from the UI**, not by editing infrastructure: form → auto-filled host →
-  connection test → save. "Add" stays disabled until the test succeeds.
+- **A mailbox is added, edited and deleted from the UI**, not by editing infrastructure: form →
+  auto-filled host → connection test → save. "Add" stays disabled until the test succeeds.
+  On edit the address and host are read-only (that would be a different mailbox) and the password
+  field may be left blank to keep the current one — password rotation must not cost the whole synced
+  mailbox. Delete removes OUR copy only; nothing happens in the mailbox itself.
 - **No SMTP anywhere.** Sending is impossible, not merely forbidden.
 - **Nothing is deleted, moved, flagged or unsubscribed by the system.** The one-click POST fires only
   on an explicit owner click; a stream that ever landed in spam never gets the button (following a
