@@ -25,7 +25,7 @@ services:
     restart: always
     env_file: .env
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000
-    volumes:
+    volumes: !reset
       - tgchan_media:/media
       - tgchan_bundles:/bundles
       - tgchan_hermes_personal_state:/hermes-personal-state
@@ -53,7 +53,7 @@ services:
     restart: always
     env_file: .env
     command: python listener_main.py
-    volumes:
+    volumes: !reset
       - ./parse_tg:/parse_tg
       - tgchan_media:/media
       - tgchan_bundles:/bundles
@@ -66,7 +66,7 @@ services:
   mcp-personal:
     build: ./backend
     restart: always
-    command: python mcp_main.py
+    command: uvicorn app.mcp.asgi:app --host 0.0.0.0 --port 9000
     environment:
       DATABASE_URL: ${DATABASE_URL:-}
       MCP_PROFILE: personal
@@ -97,7 +97,7 @@ services:
       SEARXNG_URL: ${SEARXNG_URL:-http://searxng:8080}
       CLOAK_CDP_URL: ${CLOAK_CDP_URL:-http://cloak:9222}
       MEDIA_DIR: /media
-    volumes:
+    volumes: !reset
       - tgchan_media:/media
       - tgchan_hermes_personal_state:/hermes-personal-state
       - tgchan_owner_images:/owner_images:ro
@@ -106,6 +106,12 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
     networks: [default, personal]
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 15s
     depends_on:
       db:
         condition: service_healthy
@@ -123,7 +129,7 @@ services:
   mcp-editorial-interactive:
     build: ./backend
     restart: always
-    command: python mcp_main.py
+    command: uvicorn app.mcp.asgi:app --host 0.0.0.0 --port 9000
     environment:
       DATABASE_URL: ${DATABASE_URL:-}
       MCP_PROFILE: editorial-interactive
@@ -138,7 +144,7 @@ services:
       CLOAK_CDP_URL: ${CLOAK_CDP_URL:-http://cloak:9222}
       MEDIA_DIR: /media
       OWNER_IMAGES_DIR: /owner_images
-    volumes:
+    volumes: !reset
       - tgchan_media:/media
       - tgchan_owner_images:/owner_images:ro
       - tgchan_hermes_editorial_state:/hermes-editorial-state
@@ -146,6 +152,12 @@ services:
       - "api.telegram.org:149.154.167.220"
       - "host.docker.internal:host-gateway"
     networks: [default, editorial]
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 15s
     depends_on:
       db:
         condition: service_healthy
@@ -163,7 +175,7 @@ services:
   mcp-editorial-cron:
     build: ./backend
     restart: always
-    command: python mcp_main.py
+    command: uvicorn app.mcp.asgi:app --host 0.0.0.0 --port 9000
     environment:
       DATABASE_URL: ${DATABASE_URL:-}
       MCP_PROFILE: editorial-cron
@@ -185,12 +197,18 @@ services:
       SEARXNG_URL: ${SEARXNG_URL:-http://searxng:8080}
       CLOAK_CDP_URL: ${CLOAK_CDP_URL:-http://cloak:9222}
       MEDIA_DIR: /media
-    volumes:
+    volumes: !reset
       - tgchan_media:/media
     extra_hosts:
       - "api.telegram.org:149.154.167.220"
       - "host.docker.internal:host-gateway"
     networks: [default, editorial]
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 15s
     depends_on:
       db:
         condition: service_healthy
@@ -221,6 +239,7 @@ services:
     restart: always
     env_file: .env
     command: python -m procrastinate --app=app.tasks.task_app worker
+    volumes: !reset []
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:
@@ -268,7 +287,7 @@ services:
     networks: [personal]
     depends_on:
       mcp-personal:
-        condition: service_started
+        condition: service_healthy
       searxng:
         condition: service_started
 
@@ -307,9 +326,9 @@ services:
     networks: [editorial]
     depends_on:
       mcp-editorial-interactive:
-        condition: service_started
+        condition: service_healthy
       mcp-editorial-cron:
-        condition: service_started
+        condition: service_healthy
       searxng:
         condition: service_started
 
