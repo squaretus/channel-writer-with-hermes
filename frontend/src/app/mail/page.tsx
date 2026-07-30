@@ -175,7 +175,7 @@ export default function MailPage() {
           title={
             overview?.secret_key_ready
               ? undefined
-              : "Не задан MAIL_SECRET_KEY — без него пароль ящика негде зашифровать"
+              : "Не задан APP_SECRET_KEY — без него пароль ящика негде зашифровать"
           }
           onClick={() => {
             setEditing(null);
@@ -196,7 +196,7 @@ export default function MailPage() {
 
       {overview && !overview.secret_key_ready && (
         <p className="rounded-md border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger">
-          Не задан <code>MAIL_SECRET_KEY</code> в <code>.env</code> — пароли ящиков негде шифровать,
+          Не задан <code>APP_SECRET_KEY</code> в <code>.env</code> — пароли ящиков негде шифровать,
           поэтому добавление недоступно. Сгенерировать:{" "}
           <code>
             python -c &quot;from cryptography.fernet import Fernet;

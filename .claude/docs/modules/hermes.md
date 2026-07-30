@@ -127,4 +127,5 @@ platform toolsets. Summary содержит только ids/revisions/routes, �
 `20-personal-mail-hygiene.yaml` смотрит на сервер `personal-mail`; в этом контексте у агента
 нет ни `read_url`/`web_search`, ни `cronjob`/`skills` — исходящего канала и персистентности
 у инъекции из письма быть не должно. Джоба выключена по умолчанию
-(`MAIL_HYGIENE_ENABLED`, расписание `MAIL_HYGIENE_SCHEDULE`, дефолт понедельник 9:00).
+(переключатель — `mail_control.hygiene_enabled` на экране «Почта»; расписание —
+`MAIL_HYGIENE_SCHEDULE`, дефолт понедельник 9:00).

@@ -37,7 +37,7 @@ Without a per-stream decision the weekly pass would propose the same newsletters
 - compose service `mcp-personal-mail` (profile `personal-mail`, own bearer, network `personal`)
 
 ## Entry points
-- `run_mail_cycle()` — periodic; no-op unless `MAIL_SYNC_ENABLED`
+- `run_mail_cycle()` — periodic; skips mailboxes with `enabled=false`, so an empty list is a no-op
 - MCP, разговор (profile `personal`): `mail_search`, `mail_read`, `mail_thread`, `mail_streams` —
   почта как ПАМЯТЬ, доступна в чате. Записи здесь нет.
 - MCP, автономный проход (profile `personal-mail`): те же четыре + `mail_queue_add`,
@@ -70,7 +70,7 @@ Without a per-stream decision the weekly pass would propose the same newsletters
 
 ## Invariants / assumptions
 - **Read-only is a property of the protocol**: `EXAMINE` + `BODY.PEEK`. Reading cannot set `\Seen`.
-- **The agent's container cannot reach any mailbox.** `MAIL_SECRET_KEY` is given to `backend` and
+- **The agent's container cannot reach any mailbox.** `APP_SECRET_KEY` is given to `backend` and
   `worker` only; `mcp-personal-mail` has no key, so mailbox passwords are undecryptable there. This
   is why `mail_messages.get_message` must never go to the network — bodies are filled solely by the
   worker, and `mail_read` returns `body_pending` instead.

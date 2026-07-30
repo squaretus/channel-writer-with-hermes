@@ -136,7 +136,7 @@ services:
       MCP_PROFILE: personal-mail
       MCP_BEARER_TOKEN: ${PERSONAL_MAIL_MCP_TOKEN:-}
       MCP_HERMES_INSTANCE: personal
-      # MAIL_SECRET_KEY здесь НЕТ намеренно: без него этот контейнер не может расшифровать
+      # APP_SECRET_KEY здесь НЕТ намеренно: без него этот контейнер не может расшифровать
       # пароль ни одного ящика, то есть креды почты физически отсутствуют в контуре агента.
     volumes: !reset []
     healthcheck:
