@@ -25,6 +25,7 @@ uuid6 = "*"
 procrastinate = "^3.0"
 qdrant-client = "^1.12"
 psycopg = { extras = ["binary"], version = "^3.1" }
+imap-tools = "^1.7"
 
 [build-system]
 requires = ["poetry-core"]
