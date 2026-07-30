@@ -434,3 +434,44 @@ export interface SkillInventory {
   last_used_at: string | null;
   updated_at: string;
 }
+
+export interface MailAccount {
+  id: string;
+  label: string;
+  email: string;
+  enabled: boolean;
+  last_sync_at: string | null;
+  last_error: string;
+  total_messages: number;
+  without_body: number;
+  folders: number;
+}
+
+export interface MailStream {
+  id: string;
+  stream_key: string;
+  display_name: string;
+  kind: string;
+  msg_count: number;
+  unread_count: number;
+  spam_count: number;
+  first_seen_at: string | null;
+  last_seen_at: string | null;
+  unsubscribe_url: string | null;
+  unsubscribe_mailto: string | null;
+  one_click: boolean;
+  decision: string | null;
+  can_one_click: boolean;
+  blocked_reason: string;
+}
+
+export interface MailOverview {
+  sync_enabled: boolean;
+  accounts: MailAccount[];
+  queued: number;
+}
+
+export interface MailActionResult {
+  ok: boolean;
+  error: string;
+}

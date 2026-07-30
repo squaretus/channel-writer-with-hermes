@@ -2,6 +2,9 @@ import type {
   Account,
   AgentDefinition,
   AgentTool,
+  MailActionResult,
+  MailOverview,
+  MailStream,
   ChannelOption,
   ChatMessagesResponse,
   ChatSessionsResponse,
@@ -62,6 +65,29 @@ export const api = {
   listAccounts: () => jsonFetch<Account[]>(`${BASE}/admin/accounts`),
 
   listAgents: () => jsonFetch<AgentDefinition[]>(`${BASE}/admin/agents`),
+
+  getMailOverview: () => jsonFetch<MailOverview>(`${BASE}/admin/mail/overview`),
+
+  listMailStreams: (params: { kind?: string; decision?: string } = {}) => {
+    const q = new URLSearchParams();
+    if (params.kind) q.set("kind", params.kind);
+    if (params.decision) q.set("decision", params.decision);
+    const tail = q.toString();
+    return jsonFetch<MailStream[]>(`${BASE}/admin/mail/streams${tail ? `?${tail}` : ""}`);
+  },
+
+  unsubscribeMailStream: (id: string) =>
+    jsonFetch<MailActionResult>(`${BASE}/admin/mail/streams/${id}/unsubscribe`, { method: "POST" }),
+
+  keepMailStream: (id: string) =>
+    jsonFetch<MailActionResult>(`${BASE}/admin/mail/streams/${id}/keep`, { method: "POST" }),
+
+  markMailStreamUnsubscribed: (id: string) =>
+    jsonFetch<MailActionResult>(`${BASE}/admin/mail/streams/${id}/mark-unsubscribed`, {
+      method: "POST",
+    }),
+
+  syncMailNow: () => jsonFetch<MailActionResult>(`${BASE}/admin/mail/sync`, { method: "POST" }),
 
   getAgentTools: (key: string, mode: string) =>
     jsonFetch<AgentTool[]>(

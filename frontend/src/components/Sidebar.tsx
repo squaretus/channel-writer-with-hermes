@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Bot, CalendarClock, ChartColumn, Cpu, Database, ListChecks, Megaphone, MessagesSquare, Newspaper, Rss, Users, Wrench } from "lucide-react";
+import { Bot, CalendarClock, Mail, ChartColumn, Cpu, Database, ListChecks, Megaphone, MessagesSquare, Newspaper, Rss, Users, Wrench } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 
@@ -19,6 +19,7 @@ const NAV_GROUPS = [
     items: [
       { href: "/accounts", label: "Аккаунты", icon: Users },
       { href: "/sources", label: "Источники", icon: Rss },
+      { href: "/mail", label: "Почта", icon: Mail },
     ],
   },
   {
