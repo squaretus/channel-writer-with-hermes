@@ -122,3 +122,9 @@ Screens (each is an optional catch-all `[[...id]]/page.tsx`, so `/feed/{uuid}` d
 - modules/persona.md
 - modules/rss-sources.md
 - modules/indexing.md
+
+## Карта экранов после консолидации (30.07.2026)
+Группа «Агенты»: `/agents` (список) → `/agents/[key]?tab=persona|tools|skills|cron`,
+плюс `/chat`, `/cron`, `/runs` и `/tools` (каталог инструментов). `/soul` и `/skills` —
+редиректы на вкладки агента. В группе «Сбор» добавлен `/mail` — очередь на отписку и реестр
+потоков; чтения писем на экране нет намеренно.

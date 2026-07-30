@@ -27,9 +27,25 @@ export type ProviderCategory = "chat" | "embedding" | "speech";
 
 export type HermesInstance = "personal" | "editorial";
 
+/** Режим работы агента. Внутри это MCP-профиль, но владельцу слово «профиль» не показываем. */
+export interface AgentMode {
+  profile: string;
+  label: string;
+}
+
 export interface AgentDefinition {
   key: HermesInstance;
   label: string;
+  modes: AgentMode[];
+}
+
+export interface AgentTool {
+  name: string;
+  category: string;
+  description: string;
+  last_used_at: string | null;
+  enabled: boolean;
+  reason: string;
 }
 
 export interface LlmProvider {
@@ -417,4 +433,68 @@ export interface SkillInventory {
   created_at: string | null;
   last_used_at: string | null;
   updated_at: string;
+}
+
+export interface MailAccount {
+  id: string;
+  label: string;
+  email: string;
+  enabled: boolean;
+  last_sync_at: string | null;
+  last_error: string;
+  total_messages: number;
+  without_body: number;
+  folders: number;
+  imap_host: string;
+  provider: string;
+}
+
+export interface MailStream {
+  id: string;
+  stream_key: string;
+  display_name: string;
+  kind: string;
+  msg_count: number;
+  unread_count: number;
+  spam_count: number;
+  first_seen_at: string | null;
+  last_seen_at: string | null;
+  unsubscribe_url: string | null;
+  unsubscribe_mailto: string | null;
+  one_click: boolean;
+  decision: string | null;
+  can_one_click: boolean;
+  blocked_reason: string;
+}
+
+export interface MailOverview {
+  sync_enabled: boolean;
+  secret_key_ready: boolean;
+  accounts: MailAccount[];
+  queued: number;
+}
+
+export interface MailPreset {
+  provider: string;
+  title: string;
+  imap_host: string;
+  imap_port: number;
+  hint: string;
+}
+
+export interface MailFolderProbe {
+  name: string;
+  role: string;
+}
+
+export interface MailTestResult {
+  ok: boolean;
+  error: string;
+  folders: MailFolderProbe[];
+  warnings: string[];
+}
+
+export interface MailActionResult {
+  ok: boolean;
+  error: string;
 }

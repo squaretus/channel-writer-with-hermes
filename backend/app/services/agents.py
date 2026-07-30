@@ -26,7 +26,11 @@ def ordered_agent_keys(keys: list[str] | tuple[str, ...]) -> list[HermesInstance
 
 
 def agent_for_mcp_profile(profile: str) -> HermesInstance:
-    if profile == "personal":
+    """Профиль → агент, которому он принадлежит.
+
+    Профиль — это ПАРА «агент × режим работы» (разговор, автономный проход, разбор почты), поэтому
+    у одного агента их бывает несколько. Для владельца это один агент с переключателем режима."""
+    if profile == "personal" or profile.startswith("personal-"):
         return "personal"
     if profile.startswith("editorial-"):
         return "editorial"

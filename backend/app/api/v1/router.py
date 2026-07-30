@@ -9,6 +9,7 @@ from . import (
     admin_editorial_runs,
     admin_indexing,
     admin_llm,
+    admin_mail,
     admin_mcp,
     admin_messages,
     admin_posts,
@@ -34,3 +35,4 @@ api_v1_router.include_router(admin_cron.router)
 api_v1_router.include_router(admin_soul.router)
 api_v1_router.include_router(admin_skills.router)
 api_v1_router.include_router(admin_indexing.router)
+api_v1_router.include_router(admin_mail.router)

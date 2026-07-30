@@ -1,0 +1,9 @@
+id: personal-mail-hygiene
+instance: personal
+context: cron
+model_route: general
+capabilities: [personal-mail-hygiene]
+idempotency_key: mail-hygiene-slot
+slot: week
+finish_tool: finish_mail_pass
+outcomes: [queued, nothing_new, blocked]

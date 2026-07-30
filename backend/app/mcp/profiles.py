@@ -10,7 +10,7 @@ from typing import Literal
 
 
 McpProfile = Literal[
-    "personal", "editorial-interactive", "editorial-cron", "admin-read"
+    "personal", "personal-mail", "editorial-interactive", "editorial-cron", "admin-read"
 ]
 
 _PERSONAL = (
@@ -36,6 +36,18 @@ _PERSONAL = (
     "generate_editorial_image",
     "publish_researched_post",
     "finish_editorial_run",
+)
+
+# Недельный разбор почты. Здесь СОЗНАТЕЛЬНО нет `read_url` и `web_search`: почта — открытый вектор
+# prompt injection, и без исходящего канала инъекции некуда девать данные. Единственная запись —
+# `mail_queue_add`, и та пишет в нашу таблицу решений, а не в ящик.
+_PERSONAL_MAIL = (
+    "mail_search",
+    "mail_read",
+    "mail_thread",
+    "mail_streams",
+    "mail_queue_add",
+    "finish_mail_pass",
 )
 
 _EDITORIAL_INTERACTIVE = (
@@ -79,6 +91,7 @@ _ALL_TOOL_MODULES = (
     "editorial_feed",
     "find_posts",
     "finish_editorial_run",
+    "finish_mail_pass",
     "generate_editorial_image",
     "get_archive",
     "get_editorial_status",
@@ -88,6 +101,11 @@ _ALL_TOOL_MODULES = (
     "latest_owner_image",
     "list_editorial_capabilities",
     "list_editorial_runs",
+    "mail_queue_add",
+    "mail_read",
+    "mail_search",
+    "mail_streams",
+    "mail_thread",
     "publish_researched_post",
     "read_message",
     "read_soul",
@@ -100,6 +118,7 @@ _ALL_TOOL_MODULES = (
 
 _PROFILES: dict[str, tuple[str, ...]] = {
     "personal": _PERSONAL,
+    "personal-mail": _PERSONAL_MAIL,
     "editorial-interactive": _EDITORIAL_INTERACTIVE,
     "editorial-cron": _EDITORIAL_CRON,
     "admin-read": _ALL_TOOL_MODULES,

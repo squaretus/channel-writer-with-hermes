@@ -75,6 +75,13 @@ class Settings(BaseSettings):
 
     index_batch_size: int = 50
 
+    # Почта. Синк выключен по умолчанию: без заведённого ящика делать ему нечего.
+    mail_sync_enabled: bool = False
+    # Ключ шифрования паролей ящиков (Fernet). Есть у backend и worker, НЕТ у mcp-personal-mail.
+    mail_secret_key: str = ""
+    mail_sync_batch: int = 200          # писем за одну пачку дотяжки тел
+    mail_envelope_cap: int = 2000       # потолок заголовков за один проход по одной папке
+
     @property
     def procrastinate_dsn(self) -> str:
         """libpq-conninfo для Procrastinate (psycopg3): снять SQLAlchemy-диалектный префикс."""

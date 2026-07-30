@@ -3,15 +3,17 @@
 ## Стек
 
 - **backend**: Python 3.12, FastAPI, SQLAlchemy 2 async + asyncpg, PostgreSQL 16, Alembic, Poetry,
-  Telethon (`>=1.36,<2`, user-session, read-only), httpx, feedparser, trafilatura, Playwright.
+  Telethon (`>=1.36,<2`, user-session, read-only), imap-tools (почта, только чтение),
+  httpx, feedparser, trafilatura, Playwright.
 - **Фоновые задачи**: Procrastinate 3 (Postgres-очередь, сервис `worker`); listener — отдельный процесс.
 - **Вектора**: Qdrant (`qdrant-client`), RAG-поиск/дедуп по заголовкам новостей и title+summary постов; ilike-фолбэк без падений.
 - **frontend**: Next.js 15 + React 19 + Tailwind v4 (shadcn/OriginUI), Recharts 3. Лайв — SSE.
 - **Агент**: Hermes Agent `v2026.6.5` / commit `3c231eb…` (свой pinned образ) + Ollama на хосте; наши ручки — MCP-сервер (FastMCP,
   streamable-http :9000); LLM — через свой OpenAI-совместимый прокси. n8n не используется.
 - **Деплой**: Docker Compose — db, migrate, backend, listener, worker, qdrant, frontend, caddy,
-  searxng, cloak; `hermes-personal` + `hermes-editorial`; MCP `personal`,
-  `editorial-interactive`, `editorial-cron`.
+  searxng, cloak; `hermes-personal` + `hermes-editorial`; MCP `personal`, `personal-mail`,
+  `editorial-interactive`, `editorial-cron`. MCP-профили поднимаются явным uvicorn
+  (`app.mcp.asgi:app`) и имеют `/healthz`; `hermes-*` ждут `service_healthy`.
   Секреты передаются service-by-service, а не общим env во все агентские контейнеры: `env_file: .env`
   получают только неагентские сервисы (db, migrate, backend, listener, worker, frontend, searxng),
   а `mcp-*`/`hermes-*` — точечный `environment:` с маппингом из тех же `.env`-переменных. Это
@@ -40,7 +42,7 @@ telegram-channel/
 ├── .env / .env.example       # переменные и порты
 ├── parse_tg/                 # бандлы аккаунтов (creds/session/tdata) — В GITIGNORE
 ├── backend/
-│   ├── app/                  # main, config, models, schemas, services, api/v1, telegram/, mcp/, tasks/
+│   ├── app/                  # main, config, models, schemas, services, api/v1, telegram/, mail/, mcp/, tasks/
 │   ├── alembic/              # async-миграции
 │   ├── listener_main.py      # процесс listener'ов
 │   ├── mcp_main.py           # вход MCP-сервера (реестр и тулы — в app/mcp/)
@@ -87,8 +89,14 @@ telegram-channel/
   `jobs.json`; мутациями владеет нативный `cronjob`-тул Hermes.
 - **indexing** (`.claude/docs/modules/indexing.md`) — RAG-векторизация (title-only) в Qdrant:
   Procrastinate-периодик, `indexed_by`, гибрид-поиск, экран «Индексация».
+- **agent-console** (`.claude/docs/modules/agent-console.md`) — агент как основная сущность
+  админки: один экран на агента (персона, инструменты, навыки, расписание) + владельческие
+  гранты тулов по режимам. Гранты умеют только СУЖАТЬ потолок из `profiles.py`.
+- **mail-intelligence** (`.claude/docs/modules/mail-intelligence.md`) — почта как гигиена ящиков
+  и попутно память: read-only IMAP (EXAMINE + BODY.PEEK), реестр потоков с устойчивыми
+  решениями, недельный проход агента без исходящего канала, отписку делает владелец.
 - **frontend-admin** (`.claude/docs/modules/frontend-admin.md`) — Next.js админка: лента, аккаунты,
-  источники, публикации, провайдеры, использование, чат, расписание, персона, индексация.
+  источники, почта, публикации, агенты, провайдеры, использование, чат, расписание, индексация.
 
 ## Первичные ключи
 

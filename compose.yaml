@@ -69,7 +69,7 @@ services:
 
   mcp-personal:
     build: ./backend
-    command: python mcp_main.py
+    command: uvicorn app.mcp.asgi:app --host 0.0.0.0 --port 9000
     restart: unless-stopped
     environment:
       DATABASE_URL: ${DATABASE_URL:-}
@@ -111,6 +111,12 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
     networks: [default, personal]
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 15s
     depends_on:
       db:
         condition: service_healthy
@@ -125,9 +131,39 @@ services:
       qdrant:
         condition: service_started
 
+  mcp-personal-mail:
+    build: ./backend
+    command: uvicorn app.mcp.asgi:app --host 0.0.0.0 --port 9000
+    restart: unless-stopped
+    # env_file агентскому контейнеру не даём — он отдал бы ВЕСЬ .env, включая чужие токены.
+    # Здесь только то, что нужно почтовому профилю: своя identity, свой bearer и пароли ящиков.
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-}
+      MCP_PROFILE: personal-mail
+      MCP_BEARER_TOKEN: ${PERSONAL_MAIL_MCP_TOKEN:-}
+      MCP_HERMES_INSTANCE: personal
+      # MAIL_SECRET_KEY здесь НЕТ намеренно: без него этот контейнер не может расшифровать
+      # пароль ни одного ящика, то есть креды почты физически отсутствуют в контуре агента.
+    volumes:
+      - ./backend:/app:cached
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 15s
+    networks: [default, personal]
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+      backend:
+        condition: service_healthy
+
   mcp-editorial-interactive:
     build: ./backend
-    command: python mcp_main.py
+    command: uvicorn app.mcp.asgi:app --host 0.0.0.0 --port 9000
     restart: unless-stopped
     environment:
       DATABASE_URL: ${DATABASE_URL:-}
@@ -152,6 +188,12 @@ services:
       - "api.telegram.org:149.154.167.220"
       - "host.docker.internal:host-gateway"
     networks: [default, editorial]
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 15s
     depends_on:
       db:
         condition: service_healthy
@@ -168,7 +210,7 @@ services:
 
   mcp-editorial-cron:
     build: ./backend
-    command: python mcp_main.py
+    command: uvicorn app.mcp.asgi:app --host 0.0.0.0 --port 9000
     restart: unless-stopped
     environment:
       DATABASE_URL: ${DATABASE_URL:-}
@@ -198,6 +240,12 @@ services:
       - "api.telegram.org:149.154.167.220"
       - "host.docker.internal:host-gateway"
     networks: [default, editorial]
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 15s
     depends_on:
       db:
         condition: service_healthy
@@ -267,6 +315,10 @@ services:
       MCP_URL: ${PERSONAL_MCP_URL:-http://mcp-personal:9000/mcp}
       PERSONAL_MCP_URL: ${PERSONAL_MCP_URL:-http://mcp-personal:9000/mcp}
       PERSONAL_MCP_TOKEN: ${PERSONAL_MCP_TOKEN:-}
+      PERSONAL_MAIL_MCP_URL: ${PERSONAL_MAIL_MCP_URL:-http://mcp-personal-mail:9000/mcp}
+      PERSONAL_MAIL_MCP_TOKEN: ${PERSONAL_MAIL_MCP_TOKEN:-}
+      MAIL_HYGIENE_ENABLED: ${MAIL_HYGIENE_ENABLED:-false}
+      MAIL_HYGIENE_SCHEDULE: ${MAIL_HYGIENE_SCHEDULE:-0 9 * * 1}
       TELEGRAM_BOT_TOKEN: ${PERSONAL_TELEGRAM_BOT_TOKEN:-}
       TELEGRAM_ALLOWED_USERS: ${PERSONAL_TELEGRAM_ALLOWED_USERS:-}
       TELEGRAM_HOME_CHANNEL: ${PERSONAL_TELEGRAM_HOME_CHANNEL:-}
@@ -284,7 +336,9 @@ services:
     networks: [personal]
     depends_on:
       mcp-personal:
-        condition: service_started
+        condition: service_healthy
+      mcp-personal-mail:
+        condition: service_healthy
       searxng:
         condition: service_started
 
@@ -323,9 +377,9 @@ services:
     networks: [editorial]
     depends_on:
       mcp-editorial-interactive:
-        condition: service_started
+        condition: service_healthy
       mcp-editorial-cron:
-        condition: service_started
+        condition: service_healthy
       searxng:
         condition: service_started
 

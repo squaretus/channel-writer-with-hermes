@@ -45,7 +45,7 @@ python3 /opt/hermes/configure.py \
 
 if [ "$HERMES_INSTANCE" = "personal" ]; then
   export HERMES_REQUIRED_MCP_SERVERS="${HERMES_REQUIRED_MCP_SERVERS:-personal}"
-  export HERMES_REQUIRED_PLATFORMS="${HERMES_REQUIRED_PLATFORMS:-telegram}"
+  export HERMES_REQUIRED_PLATFORMS="${HERMES_REQUIRED_PLATFORMS:-telegram,cron}"
 else
   export HERMES_REQUIRED_MCP_SERVERS="${HERMES_REQUIRED_MCP_SERVERS:-editorial-interactive,editorial-cron}"
   export HERMES_REQUIRED_PLATFORMS="${HERMES_REQUIRED_PLATFORMS:-telegram,cron}"
@@ -94,6 +94,17 @@ pause_cron_job() {
     log "cron $name приостановлен"
   fi
 }
+
+if [ "$HERMES_INSTANCE" = "personal" ]; then
+  if [ "${MAIL_HYGIENE_ENABLED:-false}" = "true" ]; then
+    sync_cron_job \
+      "mail-hygiene" "${MAIL_HYGIENE_SCHEDULE:-0 9 * * 1}" \
+      /opt/hermes/mail-prompt.txt "personal-mail-hygiene"
+  else
+    pause_cron_job "mail-hygiene"
+    log "недельный разбор почты выключен (MAIL_HYGIENE_ENABLED=${MAIL_HYGIENE_ENABLED:-false})"
+  fi
+fi
 
 if [ "$HERMES_INSTANCE" = "editorial" ]; then
   if [ "${EDITORIAL_CRON_ENABLED:-true}" = "true" ] && [ -n "${TG_TARGET_CHANNEL:-}" ]; then
