@@ -15,6 +15,7 @@ import {
 import { MailboxDialog } from "@/components/mail/MailboxDialog";
 import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/Switch";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { api } from "@/lib/api";
 import { confirmAction } from "@/lib/confirm";
@@ -115,6 +116,16 @@ export default function MailPage() {
     try {
       await api.deleteMailAccount(id);
       toast.success("Ящик удалён");
+      await load();
+    } catch (e) {
+      toast.error(`${e}`);
+    }
+  };
+
+  const toggleHygiene = async (next: boolean) => {
+    try {
+      await api.setMailHygiene(next);
+      toast.success(next ? "Недельный разбор включён" : "Недельный разбор выключен");
       await load();
     } catch (e) {
       toast.error(`${e}`);
@@ -261,11 +272,22 @@ export default function MailPage() {
         </ul>
       )}
 
-      {overview && !overview.sync_enabled && accounts.length > 0 && (
-        <p className="rounded-md border border-border-subtle bg-bg-secondary/40 px-3 py-2 text-xs text-text-secondary">
-          Синк выключен: включи <code>MAIL_SYNC_ENABLED</code> в <code>.env</code>, иначе новые письма
-          не появятся.
-        </p>
+      {accounts.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border-subtle bg-bg-secondary/40 px-4 py-3">
+          <div>
+            <div className="text-sm text-text-primary">Недельный разбор почты</div>
+            <div className="mt-0.5 text-xs text-text-secondary">
+              {overview?.hygiene_enabled
+                ? "Агент проходит по потокам и наполняет очередь. Письма он только читает."
+                : "Выключен: агент почту не разбирает. Поиск по письмам в чате работает всегда."}
+            </div>
+          </div>
+          <Switch
+            isSelected={Boolean(overview?.hygiene_enabled)}
+            onChange={toggleHygiene}
+            aria-label="Недельный разбор почты"
+          />
+        </div>
       )}
 
       {backfill > 0 && (

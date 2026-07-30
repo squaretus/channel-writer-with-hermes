@@ -1,7 +1,7 @@
 """Заведение и проверка почтовых ящиков.
 
 Ящик добавляется формой в админке: владелец вводит адрес и пароль приложения, IMAP-хост
-подставляется по домену. Пароль шифруется (`mail_secrets`) и ложится в БД — правки `.env` и
+подставляется по домену. Пароль шифруется (`secrets_box`) и ложится в БД — правки `.env` и
 рестарта контейнеров не требуется.
 
 Проверка подключения логинится и возвращает список папок с распознанными ролями: сразу видно, верно
@@ -20,7 +20,7 @@ from uuid6 import uuid7
 
 from app.mail import client as mail_client
 from app.models.mail_account import MailAccount
-from app.services import mail_secrets
+from app.services import secrets_box
 
 
 class MailAccountError(ValueError):
@@ -162,8 +162,8 @@ async def create_account(
         raise MailAccountError(f"ящик {email} уже заведён")
 
     try:
-        enc = mail_secrets.encrypt(password)
-    except mail_secrets.MailSecretError as e:
+        enc = secrets_box.encrypt(password)
+    except secrets_box.SecretBoxError as e:
         raise MailAccountError(str(e)) from e
 
     account = MailAccount(
@@ -202,8 +202,8 @@ async def update_account(
         account.enabled = enabled
     if password:
         try:
-            account.password_enc = mail_secrets.encrypt(password)
-        except mail_secrets.MailSecretError as e:
+            account.password_enc = secrets_box.encrypt(password)
+        except secrets_box.SecretBoxError as e:
             raise MailAccountError(str(e)) from e
         account.last_error = ""
 

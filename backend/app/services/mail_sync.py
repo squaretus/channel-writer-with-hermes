@@ -25,7 +25,7 @@ from app.mail import normalize
 from app.models.mail_account import MailAccount
 from app.models.mail_message import MailMessage
 from app.models.mail_sync_run import MailSyncRun
-from app.services.mail_secrets import decrypt
+from app.services.secrets_box import decrypt
 
 
 def _rows_from_envelopes(messages, *, account_id, folder: str, role: str) -> list[dict]:
@@ -191,10 +191,11 @@ async def sync_account(session: AsyncSession, account: MailAccount) -> None:
 
 
 async def run_mail_cycle() -> None:
-    """Проход по всем включённым ящикам."""
-    if not settings.mail_sync_enabled:
-        return
+    """Проход по всем включённым ящикам.
 
+    Отдельного глобального флага нет намеренно: выключателем служит сам ящик
+    (`mail_accounts.enabled`), он редактируется из админки, и второй гейт поверх него только вводил
+    бы в заблуждение. Нет ящиков — цикл ничего не делает."""
     from app.database import SessionLocal
 
     async with SessionLocal() as session:

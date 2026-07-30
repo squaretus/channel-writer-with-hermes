@@ -468,7 +468,7 @@ export interface MailStream {
 }
 
 export interface MailOverview {
-  sync_enabled: boolean;
+  hygiene_enabled: boolean;
   secret_key_ready: boolean;
   accounts: MailAccount[];
   queued: number;

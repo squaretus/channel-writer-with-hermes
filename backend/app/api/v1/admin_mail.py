@@ -10,7 +10,6 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.config import settings
 from app.models.mail_account import MailAccount
 from app.models.mail_message import MailMessage
 from app.schemas.mail import (
@@ -18,13 +17,14 @@ from app.schemas.mail import (
     MailAccountOut,
     MailAccountUpdate,
     MailActionResult,
+    MailHygieneUpdate,
     MailOverviewOut,
     MailPresetOut,
     MailStreamOut,
     MailTestRequest,
     MailTestResult,
 )
-from app.services import mail_accounts, mail_secrets, mail_streams, mail_unsubscribe
+from app.services import mail_accounts, secrets_box, mail_streams, mail_unsubscribe
 
 from ...database import get_session
 
@@ -85,12 +85,20 @@ async def overview(session: AsyncSession = Depends(get_session)):
         )
 
     queued = await mail_streams.list_streams(session, decision="queued")
+    control = await mail_streams.get_control(session)
     return MailOverviewOut(
-        sync_enabled=settings.mail_sync_enabled,
-        secret_key_ready=mail_secrets.has_key(),
+        hygiene_enabled=control.hygiene_enabled,
+        secret_key_ready=secrets_box.has_key(),
         accounts=out,
         queued=len(queued),
     )
+
+
+@router.post("/hygiene", response_model=MailActionResult)
+async def set_hygiene(body: MailHygieneUpdate, session: AsyncSession = Depends(get_session)):
+    """Включить/выключить недельный разбор. Живёт в БД, применяется к следующему проходу сразу."""
+    await mail_streams.set_hygiene_enabled(session, enabled=body.enabled, reason=body.reason)
+    return MailActionResult(ok=True)
 
 
 @router.get("/presets", response_model=list[MailPresetOut])
@@ -208,10 +216,13 @@ async def filter_rules(session: AsyncSession = Depends(get_session)):
 
 
 @router.post("/sync", response_model=MailActionResult)
-async def sync_now():
+async def sync_now(session: AsyncSession = Depends(get_session)):
     """Поставить синк в очередь. Синхронно не тянем — проход может идти минутами."""
-    if not settings.mail_sync_enabled:
-        return MailActionResult(ok=False, error="синк почты выключен (MAIL_SYNC_ENABLED)")
+    enabled = (
+        await session.execute(select(MailAccount).where(MailAccount.enabled.is_(True)).limit(1))
+    ).scalar_one_or_none()
+    if enabled is None:
+        return MailActionResult(ok=False, error="нет включённых ящиков")
     from app.tasks.mail_sync import sync_mail
 
     await sync_mail.defer_async(timestamp=0)

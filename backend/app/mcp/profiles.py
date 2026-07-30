@@ -23,6 +23,12 @@ _PERSONAL = (
     "read_message",
     "web_search",
     "read_url",
+    # Почта как ПАМЯТЬ — в разговоре она обязана быть, иначе «где я это покупал» не работает.
+    # Записи здесь нет: очередь на отписку наполняется только в автономном проходе.
+    "mail_search",
+    "mail_read",
+    "mail_thread",
+    "mail_streams",
     "list_editorial_capabilities",
     "get_editorial_status",
     "list_editorial_runs",

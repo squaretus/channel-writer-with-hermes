@@ -75,10 +75,10 @@ class Settings(BaseSettings):
 
     index_batch_size: int = 50
 
-    # Почта. Синк выключен по умолчанию: без заведённого ящика делать ему нечего.
-    mail_sync_enabled: bool = False
-    # Ключ шифрования паролей ящиков (Fernet). Есть у backend и worker, НЕТ у mcp-personal-mail.
-    mail_secret_key: str = ""
+    # ОДИН ключ шифрования на всё приложение (Fernet). Есть у backend и worker, НЕТ у mcp-*.
+    app_secret_key: str = ""
+
+    # Почта. Включён ли синк — решают сами ящики (mail_accounts.enabled), отдельного флага нет.
     mail_sync_batch: int = 200          # писем за одну пачку дотяжки тел
     mail_envelope_cap: int = 2000       # потолок заголовков за один проход по одной папке
 

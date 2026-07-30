@@ -25,7 +25,8 @@ Without a per-stream decision the weekly pass would propose the same newsletters
   `filter_rules_xml`
 - `backend/app/services/mail_accounts.py` — `PRESETS`, `preset_for`, `test_connection`,
   `humanize_error`, CRUD ящиков
-- `backend/app/services/mail_secrets.py` — Fernet encrypt/decrypt, `has_key`
+- `backend/app/services/secrets_box.py` — ОДИН сейф приложения (Fernet, `APP_SECRET_KEY`)
+- `backend/app/models/mail_control.py` — рубильник недельного разбора (миграция `0041`)
 - `frontend/src/components/mail/MailboxDialog.tsx` — одна форма на заведение и правку ящика
 - `backend/app/tasks/mail_sync.py` — Procrastinate periodic `*/30 * * * *`
 - `backend/app/mcp/tools/mail_*.py`, `finish_mail_pass.py`, `backend/app/mcp/mail_helpers.py`
@@ -37,23 +38,29 @@ Without a per-stream decision the weekly pass would propose the same newsletters
 
 ## Entry points
 - `run_mail_cycle()` — periodic; no-op unless `MAIL_SYNC_ENABLED`
-- MCP (profile `personal-mail`): `mail_search`, `mail_read`, `mail_thread`, `mail_streams`,
-  `mail_queue_add`, `finish_mail_pass`
+- MCP, разговор (profile `personal`): `mail_search`, `mail_read`, `mail_thread`, `mail_streams` —
+  почта как ПАМЯТЬ, доступна в чате. Записи здесь нет.
+- MCP, автономный проход (profile `personal-mail`): те же четыре + `mail_queue_add`,
+  `finish_mail_pass`, и БЕЗ `read_url`/`web_search`
 - HTTP: `GET /admin/mail/overview`, `GET /admin/mail/streams`,
   `POST /admin/mail/streams/{id}/unsubscribe|keep|mark-unsubscribed`,
   `GET /admin/mail/filter-rules`, `POST /admin/mail/sync`,
   `GET /admin/mail/presets`, `POST /admin/mail/accounts/test`,
   `POST|PATCH|DELETE /admin/mail/accounts[/{id}]`
-- Cron job `mail-hygiene` (default `0 9 * * 1`), gated by `MAIL_HYGIENE_ENABLED`
+- Cron job `mail-hygiene` (default `0 9 * * 1`) — заводится всегда; включённость проверяет сам тул
+  `mail_streams` по `mail_control`, возвращая `next_action: "stop"` (тот же приём, что у
+  `editorial_feed` с kill switch)
 
 ## Dependencies
 - DB: `mail_accounts`, `mail_messages`, `mail_streams`, `mail_decisions`, `mail_sync_runs`
   (migration `0040`)
 - External: IMAP of each provider over `imap-tools`; app passwords live ENCRYPTED in
-  `mail_accounts.password_enc` (Fernet, `MAIL_SECRET_KEY`)
+  `mail_accounts.password_enc` via the app-wide `secrets_box` (Fernet, `APP_SECRET_KEY`)
 - Qdrant + embeddings through the existing indexing cycle (third object type `mail`)
-- Config: `MAIL_SYNC_ENABLED`, `MAIL_SECRET_KEY`, `MAIL_HYGIENE_ENABLED`, `MAIL_HYGIENE_SCHEDULE`,
-  `PERSONAL_MAIL_MCP_TOKEN`, `PERSONAL_MAIL_MCP_URL`, `mail_sync_batch`, `mail_envelope_cap`
+- Config: `APP_SECRET_KEY`, `MAIL_HYGIENE_SCHEDULE`, `PERSONAL_MAIL_MCP_TOKEN`,
+  `PERSONAL_MAIL_MCP_URL`, `mail_sync_batch`, `mail_envelope_cap`.
+  Переключатели НЕ в `.env`: включённость ящика — `mail_accounts.enabled`, включённость разбора —
+  `mail_control.hygiene_enabled`, оба меняются из админки.
 
 ## Side effects
 - DB writes: messages (ON CONFLICT DO NOTHING on `hash`), per-folder UID cursors in
@@ -80,6 +87,12 @@ Without a per-stream decision the weekly pass would propose the same newsletters
   `read_url` and `web_search`, and its cron context excludes `cronjob`/`skills`. Email is the
   cleanest prompt-injection surface there is; without an outbound channel an injection has nowhere to
   put the data and cannot leave persistence behind.
+- **Разговор — другой профиль и другой размен.** В чате у агента есть и почта, и `read_url`, потому
+  что иначе «где я это покупал» не работает вовсе. Риск ниже: вопрос задаёт владелец, он рядом и
+  видит ответ, — в отличие от автоматического прохода по сотням чужих писем. Осознанный компромисс,
+  не недосмотр.
+- **Один ключ шифрования на приложение** (`APP_SECRET_KEY`), не по ключу на фичу. Изоляцию даёт то,
+  КОМУ он выдан (backend, worker), а не то, что он «почтовый».
 - **The editor cannot see mail**: `mail_*` is in no editorial profile, and `hermes-editorial` cannot
   reach `mcp-personal-mail` at the network level (verified).
 - **Message bodies reach the agent wrapped** in a delimiter marked "data, not instructions"

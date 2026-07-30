@@ -184,3 +184,25 @@ async def get_stream(session: AsyncSession, stream_id) -> MailStream | None:
     return (
         await session.execute(select(MailStream).where(MailStream.id == stream_id))
     ).scalar_one_or_none()
+
+
+async def get_control(session: AsyncSession):
+    """Рубильник недельного разбора. Строки нет → создаём выключенной."""
+    from app.models.mail_control import MailControl
+
+    control = (await session.execute(select(MailControl).limit(1))).scalar_one_or_none()
+    if control is None:
+        control = MailControl(id=uuid7(), hygiene_enabled=False, reason="")
+        session.add(control)
+        await session.commit()
+        await session.refresh(control)
+    return control
+
+
+async def set_hygiene_enabled(session: AsyncSession, *, enabled: bool, reason: str = ""):
+    control = await get_control(session)
+    control.hygiene_enabled = enabled
+    control.reason = reason
+    await session.commit()
+    await session.refresh(control)
+    return control

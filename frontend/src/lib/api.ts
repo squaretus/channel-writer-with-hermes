@@ -92,6 +92,12 @@ export const api = {
 
   syncMailNow: () => jsonFetch<MailActionResult>(`${BASE}/admin/mail/sync`, { method: "POST" }),
 
+  setMailHygiene: (enabled: boolean, reason = "") =>
+    jsonFetch<MailActionResult>(`${BASE}/admin/mail/hygiene`, {
+      method: "POST",
+      body: JSON.stringify({ enabled, reason }),
+    }),
+
   listMailPresets: () => jsonFetch<MailPreset[]>(`${BASE}/admin/mail/presets`),
 
   testMailAccount: (body: {

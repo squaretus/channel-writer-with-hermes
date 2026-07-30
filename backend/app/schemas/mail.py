@@ -41,8 +41,13 @@ class MailStreamOut(BaseModel):
     rationale: str = ""
 
 
+class MailHygieneUpdate(BaseModel):
+    enabled: bool
+    reason: str = ""
+
+
 class MailOverviewOut(BaseModel):
-    sync_enabled: bool
+    hygiene_enabled: bool
     secret_key_ready: bool
     accounts: list[MailAccountOut]
     queued: int

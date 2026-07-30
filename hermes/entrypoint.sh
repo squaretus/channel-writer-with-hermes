@@ -96,14 +96,11 @@ pause_cron_job() {
 }
 
 if [ "$HERMES_INSTANCE" = "personal" ]; then
-  if [ "${MAIL_HYGIENE_ENABLED:-false}" = "true" ]; then
-    sync_cron_job \
-      "mail-hygiene" "${MAIL_HYGIENE_SCHEDULE:-0 9 * * 1}" \
-      /opt/hermes/mail-prompt.txt "personal-mail-hygiene"
-  else
-    pause_cron_job "mail-hygiene"
-    log "недельный разбор почты выключен (MAIL_HYGIENE_ENABLED=${MAIL_HYGIENE_ENABLED:-false})"
-  fi
+  # Джоба заводится всегда; включена она или нет — решает рубильник в БД (экран «Почта»).
+  # Тул mail_streams проверяет его первым и останавливает проход, если выключено.
+  sync_cron_job \
+    "mail-hygiene" "${MAIL_HYGIENE_SCHEDULE:-0 9 * * 1}" \
+    /opt/hermes/mail-prompt.txt "personal-mail-hygiene"
 fi
 
 if [ "$HERMES_INSTANCE" = "editorial" ]; then

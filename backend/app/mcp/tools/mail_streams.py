@@ -10,7 +10,18 @@ async def mail_streams(kind: str = "", min_count: int = 1, limit: int = 60) -> d
     decision показывает, что уже решено: queued|keep_forever|unsubscribed|ignored|null. Поток с
     keep_forever или unsubscribed НЕ предлагай — владелец уже решил."""
     async with SessionLocal() as session:
-        from app.services.mail_streams import list_streams
+        from app.services.mail_streams import get_control, list_streams
+
+        # Рубильник проверяем ПЕРВЫМ, до любой работы — так же, как editorial_feed проверяет
+        # kill switch до того, как тратить ресёрч.
+        control = await get_control(session)
+        if not control.hygiene_enabled:
+            return {
+                "ok": False,
+                "next_action": "stop",
+                "error": "недельный разбор почты выключен владельцем"
+                + (f": {control.reason}" if control.reason else ""),
+            }
 
         rows = await list_streams(session, kind=(kind or None), limit=max(1, min(int(limit), 200)))
     floor = max(1, int(min_count))
