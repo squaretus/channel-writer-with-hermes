@@ -46,3 +46,8 @@ owner-requested действия — через direct guarded tools без ко
 
 - `modules/hermes.md`
 - `modules/editorial-rails.md`
+
+## Переезд экрана (30.07.2026)
+Экран «Персона» стал вкладкой агента: `/agents/[key]?tab=persona`
+(`frontend/src/components/agents/AgentPersonaTab.tsx`). Роут `/soul` оставлен редиректом,
+чтобы не ломать закладки. Бэкенд (`admin_soul.py`) не менялся. См. modules/agent-console.md.

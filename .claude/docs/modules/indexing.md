@@ -117,3 +117,9 @@ no embedding provider / it is in cooldown / Qdrant is off — the vector path is
 - modules/frontend-admin.md (Индексация screen)
 - features/rag-news-search.md
 - decisions/procrastinate-qdrant-rag.md
+
+## Третий тип объекта: письма (30.07.2026)
+`_index_batch` индексирует ещё и `mail_messages` (`obj_type="mail"`), текст —
+`mail_messages.index_text` (subject + первые 1000 символов тела: у письма одна тема почти
+ничего не говорит). Механизм не менялся — тот же `indexed_by` как множество ключей моделей,
+та же коллекция на модель, тот же ilike-фолбэк. Счётчик — `mail_indexed`.

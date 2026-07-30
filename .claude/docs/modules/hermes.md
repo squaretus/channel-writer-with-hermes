@@ -120,3 +120,11 @@ platform toolsets. Summary содержит только ids/revisions/routes, �
 - `modules/mcp.md`
 - `runbooks/hermes-dual-agent-rollout.md`
 - `runbooks/capability-connector.md`
+
+## Недельный разбор почты (30.07.2026)
+У personal появился контекст `cron` и автономная джоба `personal-mail-hygiene`
+(`slot: week` — значение добавлено в `_SLOTS` манифеста). Capability
+`20-personal-mail-hygiene.yaml` смотрит на сервер `personal-mail`; в этом контексте у агента
+нет ни `read_url`/`web_search`, ни `cronjob`/`skills` — исходящего канала и персистентности
+у инъекции из письма быть не должно. Джоба выключена по умолчанию
+(`MAIL_HYGIENE_ENABLED`, расписание `MAIL_HYGIENE_SCHEDULE`, дефолт понедельник 9:00).

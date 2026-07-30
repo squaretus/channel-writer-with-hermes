@@ -8,7 +8,10 @@ Single tool registry is the source of truth for both the running server and the 
 "MCP tools" showcase page — the UI can never drift from what Hermes actually sees.
 
 ## Key files
-- `backend/mcp_main.py` — thin entry point (`mcp.run(transport="streamable-http")`)
+- `backend/app/mcp/asgi.py` — ASGI-вход под явным uvicorn + `/healthz` (штатный `custom_route`)
+- `backend/mcp_main.py` — обёртка для локального запуска; в compose не используется
+- `backend/app/mcp/grants_runtime.py` — кэш владельческих грантов + фильтр `tools/list`
+- `backend/app/mcp/mail_helpers.py` — обёртка тела письма «данные, не инструкции»
 - `backend/app/mcp/__init__.py`, `profiles.py` — загружают только explicit server-side allowlist
 - `backend/app/mcp/registry.py` — FastMCP instance + `@tool(category=...)` decorator (usage tracking)
 - `backend/app/mcp/tools/__init__.py` — импортирует только имена, переданные выбранным profile
@@ -18,7 +21,16 @@ Single tool registry is the source of truth for both the running server and the 
 - `backend/app/models/mcp_tool_usage.py` — `mcp_tool_usage` table (migration 0010; `last_used_at` per tool name)
 
 ## Entry points
-Transport: streamable-http on container port `9000`; endpoint `http://mcp:9000/mcp`.
+Transport: streamable-http on container port `9000`; endpoint `http://mcp-<profile>:9000/mcp`.
+Запуск: `uvicorn app.mcp.asgi:app --host 0.0.0.0 --port 9000`; healthcheck — `GET /healthz`
+(без Bearer), `hermes-*` зависят через `condition: service_healthy`.
+
+Профиль `personal-mail` (контейнер `mcp-personal-mail`): `mail_search`, `mail_read`,
+`mail_thread`, `mail_streams`, `mail_queue_add`, `finish_mail_pass`. `read_url` и `web_search`
+в нём отсутствуют СОЗНАТЕЛЬНО — см. modules/mail-intelligence.md.
+
+Каждый вызов тула проходит через проверку гранта в `registry.tool` (см. modules/agent-console.md):
+выключенный владельцем тул возвращает `{ok:false, error:"инструмент выключен владельцем"}`.
 
 Tools by category (`@tool(category=...)`):
 - Управление редактором (только personal, category `Управление редактором`):
