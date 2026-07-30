@@ -69,7 +69,7 @@ services:
 
   mcp-personal:
     build: ./backend
-    command: python mcp_main.py
+    command: uvicorn app.mcp.asgi:app --host 0.0.0.0 --port 9000
     restart: unless-stopped
     environment:
       DATABASE_URL: ${DATABASE_URL:-}
@@ -111,6 +111,12 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
     networks: [default, personal]
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 15s
     depends_on:
       db:
         condition: service_healthy
@@ -127,7 +133,7 @@ services:
 
   mcp-editorial-interactive:
     build: ./backend
-    command: python mcp_main.py
+    command: uvicorn app.mcp.asgi:app --host 0.0.0.0 --port 9000
     restart: unless-stopped
     environment:
       DATABASE_URL: ${DATABASE_URL:-}
@@ -152,6 +158,12 @@ services:
       - "api.telegram.org:149.154.167.220"
       - "host.docker.internal:host-gateway"
     networks: [default, editorial]
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 15s
     depends_on:
       db:
         condition: service_healthy
@@ -168,7 +180,7 @@ services:
 
   mcp-editorial-cron:
     build: ./backend
-    command: python mcp_main.py
+    command: uvicorn app.mcp.asgi:app --host 0.0.0.0 --port 9000
     restart: unless-stopped
     environment:
       DATABASE_URL: ${DATABASE_URL:-}
@@ -198,6 +210,12 @@ services:
       - "api.telegram.org:149.154.167.220"
       - "host.docker.internal:host-gateway"
     networks: [default, editorial]
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 15s
     depends_on:
       db:
         condition: service_healthy
@@ -284,7 +302,7 @@ services:
     networks: [personal]
     depends_on:
       mcp-personal:
-        condition: service_started
+        condition: service_healthy
       searxng:
         condition: service_started
 
@@ -323,9 +341,9 @@ services:
     networks: [editorial]
     depends_on:
       mcp-editorial-interactive:
-        condition: service_started
+        condition: service_healthy
       mcp-editorial-cron:
-        condition: service_started
+        condition: service_healthy
       searxng:
         condition: service_started
 
