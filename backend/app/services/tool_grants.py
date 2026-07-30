@@ -40,14 +40,18 @@ MODE_LABELS: dict[str, str] = {
 def modes_for_agent(agent: str) -> list[tuple[str, str]]:
     """Режимы агента в порядке объявления ``MODE_LABELS``.
 
-    Профиль ``admin-read`` — витрина каталога, не режим, и сюда не попадает: его нет в словаре."""
+    Отдаём только те режимы, под которыми РЕАЛЬНО есть профиль в ``profiles.py``: словарь меток
+    ведётся руками и может забежать вперёд кода. Профиль ``admin-read`` — витрина каталога, а не
+    режим, и в словаре его нет вовсе."""
     out: list[tuple[str, str]] = []
     for profile, label in MODE_LABELS.items():
         try:
-            if agent_for_mcp_profile(profile) == agent:
-                out.append((profile, label))
+            if agent_for_mcp_profile(profile) != agent:
+                continue
+            tool_modules(profile)
         except ValueError:
             continue
+        out.append((profile, label))
     return out
 
 
