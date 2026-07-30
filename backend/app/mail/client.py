@@ -5,12 +5,14 @@
 а не аккуратность вызывающего, и именно так выполняется запрет «не менять статус прочтения».
 
 Роли папок определяются по RFC 6154 (SPECIAL-USE); там, где сервер их не отдаёт, — по известным
-именам конкретных провайдеров. Пароль берётся из окружения по имени, записанному в БД: самого
-пароля в базе нет никогда.
+именам конкретных провайдеров.
+
+Пароль сюда передаётся уже расшифрованным, явным аргументом. Расшифровка — забота вызывающего
+(`services/mail_secrets.py`), и это делает видимым, у кого есть ключ: у `backend` и `worker` есть,
+у агентского `mcp-personal-mail` — нет.
 """
 from __future__ import annotations
 
-import os
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Iterator
@@ -57,15 +59,6 @@ class MailAccessError(RuntimeError):
     """Нет доступа к ящику: пустой пароль, отказ сервера, сетевая ошибка."""
 
 
-def _password(account) -> str:
-    value = os.getenv(account.secret_env or "", "")
-    if not value:
-        raise MailAccessError(
-            f"нет пароля для ящика {account.email}: переменная {account.secret_env} пуста"
-        )
-    return value
-
-
 def folder_role(name: str, flags: tuple[str, ...]) -> str:
     """ЧИСТАЯ: роль папки по SPECIAL-USE-флагам, иначе по известному имени."""
     for flag in flags or ():
@@ -76,11 +69,14 @@ def folder_role(name: str, flags: tuple[str, ...]) -> str:
 
 
 @contextmanager
-def open_readonly(account, folder: str = "INBOX") -> Iterator[MailBox]:
-    """Соединение с одной папкой в режиме только для чтения."""
+def open_readonly(account, password: str, folder: str = "INBOX") -> Iterator[MailBox]:
+    """Соединение с одной папкой в режиме только для чтения.
+
+    Пароль передаётся явным аргументом, а не достаётся из окружения: расшифровка — забота
+    вызывающего, и это делает видимым, у кого есть ключ, а у кого нет."""
     box = MailBox(account.imap_host, port=account.imap_port or 993)
     try:
-        box.login(account.email, _password(account), initial_folder=None)
+        box.login(account.email, password, initial_folder=None)
     except MailAccessError:
         raise
     except Exception as e:  # noqa: BLE001
@@ -95,8 +91,8 @@ def open_readonly(account, folder: str = "INBOX") -> Iterator[MailBox]:
             pass
 
 
-def list_folders(account) -> list[Folder]:
-    with open_readonly(account) as box:
+def list_folders(account, password: str) -> list[Folder]:
+    with open_readonly(account, password) as box:
         return [
             Folder(name=f.name, role=folder_role(f.name, tuple(f.flags or ())))
             for f in box.folder.list()

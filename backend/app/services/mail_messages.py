@@ -3,8 +3,8 @@
 Тот же раскол, что у новостей: здесь — доступ к строкам (как ``messages.py``), поиск — в
 ``mail_search.py`` (как ``news_search.py``).
 
-Тело старого письма может быть ещё не синкано — фаза «тела» идёт от свежих к старым, — поэтому
-``get_message`` умеет дотянуть ровно одно письмо по требованию, тем же read-only соединением."""
+Ни одна функция здесь не ходит в сеть: тела заполняет только `worker`. Это осознанно — так у
+агентского контейнера нет причины держать пароли ящиков."""
 from __future__ import annotations
 
 import uuid
@@ -12,7 +12,6 @@ import uuid
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.mail_account import MailAccount
 from app.models.mail_message import MailMessage
 
 INDEX_BODY_CHARS = 1000
@@ -90,42 +89,22 @@ async def search_by_text(
 
 
 async def get_message(session: AsyncSession, message_id: str) -> MailMessage | None:
-    """Письмо по id. Тела нет → дотягиваем одно письмо из ящика и сохраняем."""
+    """Письмо по id. Только из БД — В СЕТЬ ЭТА ФУНКЦИЯ НЕ ХОДИТ.
+
+    Раньше здесь была ленивая дотяжка тела по IMAP, и из-за неё агентскому контейнеру приходилось
+    выдавать пароль ящика. Теперь тела заполняет только `worker` в фазе `sync_bodies`, а
+    `mcp-personal-mail` вообще не имеет ключа расшифровки — креды ящиков физически отсутствуют
+    в контуре, который разговаривает с агентом.
+
+    Тела ещё нет → отдаём строку как есть; тул `mail_read` честно скажет, что тело догружается."""
     try:
         row_id = uuid.UUID(str(message_id))
     except (ValueError, AttributeError):
         return None
 
-    row = (
+    return (
         await session.execute(select(MailMessage).where(MailMessage.id == row_id))
     ).scalar_one_or_none()
-    if row is None or row.body_text is not None:
-        return row
-
-    account = (
-        await session.execute(select(MailAccount).where(MailAccount.id == row.account_id))
-    ).scalar_one_or_none()
-    if account is None:
-        return row
-
-    import asyncio
-
-    from app.mail import client as mail_client
-    from app.mail import normalize
-
-    def pull():
-        with mail_client.open_readonly(account, row.folder) as box:
-            return list(mail_client.fetch_bodies(box, [row.uid]))
-
-    try:
-        fetched = await asyncio.to_thread(pull)
-    except Exception:  # noqa: BLE001 — не смогли дотянуть, отдаём что есть
-        return row
-    if fetched:
-        msg = fetched[0]
-        row.body_text = normalize.body_text(msg.text or "", msg.html or "")
-        await session.commit()
-    return row
 
 
 async def get_thread(session: AsyncSession, thread_key: str) -> list[MailMessage]:

@@ -14,12 +14,17 @@ from app.config import settings
 from app.models.mail_account import MailAccount
 from app.models.mail_message import MailMessage
 from app.schemas.mail import (
+    MailAccountCreate,
     MailAccountOut,
+    MailAccountUpdate,
     MailActionResult,
     MailOverviewOut,
+    MailPresetOut,
     MailStreamOut,
+    MailTestRequest,
+    MailTestResult,
 )
-from app.services import mail_streams, mail_unsubscribe
+from app.services import mail_accounts, mail_secrets, mail_streams, mail_unsubscribe
 
 from ...database import get_session
 
@@ -74,15 +79,84 @@ async def overview(session: AsyncSession = Depends(get_session)):
                 total_messages=total,
                 without_body=pending,
                 folders=len(acc.sync_state or {}),
+                imap_host=acc.imap_host,
+                provider=acc.provider,
             )
         )
 
-    queued = [
-        s for s in await mail_streams.list_streams(session, decision="queued")
-    ]
+    queued = await mail_streams.list_streams(session, decision="queued")
     return MailOverviewOut(
-        sync_enabled=settings.mail_sync_enabled, accounts=out, queued=len(queued)
+        sync_enabled=settings.mail_sync_enabled,
+        secret_key_ready=mail_secrets.has_key(),
+        accounts=out,
+        queued=len(queued),
     )
+
+
+@router.get("/presets", response_model=list[MailPresetOut])
+async def presets():
+    """Известные провайдеры: чтобы владелец не вспоминал IMAP-хосты наизусть."""
+    return [
+        MailPresetOut(
+            provider=p.provider, title=p.title, imap_host=p.imap_host,
+            imap_port=p.imap_port, hint=p.hint,
+        )
+        for p in mail_accounts.PRESETS
+    ]
+
+
+@router.post("/accounts/test", response_model=MailTestResult)
+async def test_account(body: MailTestRequest):
+    """Проверить подключение ДО сохранения: логин + список папок с распознанными ролями."""
+    preset = mail_accounts.preset_for(body.email)
+    host = body.imap_host.strip() or (preset.imap_host if preset else "")
+    if not host:
+        return MailTestResult(ok=False, error="не удалось определить IMAP-хост, укажи вручную")
+    return MailTestResult(
+        **await mail_accounts.test_connection(
+            email=body.email, password=body.password,
+            imap_host=host, imap_port=body.imap_port or (preset.imap_port if preset else 993),
+        )
+    )
+
+
+@router.post("/accounts", response_model=MailAccountOut, status_code=201)
+async def create_account(body: MailAccountCreate, session: AsyncSession = Depends(get_session)):
+    try:
+        account = await mail_accounts.create_account(
+            session, label=body.label, email=body.email, password=body.password,
+            imap_host=body.imap_host, imap_port=body.imap_port,
+        )
+    except mail_accounts.MailAccountError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    return MailAccountOut(
+        id=str(account.id), label=account.label, email=account.email, enabled=account.enabled,
+        last_sync_at=account.last_sync_at, last_error=account.last_error,
+        imap_host=account.imap_host, provider=account.provider,
+    )
+
+
+@router.patch("/accounts/{account_id}", response_model=MailActionResult)
+async def update_account(
+    account_id: uuid.UUID, body: MailAccountUpdate, session: AsyncSession = Depends(get_session)
+):
+    try:
+        await mail_accounts.update_account(
+            session, account_id, label=body.label, password=body.password, enabled=body.enabled
+        )
+    except mail_accounts.MailAccountError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    return MailActionResult(ok=True)
+
+
+@router.delete("/accounts/{account_id}", response_model=MailActionResult)
+async def delete_account(account_id: uuid.UUID, session: AsyncSession = Depends(get_session)):
+    """Удаляет НАШУ копию ящика (письма, потоки, решения). В самом ящике ничего не меняется."""
+    try:
+        await mail_accounts.delete_account(session, account_id)
+    except mail_accounts.MailAccountError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    return MailActionResult(ok=True)
 
 
 @router.get("/streams", response_model=list[MailStreamOut])

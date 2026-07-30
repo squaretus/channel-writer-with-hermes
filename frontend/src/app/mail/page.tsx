@@ -1,8 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AlertTriangle, ExternalLink, Inbox, Mail, RefreshCw } from "lucide-react";
+import { AlertTriangle, ExternalLink, Inbox, Mail, Plus, RefreshCw, Trash2 } from "lucide-react";
 
+import { AddMailboxDialog } from "@/components/mail/AddMailboxDialog";
 import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -34,6 +35,7 @@ export default function MailPage() {
   const [filter, setFilter] = useState<string>("queued");
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -90,6 +92,25 @@ export default function MailPage() {
     }
   };
 
+  const removeAccount = async (id: string, label: string) => {
+    const ok = await confirmAction({
+      title: `Удалить ящик «${label}»?`,
+      message:
+        "Удалится НАША копия: письма, потоки и решения по ним. В самом ящике ничего не изменится — " +
+        "мы туда не пишем. Заводить заново придётся с нуля, включая повторный бэкфилл.",
+      confirmLabel: "Удалить",
+      variant: "destructive",
+    });
+    if (!ok) return;
+    try {
+      await api.deleteMailAccount(id);
+      toast.success("Ящик удалён");
+      await load();
+    } catch (e) {
+      toast.error(`${e}`);
+    }
+  };
+
   const syncNow = async () => {
     try {
       const res = await api.syncMailNow();
@@ -127,7 +148,33 @@ export default function MailPage() {
         <Button variant="outline" size="icon" onClick={load} aria-label="Обновить" title="Обновить">
           <RefreshCw size={15} className={loading ? "animate-spin" : ""} />
         </Button>
+        <Button
+          className="gap-1.5"
+          disabled={!overview?.secret_key_ready}
+          title={
+            overview?.secret_key_ready
+              ? undefined
+              : "Не задан MAIL_SECRET_KEY — без него пароль ящика негде зашифровать"
+          }
+          onClick={() => setAdding(true)}
+        >
+          <Plus size={15} />
+          Добавить ящик
+        </Button>
       </PageHeader>
+
+      <AddMailboxDialog open={adding} onClose={() => setAdding(false)} onCreated={load} />
+
+      {overview && !overview.secret_key_ready && (
+        <p className="rounded-md border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger">
+          Не задан <code>MAIL_SECRET_KEY</code> в <code>.env</code> — пароли ящиков негде шифровать,
+          поэтому добавление недоступно. Сгенерировать:{" "}
+          <code>
+            python -c &quot;from cryptography.fernet import Fernet;
+            print(Fernet.generate_key().decode())&quot;
+          </code>
+        </p>
+      )}
 
       {/* Ящики */}
       {accounts.length === 0 ? (
@@ -135,8 +182,8 @@ export default function MailPage() {
           <Inbox size={24} className="text-text-tertiary" />
           <p className="text-sm text-text-secondary">Ящики не заведены</p>
           <p className="max-w-md text-xs text-text-tertiary">
-            Добавь строку в <code>mail_accounts</code> с адресом, IMAP-хостом и именем переменной
-            окружения, где лежит пароль приложения. Пароль в базу не попадает.
+            Нажми «Добавить ящик»: понадобятся адрес и пароль приложения. IMAP-хост подставится по
+            домену, а перед сохранением можно проверить подключение.
           </p>
         </div>
       ) : (
@@ -154,6 +201,14 @@ export default function MailPage() {
                     выключен
                   </span>
                 )}
+                <button
+                  onClick={() => removeAccount(acc.id, acc.label)}
+                  className="ml-auto shrink-0 rounded-md p-1 text-text-tertiary transition-colors hover:bg-bg-tertiary hover:text-danger"
+                  aria-label="Удалить ящик"
+                  title="Удалить нашу копию ящика"
+                >
+                  <Trash2 size={14} />
+                </button>
               </div>
               <p className="mt-0.5 truncate text-xs text-text-secondary">{acc.email}</p>
               <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs tabular-nums text-text-tertiary">

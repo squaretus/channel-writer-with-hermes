@@ -25,6 +25,7 @@ from app.mail import normalize
 from app.models.mail_account import MailAccount
 from app.models.mail_message import MailMessage
 from app.models.mail_sync_run import MailSyncRun
+from app.services.mail_secrets import decrypt
 
 
 def _rows_from_envelopes(messages, *, account_id, folder: str, role: str) -> list[dict]:
@@ -62,12 +63,12 @@ async def _insert_rows(session: AsyncSession, rows: list[dict]) -> int:
     return int(result.rowcount or 0)
 
 
-async def sync_headers(session: AsyncSession, account: MailAccount) -> tuple[int, int]:
+async def sync_headers(session: AsyncSession, account: MailAccount, password: str) -> tuple[int, int]:
     """Заголовки всех папок, включая Spam и Корзину. Возвращает ``(added, scanned)``.
 
     Одна битая папка не должна валить весь ящик: ошибка складывается в курсор этой папки, остальные
     продолжают синкаться."""
-    folders = await asyncio.to_thread(mail_client.list_folders, account)
+    folders = await asyncio.to_thread(mail_client.list_folders, account, password)
     state = dict(account.sync_state or {})
     added = scanned = 0
 
@@ -78,7 +79,7 @@ async def sync_headers(session: AsyncSession, account: MailAccount) -> tuple[int
         uid_from = int(cursor.get("uid_next") or 1)
 
         def pull(name=folder.name, start=uid_from) -> list:
-            with mail_client.open_readonly(account, name) as box:
+            with mail_client.open_readonly(account, password, name) as box:
                 out = []
                 for msg in mail_client.fetch_envelopes(box, uid_from=start):
                     out.append(msg)
@@ -109,7 +110,9 @@ async def sync_headers(session: AsyncSession, account: MailAccount) -> tuple[int
     return added, scanned
 
 
-async def sync_bodies(session: AsyncSession, account: MailAccount, *, limit: int) -> int:
+async def sync_bodies(
+    session: AsyncSession, account: MailAccount, password: str, *, limit: int
+) -> int:
     """Дотянуть тела самых свежих писем без ``body_text``. Пачка ограничена — проход конечный."""
     rows = (
         await session.execute(
@@ -131,7 +134,7 @@ async def sync_bodies(session: AsyncSession, account: MailAccount, *, limit: int
         uids = [r.uid for r in batch]
 
         def pull(name=folder, ids=uids) -> dict:
-            with mail_client.open_readonly(account, name) as box:
+            with mail_client.open_readonly(account, password, name) as box:
                 return {str(m.uid): m for m in mail_client.fetch_bodies(box, ids)}
 
         try:
@@ -153,9 +156,11 @@ async def sync_account(session: AsyncSession, account: MailAccount) -> None:
     """Один ящик: заголовки → тела → пересчёт потоков. Каждая фаза пишет свою строку прогона."""
     from app.services.mail_streams import rebuild_streams
 
+    password = decrypt(account.password_enc)
+
     for phase, run in (
-        ("headers", lambda: sync_headers(session, account)),
-        ("bodies", lambda: sync_bodies(session, account, limit=settings.mail_sync_batch)),
+        ("headers", lambda: sync_headers(session, account, password)),
+        ("bodies", lambda: sync_bodies(session, account, password, limit=settings.mail_sync_batch)),
     ):
         try:
             result = await run()

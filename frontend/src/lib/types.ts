@@ -445,6 +445,8 @@ export interface MailAccount {
   total_messages: number;
   without_body: number;
   folders: number;
+  imap_host: string;
+  provider: string;
 }
 
 export interface MailStream {
@@ -467,8 +469,29 @@ export interface MailStream {
 
 export interface MailOverview {
   sync_enabled: boolean;
+  secret_key_ready: boolean;
   accounts: MailAccount[];
   queued: number;
+}
+
+export interface MailPreset {
+  provider: string;
+  title: string;
+  imap_host: string;
+  imap_port: number;
+  hint: string;
+}
+
+export interface MailFolderProbe {
+  name: string;
+  role: string;
+}
+
+export interface MailTestResult {
+  ok: boolean;
+  error: string;
+  folders: MailFolderProbe[];
+  warnings: string[];
 }
 
 export interface MailActionResult {

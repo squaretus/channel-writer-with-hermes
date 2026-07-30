@@ -2,9 +2,12 @@ import type {
   Account,
   AgentDefinition,
   AgentTool,
+  MailAccount,
   MailActionResult,
   MailOverview,
+  MailPreset,
   MailStream,
+  MailTestResult,
   ChannelOption,
   ChatMessagesResponse,
   ChatSessionsResponse,
@@ -88,6 +91,43 @@ export const api = {
     }),
 
   syncMailNow: () => jsonFetch<MailActionResult>(`${BASE}/admin/mail/sync`, { method: "POST" }),
+
+  listMailPresets: () => jsonFetch<MailPreset[]>(`${BASE}/admin/mail/presets`),
+
+  testMailAccount: (body: {
+    email: string;
+    password: string;
+    imap_host?: string;
+    imap_port?: number;
+  }) =>
+    jsonFetch<MailTestResult>(`${BASE}/admin/mail/accounts/test`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  createMailAccount: (body: {
+    label?: string;
+    email: string;
+    password: string;
+    imap_host?: string;
+    imap_port?: number;
+  }) =>
+    jsonFetch<MailAccount>(`${BASE}/admin/mail/accounts`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  updateMailAccount: (
+    id: string,
+    body: { label?: string; password?: string; enabled?: boolean },
+  ) =>
+    jsonFetch<MailActionResult>(`${BASE}/admin/mail/accounts/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    }),
+
+  deleteMailAccount: (id: string) =>
+    jsonFetch<MailActionResult>(`${BASE}/admin/mail/accounts/${id}`, { method: "DELETE" }),
 
   getAgentTools: (key: string, mode: string) =>
     jsonFetch<AgentTool[]>(

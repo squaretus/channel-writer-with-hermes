@@ -1,4 +1,8 @@
-"""Почтовый ящик владельца. Пароля в базе нет — только имя переменной окружения, где он лежит."""
+"""Почтовый ящик владельца.
+
+Пароль приложения хранится ЗАШИФРОВАННЫМ (Fernet, ключ ``MAIL_SECRET_KEY`` из .env). Так ящик
+заводится формой в админке, без правки .env и рестарта контейнеров. Ключа нет у агентского
+контейнера — расшифровать пароль он не может в принципе."""
 from __future__ import annotations
 
 import uuid
@@ -22,7 +26,7 @@ class MailAccount(Base):
     imap_host: Mapped[str] = mapped_column(String(200))
     imap_port: Mapped[int] = mapped_column(Integer, default=993, server_default="993")
     provider: Mapped[str] = mapped_column(String(40), default="other", server_default="other")
-    secret_env: Mapped[str] = mapped_column(String(128))
+    password_enc: Mapped[str] = mapped_column(Text)
     enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
     # {"<folder>": {"uid_next": 1234, "role": "inbox", "error": ""}} — курсор синка на папку.
     sync_state: Mapped[dict] = mapped_column(JSONB, default=dict, server_default="{}")

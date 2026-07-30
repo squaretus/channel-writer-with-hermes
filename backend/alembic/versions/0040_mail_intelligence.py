@@ -29,7 +29,7 @@ def upgrade() -> None:
         sa.Column("imap_host", sa.String(length=200), nullable=False),
         sa.Column("imap_port", sa.Integer(), server_default="993", nullable=False),
         sa.Column("provider", sa.String(length=40), server_default="other", nullable=False),
-        sa.Column("secret_env", sa.String(length=128), nullable=False),
+        sa.Column("password_enc", sa.Text(), nullable=False),
         sa.Column("enabled", sa.Boolean(), server_default=sa.true(), nullable=False),
         sa.Column("sync_state", pg.JSONB(), server_default="{}", nullable=False),
         sa.Column("last_sync_at", sa.DateTime(timezone=True), nullable=True),
