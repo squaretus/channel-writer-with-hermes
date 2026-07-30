@@ -21,6 +21,7 @@ from app.config import settings
 from app.database import SessionLocal
 from app.models.indexing_run import IndexingRun
 from app.services import embeddings, vector_store
+from app.services import mail_messages as mail_svc
 from app.services import messages as messages_svc
 from app.services import posts as posts_svc
 from app.services.embeddings import model_key
@@ -50,11 +51,16 @@ async def _index_batch(
     delete_by_object(name,obj_type,obj_id). Возвращает счётчики + collection/dims."""
     msgs = await messages_svc.list_to_index(session, key=key, limit=batch)
     posts = await posts_svc.list_posts_to_index(session, key=key, limit=batch)
+    mails = await mail_svc.list_mail_to_index(session, key=key, limit=batch)
     items = [("message", m, (m.title or m.text or "").strip()[:300]) for m in msgs]
     items += [("post", p, _post_text(p)) for p in posts]
+    items += [("mail", m, mail_svc.index_text(m)) for m in mails]
     items = [(ot, o, t) for (ot, o, t) in items if t]
 
-    counters = {"messages_indexed": 0, "posts_indexed": 0, "points": 0, "collection": None, "dims": None}
+    counters = {
+        "messages_indexed": 0, "posts_indexed": 0, "mail_indexed": 0,
+        "points": 0, "collection": None, "dims": None,
+    }
     if not items:
         return counters
 
@@ -77,7 +83,7 @@ async def _index_batch(
         orm.indexed_by = list(orm.indexed_by or []) + [key]
         orm.embedded_at = _now()
         counters["points"] += 1
-        counters["messages_indexed" if obj_type == "message" else "posts_indexed"] += 1
+        counters[{"message": "messages_indexed", "post": "posts_indexed", "mail": "mail_indexed"}[obj_type]] += 1
 
     await session.commit()
     return counters
