@@ -27,7 +27,7 @@ _FIELDS = {
     "idempotency_key", "slot", "finish_tool", "outcomes",
 }
 _CONTEXTS = {"cron", "api_server"}
-_SLOTS = {"hour", "day", "manual"}
+_SLOTS = {"hour", "day", "week", "manual"}
 
 
 @dataclass(frozen=True, slots=True)

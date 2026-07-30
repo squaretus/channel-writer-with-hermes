@@ -33,6 +33,7 @@ COPY SOUL.editorial.md /opt/hermes/SOUL.editorial.md
 COPY channel-profile.md /opt/hermes/channel-profile.md
 COPY pipeline-prompt.txt /opt/hermes/pipeline-prompt.txt
 COPY retro-prompt.txt /opt/hermes/retro-prompt.txt
+COPY mail-prompt.txt /opt/hermes/mail-prompt.txt
 COPY skills /opt/hermes/editorial-skills
 COPY config /opt/hermes/config
 COPY capabilities /opt/hermes/capabilities

@@ -297,6 +297,10 @@ services:
       MCP_URL: ${PERSONAL_MCP_URL:-http://mcp-personal:9000/mcp}
       PERSONAL_MCP_URL: ${PERSONAL_MCP_URL:-http://mcp-personal:9000/mcp}
       PERSONAL_MCP_TOKEN: ${PERSONAL_MCP_TOKEN:-}
+      PERSONAL_MAIL_MCP_URL: ${PERSONAL_MAIL_MCP_URL:-http://mcp-personal-mail:9000/mcp}
+      PERSONAL_MAIL_MCP_TOKEN: ${PERSONAL_MAIL_MCP_TOKEN:-}
+      MAIL_HYGIENE_ENABLED: ${MAIL_HYGIENE_ENABLED:-false}
+      MAIL_HYGIENE_SCHEDULE: ${MAIL_HYGIENE_SCHEDULE:-0 9 * * 1}
       TELEGRAM_BOT_TOKEN: ${PERSONAL_TELEGRAM_BOT_TOKEN:-}
       TELEGRAM_ALLOWED_USERS: ${PERSONAL_TELEGRAM_ALLOWED_USERS:-}
       TELEGRAM_HOME_CHANNEL: ${PERSONAL_TELEGRAM_HOME_CHANNEL:-}
@@ -314,6 +318,8 @@ services:
     networks: [personal]
     depends_on:
       mcp-personal:
+        condition: service_healthy
+      mcp-personal-mail:
         condition: service_healthy
       searxng:
         condition: service_started

@@ -1,0 +1,13 @@
+id: personal-mail-hygiene
+description: Weekly mailbox triage over read-only mail tools with no outbound channel.
+instance: personal
+contexts: [cron]
+server: personal-mail
+endpoint_env: PERSONAL_MAIL_MCP_URL
+token_env: PERSONAL_MAIL_MCP_TOKEN
+tools: [mail_search, mail_read, mail_thread, mail_streams, mail_queue_add, finish_mail_pass]
+risk: read
+confirmation: never
+secrets: [PERSONAL_MAIL_MCP_TOKEN]
+network: personal
+ownership: repo-managed
