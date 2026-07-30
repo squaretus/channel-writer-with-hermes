@@ -1,4 +1,5 @@
 from .account import Account
+from .agent_tool_grant import AgentToolGrant
 from .editorial_agent_control import EditorialAgentControl
 from .editorial_run import EditorialRun
 from .editorial_image_receipt import EditorialImageReceipt
@@ -18,4 +19,5 @@ __all__ = [
     "Account", "Message", "Post", "PostSource", "LlmProvider", "LlmUsage", "Feed",
     "McpToolUsage", "SoulVersion", "IndexingRun", "ResearchRead",
     "EditorialAgentControl", "EditorialRun", "EditorialImageReceipt", "LlmProviderAgent",
+    "AgentToolGrant",
 ]

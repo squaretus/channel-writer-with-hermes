@@ -96,6 +96,17 @@ def tool(*, category: str, **kwargs: Any) -> Callable:
     def deco(fn: Callable) -> Callable:
         @functools.wraps(fn)
         async def wrapper(*args: Any, **kw: Any):
+            from app.mcp.grants_runtime import is_disabled
+
+            # Настоящая граница выключателя: Hermes кэширует tools/list и может позвать тул,
+            # которого уже нет в списке. Проверяем ДО учёта, чтобы отказ не считался вызовом.
+            reason = await is_disabled(MCP_PROFILE, fn.__name__)
+            if reason is not None:
+                return {
+                    "ok": False,
+                    "error": "инструмент выключен владельцем"
+                    + (f": {reason}" if reason else ""),
+                }
             await _record_usage(fn.__name__)
             return await fn(*args, **kw)
 

@@ -14,6 +14,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 
 from app.mcp import MCP_PROFILE, load_profile, mcp
+from app.mcp.grants_runtime import install_list_filter
 from app.mcp.registry import validate_server_token
 
 from app.mcp.helpers import _channel_post_url, _media_path, _newest_image  # noqa: F401
@@ -23,6 +24,7 @@ if MCP_PROFILE == "admin-read":
 
 validate_server_token(os.getenv("MCP_BEARER_TOKEN", ""))
 load_profile()
+install_list_filter()
 
 
 @mcp.custom_route("/healthz", methods=["GET"])
