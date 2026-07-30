@@ -23,6 +23,10 @@ Without a per-stream decision the weekly pass would propose the same newsletters
 - `backend/app/services/mail_search.py` — hybrid ilike ∪ Qdrant, `obj_type="mail"`
 - `backend/app/services/mail_unsubscribe.py` — `can_one_click`, `one_click` (RFC 8058),
   `filter_rules_xml`
+- `backend/app/services/mail_accounts.py` — `PRESETS`, `preset_for`, `test_connection`,
+  `humanize_error`, CRUD ящиков
+- `backend/app/services/mail_secrets.py` — Fernet encrypt/decrypt, `has_key`
+- `frontend/src/components/mail/AddMailboxDialog.tsx` — форма заведения ящика
 - `backend/app/tasks/mail_sync.py` — Procrastinate periodic `*/30 * * * *`
 - `backend/app/mcp/tools/mail_*.py`, `finish_mail_pass.py`, `backend/app/mcp/mail_helpers.py`
 - `backend/app/api/v1/admin_mail.py`, `backend/app/schemas/mail.py`
@@ -43,10 +47,10 @@ Without a per-stream decision the weekly pass would propose the same newsletters
 ## Dependencies
 - DB: `mail_accounts`, `mail_messages`, `mail_streams`, `mail_decisions`, `mail_sync_runs`
   (migration `0040`)
-- External: IMAP of each provider over `imap-tools`; app passwords live in `.env`, the DB stores only
-  the env var NAME in `mail_accounts.secret_env`
+- External: IMAP of each provider over `imap-tools`; app passwords live ENCRYPTED in
+  `mail_accounts.password_enc` (Fernet, `MAIL_SECRET_KEY`)
 - Qdrant + embeddings through the existing indexing cycle (third object type `mail`)
-- Config: `MAIL_SYNC_ENABLED`, `MAIL_PASSWORD_*`, `MAIL_HYGIENE_ENABLED`, `MAIL_HYGIENE_SCHEDULE`,
+- Config: `MAIL_SYNC_ENABLED`, `MAIL_SECRET_KEY`, `MAIL_HYGIENE_ENABLED`, `MAIL_HYGIENE_SCHEDULE`,
   `PERSONAL_MAIL_MCP_TOKEN`, `PERSONAL_MAIL_MCP_URL`, `mail_sync_batch`, `mail_envelope_cap`
 
 ## Side effects
@@ -57,6 +61,12 @@ Without a per-stream decision the weekly pass would propose the same newsletters
 
 ## Invariants / assumptions
 - **Read-only is a property of the protocol**: `EXAMINE` + `BODY.PEEK`. Reading cannot set `\Seen`.
+- **The agent's container cannot reach any mailbox.** `MAIL_SECRET_KEY` is given to `backend` and
+  `worker` only; `mcp-personal-mail` has no key, so mailbox passwords are undecryptable there. This
+  is why `mail_messages.get_message` must never go to the network — bodies are filled solely by the
+  worker, and `mail_read` returns `body_pending` instead.
+- **A mailbox is added from the UI**, not by editing infrastructure: form → auto-filled host →
+  connection test → save. "Add" stays disabled until the test succeeds.
 - **No SMTP anywhere.** Sending is impossible, not merely forbidden.
 - **Nothing is deleted, moved, flagged or unsubscribed by the system.** The one-click POST fires only
   on an explicit owner click; a stream that ever landed in spam never gets the button (following a
@@ -85,8 +95,11 @@ Without a per-stream decision the weekly pass would propose the same newsletters
   rest keeps syncing
 - Provider folder naming differs; SPECIAL-USE flags come first, known names are the fallback
 - The first backfill is large — headers land immediately, bodies follow in `mail_sync_batch` chunks
-- **Not verified against a live mailbox** as of 30.07.2026: no credentials were available. Everything
-  below the IMAP boundary was exercised on synthetic data.
+- **Not verified against a live mailbox** as of 30.07.2026: no credentials were available. Connect
+  and auth ARE verified against a real server (imap.yandex.ru rejected fake credentials with a real
+  protocol response); folder mapping, sync and the unread-count check remain unverified.
+- Provider errors are ambiguous by design: `AUTHENTICATIONFAILED` covers both a wrong password and a
+  disabled IMAP. `humanize_error` splits them, because the owner's next action differs.
 
 ## Related docs
 - modules/agent-console.md (the `Разбор почты` mode), modules/mcp.md, modules/indexing.md,
