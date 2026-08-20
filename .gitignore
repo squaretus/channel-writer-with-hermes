@@ -36,3 +36,5 @@ scripts/
 
 # локальные черновики агента
 .claude/tmp/
+
+frontend/tsconfig.tsbuildinfo
